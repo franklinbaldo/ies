@@ -3,7 +3,6 @@
 //! Chamador: somente quando releitura fresca não mostra alvo; sem restaurar filtro.
 use super::FalhaLeitura;
 use crate::acao_do_sei::AcaoDoSei;
-use crate::bloco;
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDeSessao, OperacaoDeFormulario,
     ResultadoDoEnvio, SubmissaoDerivada, TelaServida, derivar_submissao,
@@ -49,7 +48,7 @@ pub(in crate::bloco_cli) fn derivar_filtro(
     // Escopo limitado ao perfil padrão já reconhecido pelo IES. Não
     // limpar filtros personalizados implicitamente nem inventar opções.
     anyhow::ensure!(
-        bloco::escopo_criacao(tela.html),
+        super::super::acao_lista::escopo_base_lista_assinatura(tela.html),
         FalhaLeitura::NaoConfirmado
     );
     let dom = arvore(tela.html);

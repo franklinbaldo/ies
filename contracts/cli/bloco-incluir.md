@@ -13,10 +13,9 @@ implementation: stub
 **Contrato aprovado de gramática:** decisão do proprietário registrada em
 [#381](https://github.com/franklinbaldo/ies/issues/381#issuecomment-6746036266),
 consolidando a inclusão de documento em bloco de assinatura (#381) e de
-processo em bloco interno/de reunião (#343). A confirmação documental já tem fatias executáveis;
-a família processual oferece prévia e confirmação idempotente quando o
-NUP já consta do detalhe. A inclusão de processo ausente em bloco gerado
-é limitada à bancada sintética reservada; não está disponível em instalações reais.
+processo em bloco interno/de reunião (#343). Tanto a família documental
+quanto a processual oferecem prévia, confirmação idempotente e inclusão
+em produção e bancada sintética (após validação live em 12/12/2026).
 Conservar a CLI exclusivamente Web, sem REST/SOAP, nem URL/hashes adivinhados.
 
 ## Entrada e resolução de identidade

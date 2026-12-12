@@ -79,44 +79,44 @@ fn executar(args: &[&str]) -> Output {
 }
 
 #[test]
-fn documento_criar_humano_recusa_fora_do_treinamento_antes_de_qualquer_requisicao() {
-    let saida = executar(&[
-        "documento",
-        "criar",
-        "--processo",
-        NUP,
-        "--tipo",
-        "Ofício",
-        "--nivel",
-        "publico",
-        "--texto-padrao",
-        "Ofício",
-    ]);
-    assert_eq!(saida.status.code(), Some(1));
-    assert_eq!(saida.stdout, Vec::<u8>::new());
-    let erro = String::from_utf8_lossy(&saida.stderr);
-    assert!(erro.starts_with("Error: OrigemForaDoTreinamento"), "{erro}");
-}
-
-#[test]
-fn documento_criar_json_recusa_fora_do_treinamento_antes_de_qualquer_requisicao() {
-    let saida = executar(&[
-        "--json",
-        "documento",
-        "criar",
-        "--processo",
-        NUP,
-        "--tipo",
-        "Ofício",
-        "--nivel",
-        "publico",
-        "--texto-padrao",
-        "Ofício",
-    ]);
-    assert_eq!(saida.status.code(), Some(1));
-    assert_eq!(saida.stdout, b"");
-    let erro = String::from_utf8_lossy(&saida.stderr);
-    assert!(erro.starts_with("Error: OrigemForaDoTreinamento"), "{erro}");
+fn documento_criar_texto_padrao_e_modelo_nao_recusam_fora_do_treinamento() {
+    for args in [
+        vec![
+            "documento",
+            "criar",
+            "--processo",
+            NUP,
+            "--tipo",
+            "Ofício",
+            "--nivel",
+            "publico",
+            "--texto-padrao",
+            "Ofício",
+            "--confirmar",
+        ],
+        vec![
+            "--json",
+            "documento",
+            "criar",
+            "--processo",
+            NUP,
+            "--tipo",
+            "Ofício",
+            "--nivel",
+            "publico",
+            "--modelo",
+            "0011526",
+            "--confirmar",
+        ],
+    ] {
+        let saida = executar(&args);
+        assert_eq!(saida.status.code(), Some(1));
+        let erro = String::from_utf8_lossy(&saida.stderr);
+        assert!(
+            !erro.contains("OrigemForaDoTreinamento"),
+            "{args:?} -> {erro}"
+        );
+    }
 }
 
 #[test]
@@ -547,6 +547,27 @@ fn escritas_promovidas_batch_3_nao_recusam_por_origem_fora_do_treinamento() {
     ] {
         let saida = executar(args);
         assert_eq!(saida.status.code(), Some(1));
+        let erro = String::from_utf8_lossy(&saida.stderr);
+        assert!(
+            !erro.contains("OrigemForaDoTreinamento"),
+            "{args:?}: {erro}"
+        );
+    }
+}
+
+#[test]
+fn escritas_promovidas_blocos_nao_recusam_por_origem_fora_do_treinamento() {
+    for args in [
+        &["bloco", "concluir", "1", "--confirmar"][..],
+        &["bloco", "reabrir", "1", "--confirmar"][..],
+        &["bloco", "excluir", "1", "--confirmar"][..],
+        &["bloco", "disponibilizar", "1", "--confirmar"][..],
+        &["bloco", "cancelar-disponibilizacao", "1", "--confirmar"][..],
+        &["bloco", "devolver", "1", "--confirmar"][..],
+        &["bloco", "incluir", "1", "--processo", NUP, "--confirmar"][..],
+    ] {
+        let saida = executar(args);
+        assert_eq!(saida.status.code(), Some(1), "{args:?}");
         let erro = String::from_utf8_lossy(&saida.stderr);
         assert!(
             !erro.contains("OrigemForaDoTreinamento"),

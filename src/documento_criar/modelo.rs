@@ -87,8 +87,9 @@ pub(super) fn conferir(html: &HtmlServido, numero: &NumeroDocumento) -> Result<S
                 .and_then(|v| v.parse::<usize>().ok());
         }
     }
-    let limite = limite.ok_or(ErroModelo::ControlesNaoOferecidos)?;
-    if numero.as_str().len() > limite {
+    if let Some(limite) = limite
+        && numero.as_str().len() > limite
+    {
         return Err(ErroModelo::NumeroExcedeLimite);
     }
     Ok(numero.as_str().to_owned())
@@ -184,6 +185,16 @@ mod tests {
             radio,
             &format!("<fieldset disabled><legend>{radio}</legend></fieldset>"),
         );
+        assert_eq!(
+            conferir(&HtmlServido::de_teste(&html), &numero).unwrap(),
+            "0011526"
+        );
+    }
+
+    #[test]
+    fn perfil_manual_aceita_campo_sem_maxlength() {
+        let numero = NumeroDocumento::novo("0011526").unwrap();
+        let html = PERFIL.replace(" maxlength=\"7\"", "");
         assert_eq!(
             conferir(&HtmlServido::de_teste(&html), &numero).unwrap(),
             "0011526"

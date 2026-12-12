@@ -66,8 +66,14 @@ pub(super) const CADASTRAR: OperacaoDeFormulario = OperacaoDeFormulario {
     formulario: "frmDocumentoCadastro",
     envio: EnvioDoFormulario::SubmitPorScript,
     campos_ocultos_exigidos: &["hdnFlagDocumentoCadastro", "hdnIdSerie"],
-    campos_ocultos_reescritos: &["hdnFlagDocumentoCadastro"],
-    campos_usuario: &["txtDescricao", "rdoNivelAcesso"],
+    campos_ocultos_reescritos: &["hdnFlagDocumentoCadastro", "hdnIdTextoPadrao"],
+    campos_usuario: &[
+        "txtDescricao",
+        "rdoNivelAcesso",
+        "rdoTextoInicial",
+        "txtTextoPadrao",
+        "txtProtocoloDocumentoTextoBase",
+    ],
     resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
     unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
     efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
@@ -128,8 +134,6 @@ pub(crate) enum ErroDocumentoCriar {
     ArvoreIncompleta,
     Confirmacao(#[from] ErroConfirmacaoDaCriacao),
     TextoPadrao(#[from] super::texto_padrao::ErroTextoPadrao),
-    ConfirmacaoDeTextoPadraoAindaNaoDisponivel,
-    ConfirmacaoDeModeloAindaNaoDisponivel,
     TextosIniciaisIncompativeis,
     Modelo(#[from] super::modelo::ErroModelo),
 }
@@ -187,17 +191,7 @@ pub(crate) fn executar_criacao<V: EnvioDoProcesso>(
         return Err(ErroDocumentoCriar::TextosIniciaisIncompativeis);
     }
     if confirmar {
-        if pedido.modelo.is_some() {
-            return Err(ErroDocumentoCriar::ConfirmacaoDeModeloAindaNaoDisponivel);
-        }
-        if pedido.texto_padrao.is_some() {
-            return Err(ErroDocumentoCriar::ConfirmacaoDeTextoPadraoAindaNaoDisponivel);
-        }
         validar_nivel_de_confirmacao(pedido.nivel)?;
-    }
-    if pedido.texto_padrao.is_some() || pedido.modelo.is_some() {
-        crate::origem_de_treinamento::exigir_origem(sessao.origem)
-            .map_err(|_| ErroDocumentoCriar::OrigemNaoAutorizada)?;
     }
     let instalacao =
         Instalacao::interpretar(sessao.origem).ok_or(ErroDocumentoCriar::OrigemNaoAutorizada)?;
@@ -347,6 +341,14 @@ pub(crate) fn executar_criacao<V: EnvioDoProcesso>(
     let mut campos = vec![("hdnFlagDocumentoCadastro", "2"), ("rdoNivelAcesso", "0")];
     if let Some(descricao) = pedido.descricao {
         campos.push(("txtDescricao", descricao));
+    }
+    if let Some(texto) = &previa.texto_padrao {
+        campos.push(("rdoTextoInicial", "T"));
+        campos.push(("txtTextoPadrao", texto.nome.as_str()));
+        campos.push(("hdnIdTextoPadrao", texto.id.as_str()));
+    } else if let Some(modelo) = &previa.modelo {
+        campos.push(("rdoTextoInicial", "D"));
+        campos.push(("txtProtocoloDocumentoTextoBase", modelo.as_str()));
     }
     let submissao = derivar_submissao(
         &CADASTRAR,

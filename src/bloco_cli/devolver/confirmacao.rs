@@ -73,10 +73,12 @@ fn efeito_incerto() -> anyhow::Error {
 }
 
 pub(super) fn executar<V: EnvioDoControle>(
-    abertura: Abertura<'_, '_, V>,
+    mut abertura: Abertura<'_, '_, V>,
     unidade: &str,
     mut esperada: ListaDeBlocos,
+    filtrada: bool,
     numero: &str,
+    acao_usada: AcaoDoSei,
     submissao: SubmissaoDerivada,
 ) -> anyhow::Result<()> {
     esperada.itens.retain(|b| b.numero != numero);
@@ -92,24 +94,34 @@ pub(super) fn executar<V: EnvioDoControle>(
     let RespostaDoEnvio::Redirecionamento(r) = resposta else {
         return Err(efeito_incerto());
     };
-    let aceite = r.localizacao().is_some_and(|l| {
-        l == format!(
-            "controlador.php?acao=bloco_assinatura_listar&acao_origem={}",
-            ACAO.como_na_url()
+    let aceite = super::super::acao_lista::location_lista_assinatura_ok(
+        r.localizacao(),
+        r.url_do_envio(),
+        acao_usada,
+    );
+    let (unidade_depois, lista) = if filtrada {
+        let (u, _, tela) = super::super::acao_lista::abrir_lista_assinatura_para_alvo(
+            &mut abertura,
+            Some(unidade),
+            numero,
         )
-    });
-    let depois = super::super::ler_tipado(
-        abertura,
-        Some(unidade),
-        TipoBloco::Assinatura,
-        None,
-        Some(1),
-    )
-    .map_err(|erro| anyhow::Error::new(erro).context(AVISO))?;
-    let super::super::Leitura::Lista(lista) = depois.leitura else {
-        return Err(efeito_incerto());
+        .map_err(|erro| erro.context(AVISO))?;
+        (u, tela.lista.lista)
+    } else {
+        let depois = super::super::ler_tipado(
+            abertura,
+            Some(unidade),
+            TipoBloco::Assinatura,
+            None,
+            Some(1),
+        )
+        .map_err(|erro| anyhow::Error::new(erro).context(AVISO))?;
+        let super::super::Leitura::Lista(lista) = depois.leitura else {
+            return Err(efeito_incerto());
+        };
+        (depois.unidade, lista)
     };
-    if !aceite || depois.unidade != unidade || lista != esperada {
+    if !aceite || unidade_depois != unidade || lista != esperada {
         return Err(efeito_incerto());
     }
     Ok(())

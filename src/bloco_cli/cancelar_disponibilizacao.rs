@@ -6,52 +6,23 @@ use super::destinos::{
 use super::{EnvioDoControle, EnvioHttps, FalhaLeitura, ReferenciasDaSessao, abertura::Abertura};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::colheita_do_controle::Colheita;
-use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
-    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
-    OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, SubmissaoDerivada, TelaServida,
-    derivar_submissao_com_action, enviar_submissao_via,
+    EstadoDoProcesso, RespostaDoEnvio, SubmissaoDerivada, TelaServida, enviar_submissao_via,
 };
 use crate::indice_local::IndiceLocal;
-use crate::instalacao::Instalacao;
-use crate::tela_html::arvore;
 use crate::{
-    Cli,
-    bloco::{self, ListaDeBlocos, TipoBloco},
-    bloco_detalhe::BlocoDetalhado,
-    bloco_estado::EstadoDoBloco,
+    Cli, bloco::ListaDeBlocos, bloco_detalhe::BlocoDetalhado, bloco_estado::EstadoDoBloco,
     configuracao, transporte,
 };
 
-const ORIGEM: &str = "https://sei.test/sei";
 const ACAO: AcaoDoSei = AcaoDoSei::BlocoAssinaturaCancelarDisponibilizacaoSintetico;
-const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
-    acao: ACAO,
-    formulario: "frmBlocoLista",
-    envio: EnvioDoFormulario::SubmitPorScript,
-    campos_ocultos_exigidos: &["hdnInfraItemId", "hdnInfraItensSelecionados"],
-    campos_ocultos_reescritos: &["hdnInfraItemId"],
-    campos_usuario: &[
-        "txtPalavrasPesquisaBloco",
-        "selGrupoBloco",
-        "selUnidadeGeradora",
-        "chkSinEstadoGerado",
-        "chkSinEstadoDisponibilizado",
-        "chkSinEstadoRecebido",
-        "chkSinEstadoRetornado",
-    ],
-    resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
-    unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
-    efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
-        o_que: EstadoDoProcesso::DisponibilizacaoDoBlocoCancelada,
-    },
-};
 
 #[derive(Debug, PartialEq, Eq)]
 struct Foto {
     unidade: String,
     lista: ListaDeBlocos,
-    cadastro: CadastroConfirmacao,
+    filtrada: bool,
+    cadastro: Option<CadastroConfirmacao>,
     detalhe: BlocoDetalhado,
 }
 
@@ -67,87 +38,6 @@ fn selecionar(lista: &ListaDeBlocos, alvo: &str) -> Result<String, FalhaLeitura>
     Ok(id.numero.clone())
 }
 
-fn derivar(
-    instalacao: &Instalacao,
-    tela: &TelaServida<'_>,
-    unidade: &str,
-    numero: &str,
-    action_observada: &str,
-) -> anyhow::Result<SubmissaoDerivada> {
-    anyhow::ensure!(
-        instalacao.host() == "sei.test"
-            && tela
-                .url
-                .starts_with("https://sei.test/sei/controlador.php?")
-            && !numero.is_empty()
-            && numero.bytes().all(|b| b.is_ascii_digit()),
-        FalhaLeitura::NaoConfirmado
-    );
-    // Aproveitar a guarda do perfil padrão existente; não introduzir
-    // requisito de lista integral para confirmação positiva posterior.
-    anyhow::ensure!(
-        crate::bloco::escopo_criacao(tela.html),
-        FalhaLeitura::NaoConfirmado
-    );
-    let dom = arvore(tela.html);
-    let form = crate::formulario_web::localizar_formulario(&dom, OPERACAO.formulario)?;
-    for nome in ["hdnInfraItemId", "hdnInfraItensSelecionados"] {
-        let mut nos = form
-            .descendentes()
-            .filter(|n| n.atributo("name") == Some(nome));
-        let no = nos.next().ok_or(FalhaLeitura::NaoConfirmado)?;
-        anyhow::ensure!(
-            nos.next().is_none()
-                && no.nome() == "input"
-                && no.atributo("type") == Some("hidden")
-                && !no.presente("disabled")
-                && no.atributo("value") == Some(""),
-            FalhaLeitura::NaoConfirmado
-        );
-    }
-    anyhow::ensure!(
-        !form.descendentes().any(|n| n
-            .atributo("name")
-            .is_some_and(|v| v.starts_with("chkInfraItem"))
-            && n.presente("checked")),
-        FalhaLeitura::NaoConfirmado
-    );
-    let s = derivar_submissao_com_action(
-        &OPERACAO,
-        instalacao,
-        tela,
-        Some(unidade),
-        &[
-            ("hdnInfraItemId", numero),
-            ("txtPalavrasPesquisaBloco", ""),
-            ("selGrupoBloco", ""),
-            ("selUnidadeGeradora", ""),
-            ("chkSinEstadoGerado", "on"),
-            ("chkSinEstadoDisponibilizado", "on"),
-            ("chkSinEstadoRecebido", "on"),
-            ("chkSinEstadoRetornado", "on"),
-        ],
-        Some(action_observada),
-    )?;
-    let (_, query) = s.url().split_once('?').ok_or(FalhaLeitura::NaoConfirmado)?;
-    let q = ConsultaDoControlador::ler(query)?;
-    anyhow::ensure!(
-        q.sem_chaves_repetidas()
-            && q.acao_de_origem() == Ok(AcaoDoSei::BlocoAssinaturaListar.como_na_url())
-            && s.nomes_dos_campos()
-                .iter()
-                .filter(|n| n.as_str() == "hdnInfraItemId")
-                .count()
-                == 1
-            && !s
-                .nomes_dos_campos()
-                .iter()
-                .any(|n| n == "sbmPesquisar" || n.starts_with("chkInfraItem")),
-        FalhaLeitura::NaoConfirmado
-    );
-    Ok(s)
-}
-
 const AVISO_EFEITO_INCERTO: &str = "Cancelamento da disponibilização não confirmado; a escrita pode ter ocorrido. Consulte lista, detalhe e destinos na geradora e, quando necessário, as receptoras. Não repita --confirmar antes de verificar o efeito";
 
 fn efeito_incerto() -> anyhow::Error {
@@ -156,6 +46,7 @@ fn efeito_incerto() -> anyhow::Error {
 
 struct Observado {
     foto: Foto,
+    acao_usada: Option<AcaoDoSei>,
     submissao: Option<SubmissaoDerivada>,
 }
 
@@ -166,12 +57,10 @@ fn observar<V: EnvioDoControle>(
     lexical: Option<&str>,
     inicial: bool,
 ) -> anyhow::Result<Observado> {
-    let (unidade, aberta) = abertura.lista(TipoBloco::Assinatura, esperada)?;
-    let tela = aberta.tela;
-    let lista = aberta.lista;
+    let (unidade, instalacao, tela) =
+        super::acao_lista::abrir_lista_assinatura_para_alvo(abertura, esperada, alvo)?;
+    let lista = tela.lista;
     let cookie = abertura.sessao.cookie().valor()?;
-    let codificacao = crate::pagina_do_controle::codificacao_da_tela(&tela.mime)
-        .ok_or(FalhaLeitura::NaoConfirmado)?;
     let numero = selecionar(&lista.lista, alvo)?;
     anyhow::ensure!(lexical.is_none_or(|n| n == numero), "IdentidadeDoBloco");
     if inicial {
@@ -184,85 +73,115 @@ fn observar<V: EnvioDoControle>(
             "BlocoNaoElegivel"
         );
     }
-    // Cadastro tem link independente de cancelar. Sua presença NÃO autoriza a escrita.
-    let url = lista.url_de_alteracao(&tela.instalacao, &tela.url, &numero)?;
-    let html = transporte::decodificar_resposta(abertura.envio.get(&url, cookie)?)?;
-    let cadastro = cadastro::ler_confirmacao(&html, &numero);
+    // No SEI real em estado Disponibilizado, o link de alteração não é publicado;
+    // ao retornar a Gerado na releitura, ele volta a ser obrigatório.
+    let cadastro = if !inicial {
+        let url = lista.url_de_alteracao(&instalacao, &tela.url, &numero)?;
+        let html = transporte::decodificar_resposta(abertura.envio.get(&url, cookie)?)?;
+        Some(cadastro::ler_confirmacao(&html, &numero))
+    } else if let Ok(url) = lista.url_de_alteracao(&instalacao, &tela.url, &numero) {
+        let html = transporte::decodificar_resposta(abertura.envio.get(&url, cookie)?)?;
+        Some(cadastro::ler_confirmacao(&html, &numero))
+    } else {
+        None
+    };
     // Mesmo se cadastro não for válido, tentar detalhe independente.
     let detalhe = ler_detalhe(
-        &tela.instalacao,
+        &instalacao,
         &tela.url,
         &lista,
         &numero,
         cookie,
         abertura.envio,
     );
-    let (cadastro, detalhe) = (cadastro?, detalhe?);
-    let submissao = if inicial {
+    let (cadastro, detalhe) = (cadastro.transpose()?, detalhe?);
+    let (acao_usada, submissao) = if inicial {
         anyhow::ensure!(
             detalhe.estado == EstadoDoBloco::Disponibilizado
                 && !detalhe.itens.is_empty()
-                && !cadastro.destinos.is_empty(),
+                && cadastro.as_ref().is_none_or(|c| !c.destinos.is_empty()),
             "BlocoNaoElegivel"
         );
-        let url =
-            lista.url_de_cancelamento_disponibilizacao(&tela.instalacao, &tela.url, &numero)?;
-        let href = lista.href_do_bloco(&numero)?;
-        let dom = arvore(&tela.html);
-        let tabela = dom
-            .com_id("tblBlocos")
-            .next()
-            .ok_or(FalhaLeitura::NaoConfirmado)?;
-        let mut linhas = tabela.elementos("tr").filter(|linha| {
-            linha
-                .elementos("a")
-                .any(|a| a.atributo("href") == Some(href))
-        });
-        let linha = linhas.next().ok_or(FalhaLeitura::NaoConfirmado)?;
-        anyhow::ensure!(linhas.next().is_none(), FalhaLeitura::NaoConfirmado);
-        let mut ofertas = linha.elementos("a").filter(|a| {
-            a.atributo("onclick")
-                .is_some_and(|v| v.contains("acaoCancelarDisponibilizacao"))
-        });
-        let oferta = ofertas.next().ok_or(FalhaLeitura::NaoConfirmado)?;
-        let esperado = format!("acaoCancelarDisponibilizacao('{numero}');");
-        anyhow::ensure!(
-            oferta.atributo("onclick") == Some(esperado.as_str()) && ofertas.next().is_none(),
-            FalhaLeitura::NaoConfirmado
-        );
-        let action = oferta.atributo("href").ok_or(FalhaLeitura::NaoConfirmado)?;
-        anyhow::ensure!(
-            bloco::resolver_link(&tela.instalacao, &tela.url, action, ACAO, None)? == url,
-            FalhaLeitura::NaoConfirmado
-        );
-        Some(derivar(
-            &tela.instalacao,
+        let (acao, action) = super::acao_lista::resolver_acao_linha(
+            &tela.html,
+            &lista,
+            &instalacao,
+            &tela.url,
+            &numero,
+            super::acao_lista::AcaoLinhaSpec {
+                funcao_js: "acaoCancelarDisponibilizacao",
+                real: AcaoDoSei::BlocoCancelarDisponibilizacao,
+                sintetica: ACAO,
+            },
+        )
+        .ok_or(FalhaLeitura::NaoConfirmado)?;
+        if let Ok(expected_url) =
+            lista.url_de_cancelamento_disponibilizacao(&instalacao, &tela.url, &numero)
+        {
+            anyhow::ensure!(
+                crate::bloco::resolver_link(&instalacao, &tela.url, &action, acao, None)?
+                    == expected_url,
+                FalhaLeitura::NaoConfirmado
+            );
+        }
+        let s = super::acao_lista::derivar_post_acao_lista(
+            acao,
+            EstadoDoProcesso::DisponibilizacaoDoBlocoCancelada,
+            &instalacao,
             &TelaServida {
                 url: &tela.url,
                 html: &tela.html,
-                codificacao,
+                codificacao: tela.codificacao,
             },
             &unidade,
             &numero,
-            action,
-        )?)
+            &action,
+        )?;
+        (Some(acao), Some(s))
     } else {
         // Ausência estrita da ação, não qualquer erro de resolver uma ação presente.
         anyhow::ensure!(
-            lista.sem_acao_cancelar_disponibilizacao(&numero)?,
+            lista.sem_acao_cancelar_disponibilizacao(&numero)?
+                && super::acao_lista::ausencia_acao_linha(
+                    &tela.html,
+                    &lista,
+                    &numero,
+                    "acaoCancelarDisponibilizacao",
+                    AcaoDoSei::BlocoCancelarDisponibilizacao,
+                    ACAO,
+                ),
             "AcaoAindaOferecida"
         );
         // A oferta de redistribuição deve reaparecer, sem navegar nela.
-        lista.url_de_disponibilizacao(&tela.instalacao, &tela.url, &numero)?;
-        None
+        if lista
+            .url_de_disponibilizacao(&instalacao, &tela.url, &numero)
+            .is_err()
+        {
+            super::acao_lista::resolver_acao_linha(
+                &tela.html,
+                &lista,
+                &instalacao,
+                &tela.url,
+                &numero,
+                super::acao_lista::AcaoLinhaSpec {
+                    funcao_js: "acaoDisponibilizar",
+                    real: AcaoDoSei::BlocoDisponibilizar,
+                    sintetica: AcaoDoSei::BlocoAssinaturaDisponibilizarSintetico,
+                },
+            )
+            .ok_or(FalhaLeitura::NaoConfirmado)?;
+        }
+        (None, None)
     };
     Ok(Observado {
         foto: Foto {
             unidade,
             lista: lista.lista,
+            filtrada: tela.filtrada,
             cadastro,
             detalhe,
         },
+        acao_usada,
         submissao,
     })
 }
@@ -287,26 +206,26 @@ fn executar_via<V: EnvioDoControle>(
     confirmar: bool,
 ) -> anyhow::Result<Recibo> {
     let sessao = abertura.sessao;
-    anyhow::ensure!(sessao.origem() == ORIGEM, "OrigemNaoSintetica");
     let Observado {
         foto: mut esperada,
+        acao_usada,
         submissao,
     } = observar(&mut abertura, unidade, alvo, None, true)?;
     let numero = esperada.detalhe.numero.clone();
+    let mut destinos_cadastrados = esperada.cadastro.as_ref().map_or(0, |c| c.destinos.len());
     if confirmar {
+        let acao_usada = acao_usada.ok_or(FalhaLeitura::NaoConfirmado)?;
         let s = submissao.ok_or(FalhaLeitura::NaoConfirmado)?;
         let resposta = enviar_submissao_via(s, sessao.cookie(), |s, c| abertura.envio.post(s, c))
             .map_err(|erro| anyhow::Error::new(erro).context(AVISO_EFEITO_INCERTO))?;
         let RespostaDoEnvio::Redirecionamento(r) = resposta else {
             return Err(efeito_incerto());
         };
-        // Aceite sintético exato; nunca seguir Location. Releitura inclusive se 302 sem efeito.
-        let location_ok = r.localizacao().is_some_and(|l| {
-            l == format!(
-                "controlador.php?acao=bloco_assinatura_listar&acao_origem={}",
-                ACAO.como_na_url()
-            )
-        });
+        let location_ok = super::acao_lista::location_lista_assinatura_ok(
+            r.localizacao(),
+            r.url_do_envio(),
+            acao_usada,
+        );
         let depois = observar(
             &mut abertura,
             Some(&esperada.unidade),
@@ -323,9 +242,25 @@ fn executar_via<V: EnvioDoControle>(
             .ok_or_else(efeito_incerto)?;
         linha.estado = EstadoDoBloco::Gerado;
         esperada.detalhe.estado = EstadoDoBloco::Gerado;
-        if !location_ok || depois.foto != esperada {
+        let lista_ok = if !depois.foto.filtrada && !esperada.filtrada {
+            depois.foto.lista == esperada.lista
+        } else {
+            depois.foto.lista.itens.iter().find(|b| b.numero == numero) == Some(linha)
+        };
+        let Some(cad_depois) = depois.foto.cadastro.as_ref() else {
+            return Err(efeito_incerto());
+        };
+        let cadastro_ok = esperada.cadastro.as_ref().is_none_or(|c| c == cad_depois)
+            && !cad_depois.destinos.is_empty();
+        if !location_ok
+            || !lista_ok
+            || depois.foto.unidade != esperada.unidade
+            || !cadastro_ok
+            || depois.foto.detalhe != esperada.detalhe
+        {
             return Err(efeito_incerto());
         }
+        destinos_cadastrados = cad_depois.destinos.len();
     }
     Ok(Recibo {
         bloco: numero,
@@ -333,7 +268,7 @@ fn executar_via<V: EnvioDoControle>(
         antes: "Disponibilizado",
         pretendido: "Gerado",
         cancelado: confirmar,
-        destinos_cadastrados: esperada.cadastro.destinos.len(),
+        destinos_cadastrados,
         documentos: esperada.detalhe.itens.len(),
     })
 }
@@ -353,7 +288,7 @@ pub(super) fn executar(cli: &Cli, alvo: &str, confirmar: bool) -> anyhow::Result
         println!("{}", serde_json::to_string_pretty(&recibo)?);
     } else if confirmar {
         println!(
-            "IES: bloco {} da unidade {}: Disponibilizado → Gerado, conferido na geradora (bancada sintética). {} destino(s) cadastrado(s) e {} documento(s) preservados na geradora.",
+            "IES: bloco {} da unidade {}: Disponibilizado → Gerado, conferido na geradora. {} destino(s) cadastrado(s) e {} documento(s) preservados na geradora.",
             recibo.bloco, recibo.unidade, recibo.destinos_cadastrados, recibo.documentos
         );
     } else {

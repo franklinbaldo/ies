@@ -14,14 +14,10 @@ use crate::formulario_web::{
 use crate::instalacao::Instalacao;
 use crate::tela_html::arvore;
 use crate::{
-    Cli,
-    bloco::{ListaDeBlocos, TipoBloco},
-    bloco_detalhe::BlocoDetalhado,
-    bloco_estado::EstadoDoBloco,
+    Cli, bloco::ListaDeBlocos, bloco_detalhe::BlocoDetalhado, bloco_estado::EstadoDoBloco,
     configuracao, transporte,
 };
 
-const ORIGEM: &str = "https://sei.test/sei";
 const ACAO: AcaoDoSei = AcaoDoSei::BlocoAssinaturaDisponibilizarSintetico;
 const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
     acao: ACAO,
@@ -41,7 +37,8 @@ const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
 struct Foto {
     unidade: String,
     lista: ListaDeBlocos,
-    cadastro: CadastroConfirmacao,
+    filtrada: bool,
+    cadastro: Option<CadastroConfirmacao>,
     detalhe: BlocoDetalhado,
 }
 
@@ -107,6 +104,7 @@ fn efeito_incerto() -> anyhow::Error {
 
 struct Observado {
     foto: Foto,
+    acao_usada: Option<AcaoDoSei>,
     submissao: Option<SubmissaoDerivada>,
 }
 
@@ -120,10 +118,13 @@ fn observar<V: EnvioDoControle>(
     envio: &mut V,
 ) -> anyhow::Result<Observado> {
     let mut abertura = Abertura::nova(sessao, colheita, envio);
-    let (unidade, lista_aberta) = abertura.lista(TipoBloco::Assinatura, esperada)?;
-    let url_lista = lista_aberta.tela.url.clone();
-    let lista = lista_aberta.lista;
-    let instalacao = lista_aberta.tela.instalacao;
+    let alvo_str = lexical
+        .map(str::to_owned)
+        .unwrap_or_else(|| alvo.to_string());
+    let (unidade, instalacao, tela) =
+        super::acao_lista::abrir_lista_assinatura_para_alvo(&mut abertura, esperada, &alvo_str)?;
+    let url_lista = tela.url.clone();
+    let lista = tela.lista;
     let cookie = sessao.cookie().valor()?;
     let numero = selecionar(&lista.lista, alvo)?;
     anyhow::ensure!(lexical.is_none_or(|n| n == numero), "IdentidadeDoBloco");
@@ -137,50 +138,98 @@ fn observar<V: EnvioDoControle>(
             "BlocoNaoElegivel"
         );
     }
-    // Cadastro tem link independente de disponibilizar. Sua presença NÃO autoriza a escrita.
-    let url = lista.url_de_alteracao(&instalacao, &url_lista, &numero)?;
-    let html = transporte::decodificar_resposta(envio.get(&url, cookie)?)?;
-    let cadastro = cadastro::ler_confirmacao(&html, &numero);
+    // Cadastro tem link independente de disponibilizar no estado Gerado.
+    // No SEI real em estado Disponibilizado, o link de alteração não é mais publicado.
+    let cadastro = if inicial {
+        let url = lista.url_de_alteracao(&instalacao, &url_lista, &numero)?;
+        let html = transporte::decodificar_resposta(envio.get(&url, cookie)?)?;
+        Some(cadastro::ler_confirmacao(&html, &numero))
+    } else if let Ok(url) = lista.url_de_alteracao(&instalacao, &url_lista, &numero) {
+        let html = transporte::decodificar_resposta(envio.get(&url, cookie)?)?;
+        Some(cadastro::ler_confirmacao(&html, &numero))
+    } else {
+        None
+    };
     // Mesmo se cadastro não for válido, tentar detalhe independente.
     let detalhe = ler_detalhe(&instalacao, &url_lista, &lista, &numero, cookie, envio);
-    let (cadastro, detalhe) = (cadastro?, detalhe?);
-    let submissao = if inicial {
+    let (cadastro, detalhe) = (cadastro.transpose()?, detalhe?);
+    let (acao_usada, submissao) = if inicial {
         anyhow::ensure!(
             detalhe.estado == EstadoDoBloco::Gerado
                 && !detalhe.itens.is_empty()
-                && !cadastro.destinos.is_empty(),
+                && cadastro.as_ref().is_some_and(|c| !c.destinos.is_empty()),
             "BlocoNaoElegivel"
         );
-        let url = lista.url_de_disponibilizacao(&instalacao, &url_lista, &numero)?;
-        let resposta = envio.get(&url, cookie)?;
-        let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime)
+        if let Ok(url) = lista.url_de_disponibilizacao(&instalacao, &url_lista, &numero) {
+            let resposta = envio.get(&url, cookie)?;
+            let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime)
+                .ok_or(FalhaLeitura::NaoConfirmado)?;
+            let html_form = transporte::decodificar_resposta(resposta)?;
+            let s = derivar(
+                &instalacao,
+                &TelaServida {
+                    url: &url,
+                    html: &html_form,
+                    codificacao,
+                },
+                &unidade,
+                &numero,
+            )?;
+            (Some(ACAO), Some(s))
+        } else {
+            let (acao, action) = super::acao_lista::resolver_acao_linha(
+                &tela.html,
+                &lista,
+                &instalacao,
+                &url_lista,
+                &numero,
+                super::acao_lista::AcaoLinhaSpec {
+                    funcao_js: "acaoDisponibilizar",
+                    real: AcaoDoSei::BlocoDisponibilizar,
+                    sintetica: ACAO,
+                },
+            )
             .ok_or(FalhaLeitura::NaoConfirmado)?;
-        let html = transporte::decodificar_resposta(resposta)?;
-        Some(derivar(
-            &instalacao,
-            &TelaServida {
-                url: &url,
-                html: &html,
-                codificacao,
-            },
-            &unidade,
-            &numero,
-        )?)
+            let s = super::acao_lista::derivar_post_acao_lista(
+                acao,
+                EstadoDoProcesso::BlocoDisponibilizado,
+                &instalacao,
+                &TelaServida {
+                    url: &url_lista,
+                    html: &tela.html,
+                    codificacao: tela.codificacao,
+                },
+                &unidade,
+                &numero,
+                &action,
+            )?;
+            (Some(acao), Some(s))
+        }
     } else {
         // Ausência estrita da ação, não qualquer erro de resolver uma ação presente.
         anyhow::ensure!(
-            lista.sem_acao_disponibilizar(&numero)?,
+            lista.sem_acao_disponibilizar(&numero)?
+                && super::acao_lista::ausencia_acao_linha(
+                    &tela.html,
+                    &lista,
+                    &numero,
+                    "acaoDisponibilizar",
+                    AcaoDoSei::BlocoDisponibilizar,
+                    ACAO,
+                ),
             "AcaoAindaOferecida"
         );
-        None
+        (None, None)
     };
     Ok(Observado {
         foto: Foto {
             unidade,
             lista: lista.lista,
+            filtrada: tela.filtrada,
             cadastro,
             detalhe,
         },
+        acao_usada,
         submissao,
     })
 }
@@ -202,26 +251,25 @@ fn executar_via<V: EnvioDoControle>(
     confirmar: bool,
     envio: &mut V,
 ) -> anyhow::Result<Recibo> {
-    anyhow::ensure!(sessao.origem() == ORIGEM, "OrigemNaoSintetica");
     let Observado {
         foto: mut esperada,
+        acao_usada,
         submissao,
     } = observar(sessao, colheita, unidade, alvo, None, true, envio)?;
     let numero = esperada.detalhe.numero.clone();
     if confirmar {
+        let acao_usada = acao_usada.ok_or(FalhaLeitura::NaoConfirmado)?;
         let s = submissao.ok_or(FalhaLeitura::NaoConfirmado)?;
         let resposta = enviar_submissao_via(s, sessao.cookie(), |s, c| envio.post(s, c))
             .map_err(|erro| anyhow::Error::new(erro).context(AVISO_EFEITO_INCERTO))?;
         let RespostaDoEnvio::Redirecionamento(r) = resposta else {
             return Err(efeito_incerto());
         };
-        // Aceite sintético exato; nunca seguir Location. Releitura inclusive se 302 sem efeito.
-        let location_ok = r.localizacao().is_some_and(|l| {
-            l == format!(
-                "controlador.php?acao=bloco_assinatura_listar&acao_origem={}",
-                ACAO.como_na_url()
-            )
-        });
+        let location_ok = super::acao_lista::location_lista_assinatura_ok(
+            r.localizacao(),
+            r.url_do_envio(),
+            acao_usada,
+        );
         let depois = observar(
             sessao,
             colheita,
@@ -240,7 +288,22 @@ fn executar_via<V: EnvioDoControle>(
             .ok_or_else(efeito_incerto)?;
         linha.estado = EstadoDoBloco::Disponibilizado;
         esperada.detalhe.estado = EstadoDoBloco::Disponibilizado;
-        if !location_ok || depois.foto != esperada {
+        let lista_ok = if !depois.foto.filtrada && !esperada.filtrada {
+            depois.foto.lista == esperada.lista
+        } else {
+            depois.foto.lista.itens.iter().find(|b| b.numero == numero) == Some(linha)
+        };
+        let cadastro_ok = depois
+            .foto
+            .cadastro
+            .as_ref()
+            .is_none_or(|c| esperada.cadastro.as_ref() == Some(c));
+        if !location_ok
+            || !lista_ok
+            || depois.foto.unidade != esperada.unidade
+            || !cadastro_ok
+            || depois.foto.detalhe != esperada.detalhe
+        {
             return Err(efeito_incerto());
         }
     }
@@ -270,7 +333,7 @@ pub(super) fn executar(cli: &Cli, alvo: u64, confirmar: bool) -> anyhow::Result<
         println!("{}", serde_json::to_string_pretty(&recibo)?);
     } else if confirmar {
         println!(
-            "IES: bloco {} da unidade {} disponibilizado e conferido na bancada sintética.",
+            "IES: bloco {} da unidade {} disponibilizado e conferido.",
             recibo.bloco, recibo.unidade
         );
     } else {

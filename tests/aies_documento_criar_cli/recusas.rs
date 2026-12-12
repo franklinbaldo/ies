@@ -66,12 +66,23 @@ fn texto_padrao_nao_oferecido_recusa_previa_sem_criar() {
 }
 
 #[test]
-fn texto_padrao_com_confirmacao_recusa_antes_da_sessao() {
+fn texto_padrao_com_confirmacao_envia_campos_no_post() {
     let mut confirmacao = criar(true);
-    confirmacao.extend(["--texto-padrao", "Ofício"]);
+    confirmacao.extend(["--texto-padrao", "Minuta Padrão & B"]);
     let (saidas, trilha, quantidade) = executar(&[&confirmacao], false);
-    assert_eq!(saidas[0].status.code(), Some(2));
-    assert_eq!(trilha, [] as [String; 0]);
+    assert_eq!(saidas[0].status.code(), Some(1));
+    assert!(
+        trilha
+            .iter()
+            .any(|pedido| pedido.starts_with("POST texto_padrao_auto_completar: 200")),
+        "precisa consultar o texto padrão antes do POST: {trilha:?}"
+    );
+    assert!(
+        trilha
+            .iter()
+            .any(|pedido| pedido.starts_with("POST documento_gerar:")),
+        "confirmação deve alcançar o POST documento_gerar: {trilha:?}"
+    );
     assert_eq!(quantidade, 1);
 }
 
@@ -104,27 +115,29 @@ fn previa_texto_padrao_cli_usa_catalogo_da_unidade_sem_escrita() {
 }
 
 #[test]
-fn texto_padrao_fora_do_treinamento_recusa_antes_de_ler_sessao() {
-    for origem in [
-        "https://sei.exemplo.gov.br/sei",
-        "https://sei.test.exemplo/sei",
-    ] {
-        let pasta = super::Pasta::nova();
-        let arquivo = pasta.privado("origem", origem);
-        let mut previa = criar(false);
-        previa.extend(["--texto-padrao", "Ofício"]);
-        let saida = std::process::Command::new(env!("CARGO_BIN_EXE_ies"))
-            .args(&previa)
-            .current_dir(&pasta.0)
-            .env("IES_ORIGEM_FILE", arquivo)
-            .env("IES_URL_CONTROLE_FILE", pasta.0.join("url-ausente"))
-            .env("IES_COOKIE_FILE", pasta.0.join("cookie-ausente"))
-            .env("HOME", &pasta.0)
-            .env_remove("IES_CONFIG_FILE")
-            .env_remove("IES_CREDENCIAIS_FILE")
-            .output()
-            .unwrap();
-        super::falha_cli::falha(&saida, "OrigemForaDoTreinamento");
+fn texto_padrao_e_modelo_fora_do_treinamento_nao_recusam_por_origem() {
+    for (flag, valor) in [("--texto-padrao", "Ofício"), ("--modelo", "0011526")] {
+        for origem in [
+            "https://sei.exemplo.gov.br/sei",
+            "https://sei.test.exemplo/sei",
+        ] {
+            let pasta = super::Pasta::nova();
+            let arquivo = pasta.privado("origem", origem);
+            let mut cmd = criar(true);
+            cmd.extend([flag, valor]);
+            let saida = std::process::Command::new(env!("CARGO_BIN_EXE_ies"))
+                .args(&cmd)
+                .current_dir(&pasta.0)
+                .env("IES_ORIGEM_FILE", arquivo)
+                .env("IES_URL_CONTROLE_FILE", pasta.0.join("url-ausente"))
+                .env("IES_COOKIE_FILE", pasta.0.join("cookie-ausente"))
+                .env("HOME", &pasta.0)
+                .env_remove("IES_CONFIG_FILE")
+                .env_remove("IES_CREDENCIAIS_FILE")
+                .output()
+                .unwrap();
+            super::falha_cli::falha(&saida, "UrlDoControleIlegivel");
+        }
     }
 }
 
@@ -143,11 +156,16 @@ fn previa_modelo_manual_confere_oferta_sem_abrir_fonte_ou_criar() {
 }
 
 #[test]
-fn modelo_com_confirmacao_recusa_antes_da_sessao() {
+fn modelo_com_confirmacao_envia_post_sem_recusa_local() {
     let mut confirmacao = criar(true);
     confirmacao.extend(["--modelo", "0011526"]);
     let (saidas, trilha, quantidade) = executar(&[&confirmacao], false);
-    assert_eq!(saidas[0].status.code(), Some(2));
-    assert_eq!(trilha, [] as [std::string::String; 0]);
+    assert_eq!(saidas[0].status.code(), Some(1));
+    assert!(
+        trilha
+            .iter()
+            .any(|pedido| pedido.starts_with("POST documento_gerar:")),
+        "confirmação com --modelo deve alcançar POST documento_gerar: {trilha:?}"
+    );
     assert_eq!(quantidade, 1);
 }

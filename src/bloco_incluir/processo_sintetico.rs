@@ -21,6 +21,7 @@ use crate::tela_html::HtmlServido;
 use crate::transporte::sessao::ReferenciasDaSessao;
 use crate::visao_do_controle::EnvioDoControle as _;
 
+#[cfg(test)]
 pub(super) fn origem_sintetica(origem: &str) -> bool {
     Instalacao::interpretar(origem).is_some_and(|i| i.url_base() == "https://sei.test/sei")
 }
@@ -66,10 +67,10 @@ fn enderecos(html: &HtmlServido) -> Result<(String, String), Erro> {
         if !texto.contains(LUPA) && !texto.contains(CALLBACK) && !texto.contains(ACTION) {
             continue;
         }
-        let mut no_callback = false;
+        let mut callback_profundidade: Option<u32> = None;
         crate::tela_html::javascript::visitar_codigo(&texto, |i, c, profundidade, ultimo| {
-            if c == '}' && profundidade == 1 {
-                no_callback = false;
+            if c == '}' && callback_profundidade.is_some_and(|p| profundidade == p + 1) {
+                callback_profundidade = None;
             }
             if !matches!(c, 'o' | 'd')
                 || !texto.get(..i)?.rsplit('\n').next()?.trim().is_empty()
@@ -78,7 +79,7 @@ fn enderecos(html: &HtmlServido) -> Result<(String, String), Erro> {
                 return Some(());
             }
             let linha = texto.get(i..)?.lines().next()?.trim_end();
-            if profundidade == 0 {
+            if callback_profundidade.is_none() && profundidade <= 1 {
                 if let Some(url) = linha.strip_prefix(LUPA).and_then(|v| v.strip_suffix("');")) {
                     lupas.push(url.to_owned());
                 } else if linha.starts_with(CALLBACK) {
@@ -86,9 +87,9 @@ fn enderecos(html: &HtmlServido) -> Result<(String, String), Erro> {
                         return None;
                     }
                     callbacks += 1;
-                    no_callback = true;
+                    callback_profundidade = Some(profundidade);
                 }
-            } else if profundidade == 1 && no_callback {
+            } else if callback_profundidade.is_some_and(|p| profundidade == p + 1) {
                 if let Some(url) = linha
                     .strip_prefix(ACTION)
                     .and_then(|v| v.strip_suffix("';"))
@@ -134,7 +135,7 @@ fn conferir_lupa(html: &HtmlServido, bloco: &BlocoDetalhado) -> Result<(), Erro>
         let celulas: Vec<_> = linha.filhos().filter(|c| c.nome() == "td").collect();
         let controles: Vec<_> = linha
             .elementos("input")
-            .filter(|c| c.atributo("name") == Some("rdoBloco"))
+            .filter(|c| matches!(c.atributo("name"), Some("chkInfraItem" | "rdoBloco")))
             .collect();
         let numero_lido = celulas.get(1).map(|c| c.texto().trim().to_owned());
         if numero_lido.as_deref() != Some(bloco.numero.as_str())
@@ -184,8 +185,8 @@ pub(super) struct Destino<'a> {
     pub(super) url_lista: Option<&'a str>,
 }
 
-/// Confirma apenas na bancada. O POST é consumido uma vez; mesmo se o
-/// transporte falhar, a releitura não transforma uma aceitação ausente em sucesso.
+/// Confirma o POST único de inclusão na barra do processo.
+/// Mesmo se o transporte falhar, a releitura não transforma uma aceitação ausente em sucesso.
 pub(super) fn confirmar<V: EnvioDoProcesso>(
     referencias: &ReferenciasDaSessao,
     colheita: &Colheita<'_>,
@@ -195,9 +196,8 @@ pub(super) fn confirmar<V: EnvioDoProcesso>(
     cookie: &str,
     rede: &mut Contador<'_, V>,
 ) -> Result<(), Erro> {
-    let instalacao = Instalacao::interpretar(referencias.origem())
-        .filter(|i| i.url_base() == "https://sei.test/sei")
-        .ok_or(Erro::OrigemNaoSintetica)?;
+    let instalacao =
+        Instalacao::interpretar(referencias.origem()).ok_or(Erro::OrigemNaoSintetica)?;
     let no = tela_do_no_da_raiz(&instalacao, arvore, id).ok_or(Erro::TelaDoNoNaoOferecida)?;
     let (html, mime) = obter_tela(rede, cookie, no.as_str())?;
     let (lupa, action) = enderecos(&html)?;
@@ -296,7 +296,9 @@ fn aceite_302(location: Option<&str>, envio: &str, id: &str, bloco: &str) -> boo
     ConsultaDoControlador::ler(q).is_ok_and(|q| {
         q.acao() == Ok("arvore_visualizar")
             && q.unico("id_procedimento") == Ok(id)
-            && q.unico("id_bloco") == Ok(bloco)
+            && (q.unico("id_bloco") == Ok(bloco)
+                || (q.acao_de_origem() == Ok("rel_bloco_protocolo_cadastrar")
+                    && !q.valores("id_bloco").any(|v| v != bloco)))
     })
 }
 
@@ -346,6 +348,16 @@ objLupaBloco.finalizarSelecao = function(){
         ] {
             assert!(enderecos(&HtmlServido::de_teste(&invalido)).is_err());
         }
+        let dentro_inicializar = format!(
+            "<script>\nfunction inicializar(){{\n{}</script>",
+            script
+                .trim_start_matches("<script>\n")
+                .replace("</script>", "\n}\n")
+        );
+        assert_eq!(
+            enderecos(&HtmlServido::de_teste(&dentro_inicializar)).unwrap(),
+            ("lupa".into(), "cadastro".into())
+        );
     }
 
     #[test]
@@ -354,6 +366,10 @@ objLupaBloco.finalizarSelecao = function(){
         for (loc, esperado) in [
             (
                 "controlador.php?acao=arvore_visualizar&id_procedimento=7&id_bloco=31",
+                true,
+            ),
+            (
+                "controlador.php?acao=arvore_visualizar&acao_origem=rel_bloco_protocolo_cadastrar&id_procedimento=7&id_bloco=31",
                 true,
             ),
             (

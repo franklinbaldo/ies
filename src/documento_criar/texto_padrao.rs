@@ -90,22 +90,20 @@ fn selecionar(xml: &str, nome: &str) -> Result<TextoPadrao, ErroTextoPadrao> {
     selecionado.ok_or(ErroTextoPadrao::NaoOferecido)
 }
 
-pub(super) fn resolver<V: EnvioDoControle>(
+fn consultar_xml<V: EnvioDoControle>(
     envio: &mut V,
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
+    url: &str,
     cookie: &str,
-    nome: &str,
-) -> Result<TextoPadrao, ErroTextoPadrao> {
-    let url = url_publicada(tela.html)?;
-    // Hipótese WIP: mantém o charset da tela, como as demais consultas.
-    // A captura JS não prova os bytes efetivamente recebidos pelo SEI.
+    termo: &str,
+) -> Result<HtmlServido, ErroTextoPadrao> {
     let consulta = derivar_consulta_ajax(
         &CONSULTA,
         instalacao,
         tela,
-        &url,
-        &[("palavras_pesquisa", nome)],
+        url,
+        &[("palavras_pesquisa", termo)],
     )?;
     let resposta = envio.post(consulta, cookie)?.resposta;
     if resposta.status_code != 200 {
@@ -118,8 +116,53 @@ pub(super) fn resolver<V: EnvioDoControle>(
         return Err(ErroTextoPadrao::RespostaNaoReconhecida);
     }
     let bytes = ler_limitado(resposta.corpo, crate::MAX_HTML_BYTES)?;
-    let xml = HtmlServido::do_corpo(&bytes, &resposta.mime)?;
-    selecionar(&xml, nome)
+    Ok(HtmlServido::do_corpo(&bytes, &resposta.mime)?)
+}
+
+fn sem_diacriticos(valor: &str) -> String {
+    valor
+        .chars()
+        .map(|c| match c {
+            'á' | 'à' | 'â' | 'ã' | 'ä' => 'a',
+            'Á' | 'À' | 'Â' | 'Ã' | 'Ä' => 'A',
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'É' | 'È' | 'Ê' | 'Ë' => 'E',
+            'í' | 'ì' | 'î' | 'ï' => 'i',
+            'Í' | 'Ì' | 'Î' | 'Ï' => 'I',
+            'ó' | 'ò' | 'ô' | 'õ' | 'ö' => 'o',
+            'Ó' | 'Ò' | 'Ô' | 'Õ' | 'Ö' => 'O',
+            'ú' | 'ù' | 'û' | 'ü' => 'u',
+            'Ú' | 'Ù' | 'Û' | 'Ü' => 'U',
+            'ç' => 'c',
+            'Ç' => 'C',
+            'ñ' => 'n',
+            'Ñ' => 'N',
+            outro => outro,
+        })
+        .collect()
+}
+
+pub(super) fn resolver<V: EnvioDoControle>(
+    envio: &mut V,
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    cookie: &str,
+    nome: &str,
+) -> Result<TextoPadrao, ErroTextoPadrao> {
+    let url = url_publicada(tela.html)?;
+    let xml = consultar_xml(envio, instalacao, tela, &url, cookie, nome)?;
+    match selecionar(&xml, nome) {
+        Err(ErroTextoPadrao::NaoOferecido) => {
+            let ascii = sem_diacriticos(nome);
+            if ascii != nome {
+                let xml_ascii = consultar_xml(envio, instalacao, tela, &url, cookie, &ascii)?;
+                selecionar(&xml_ascii, nome)
+            } else {
+                Err(ErroTextoPadrao::NaoOferecido)
+            }
+        }
+        outro => outro,
+    }
 }
 
 #[cfg(test)]

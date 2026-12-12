@@ -4,7 +4,7 @@
 //! A confirmação usa exclusivamente formulário sintético, nunca executa JS.
 use super::{EnvioDoControle, EnvioHttps, FalhaLeitura, ReferenciasDaSessao, abertura::Abertura};
 use crate::acao_do_sei::AcaoDoSei;
-use crate::bloco::{self, BlocoLido, ListaComLinks, TipoBloco};
+use crate::bloco::{self, BlocoLido, ListaComLinks};
 use crate::bloco_estado::EstadoDoBloco;
 use crate::colheita_do_controle::Colheita;
 use crate::indice_local::IndiceLocal;
@@ -19,7 +19,6 @@ mod confirmacao;
 enum ErroDevolucao {
     Leitura(#[from] FalhaLeitura),
     Transporte(#[from] transporte::FalhaTransporte),
-    OrigemNaoSintetica,
     EstadoNaoRecebido,
     OfertaDeDevolucaoAusenteOuAmbigua,
 }
@@ -109,56 +108,80 @@ fn executar_via<V: EnvioDoControle>(
     colheita: &Colheita<'_>,
     envio: &mut V,
 ) -> anyhow::Result<Previa> {
-    if sessao.origem() != "https://sei.test/sei" {
-        return Err(ErroDevolucao::OrigemNaoSintetica.into());
-    }
     let esperada = unidade_esperada.map(|v| v.split_whitespace().collect::<Vec<_>>().join(" "));
-    let tipo = TipoBloco::Assinatura;
     let mut abertura = Abertura::nova(sessao, colheita, envio);
-    let (unidade, aberta) = if let Some(guardada) = abertura.guardada(tipo, esperada.as_deref())? {
-        guardada
-    } else {
-        let (controle, unidade) = abertura.controle(esperada.as_deref())?;
-        let url = bloco::link_do_menu(&controle.instalacao, &controle.url, &controle.html, tipo)?;
-        let aberta = abertura.publicada(&controle.instalacao, &url, tipo, &unidade)?;
-        (unidade, aberta)
-    };
-    let super::abertura::ListaAberta { tela, lista, .. } = aberta;
-    let (bloco, destino) = projetar(&tela.html, &lista, &tela.instalacao, &tela.url, numero)?;
+    let (unidade, instalacao, tela) = super::acao_lista::abrir_lista_assinatura_para_alvo(
+        &mut abertura,
+        esperada.as_deref(),
+        numero,
+    )?;
+    let (bloco, destino) = projetar(&tela.html, &tela.lista, &instalacao, &tela.url, numero)?;
     if confirmar {
         let cookie = sessao.cookie().valor()?;
-        let destino = destino.ok_or(ErroDevolucao::OfertaDeDevolucaoAusenteOuAmbigua)?;
         anyhow::ensure!(
-            lista.lista.itens.len() == lista.lista.total_declarado,
+            tela.lista.lista.itens.len() == tela.lista.lista.total_declarado,
             FalhaLeitura::NaoConfirmado
         );
         super::destinos::confirmacao::ler_detalhe(
-            &tela.instalacao,
+            &instalacao,
             &tela.url,
-            &lista,
+            &tela.lista,
             numero,
             cookie,
-            envio,
+            abertura.envio,
         )?;
-        let resposta = envio.get(&destino, cookie)?;
-        let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime)
-            .ok_or(FalhaLeitura::NaoConfirmado)?;
-        let html = transporte::decodificar_resposta(resposta)?;
-        let submissao = confirmacao::derivar(
-            &tela.instalacao,
-            &crate::formulario_web::TelaServida {
-                url: &destino,
-                html: &html,
-                codificacao,
-            },
-            &unidade,
-            numero,
-        )?;
+        let (acao_usada, submissao) = if let Some(destino) = destino {
+            let resposta = abertura.envio.get(&destino, cookie)?;
+            let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime)
+                .ok_or(FalhaLeitura::NaoConfirmado)?;
+            let html = transporte::decodificar_resposta(resposta)?;
+            let s = confirmacao::derivar(
+                &instalacao,
+                &crate::formulario_web::TelaServida {
+                    url: &destino,
+                    html: &html,
+                    codificacao,
+                },
+                &unidade,
+                numero,
+            )?;
+            (AcaoDoSei::BlocoAssinaturaDevolverSintetico, s)
+        } else {
+            let (acao, action) = super::acao_lista::resolver_acao_linha(
+                &tela.html,
+                &tela.lista,
+                &instalacao,
+                &tela.url,
+                numero,
+                super::acao_lista::AcaoLinhaSpec {
+                    funcao_js: "acaoRetornarBloco",
+                    real: AcaoDoSei::BlocoRetornar,
+                    sintetica: AcaoDoSei::BlocoAssinaturaDevolverSintetico,
+                },
+            )
+            .ok_or(ErroDevolucao::OfertaDeDevolucaoAusenteOuAmbigua)?;
+            let s = super::acao_lista::derivar_post_acao_lista(
+                acao,
+                crate::formulario_web::EstadoDoProcesso::BlocoDevolvido,
+                &instalacao,
+                &crate::formulario_web::TelaServida {
+                    url: &tela.url,
+                    html: &tela.html,
+                    codificacao: tela.codificacao,
+                },
+                &unidade,
+                numero,
+                &action,
+            )?;
+            (acao, s)
+        };
         confirmacao::executar(
             Abertura::nova(sessao, colheita, envio),
             &unidade,
-            lista.lista,
+            tela.lista.lista,
+            tela.filtrada,
             numero,
+            acao_usada,
             submissao,
         )?;
     }
@@ -187,7 +210,7 @@ pub(super) fn executar(cli: &Cli, numero: &str, confirmar: bool) -> anyhow::Resu
         println!("{}", serde_json::to_string_pretty(&previa)?);
     } else if previa.alterado {
         println!(
-            "IES: bloco {} devolvido e ausência conferida na unidade {} (bancada sintética).",
+            "IES: bloco {} devolvido e ausência conferida na unidade {}.",
             previa.bloco.numero, previa.unidade
         );
     } else {
@@ -202,6 +225,7 @@ pub(super) fn executar(cli: &Cli, numero: &str, confirmar: bool) -> anyhow::Resu
 #[cfg(test)]
 mod testes {
     use super::*;
+    use crate::bloco::TipoBloco;
     fn projetar_teste(html: &HtmlServido, numero: &str) -> Result<BlocoLido, ErroDevolucao> {
         let i = Instalacao::interpretar("https://sei.test/sei").unwrap();
         let lista = bloco::ler_lista(html, TipoBloco::Assinatura).map_err(FalhaLeitura::from)?;

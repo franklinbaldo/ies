@@ -1,4 +1,4 @@
-//! Exclusão singular de bloco de assinatura vazio, exclusivamente na bancada.
+//! Exclusão singular de bloco de assinatura vazio via `frmBlocoLista`.
 use super::{EnvioDoControle, EnvioHttps, FalhaLeitura, ReferenciasDaSessao, abertura::Abertura};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::bloco::{self, BlocoLido, TipoBloco};
@@ -84,10 +84,6 @@ fn executar_via<V: EnvioDoControle>(
     confirmar: bool,
 ) -> anyhow::Result<Recibo> {
     let sessao = abertura.sessao;
-    anyhow::ensure!(
-        sessao.origem() == "https://sei.test/sei",
-        FalhaLeitura::NaoConfirmado
-    );
     let (unidade, aberta) = abertura.lista(TipoBloco::Assinatura, esperada)?;
     let tela = aberta.tela;
     let cookie = sessao.cookie().valor()?;
@@ -105,32 +101,21 @@ fn executar_via<V: EnvioDoControle>(
         item.estado == EstadoDoBloco::Gerado,
         FalhaLeitura::NaoConfirmado
     );
-    let href = lista.href_do_bloco(numero)?;
-    let dom = arvore(&tela.html);
-    let tabela = dom
-        .com_id("tblBlocos")
-        .next()
-        .ok_or(FalhaLeitura::NaoConfirmado)?;
-    let mut linhas = tabela.elementos("tr").filter(|linha| {
-        linha
-            .elementos("a")
-            .any(|a| a.atributo("href") == Some(href))
-    });
-    let linha = linhas.next().ok_or(FalhaLeitura::NaoConfirmado)?;
-    anyhow::ensure!(linhas.next().is_none(), FalhaLeitura::NaoConfirmado);
-    let mut ofertas = linha.elementos("a").filter(|a| {
-        a.atributo("onclick")
-            .is_some_and(|v| v.contains("acaoExcluir"))
-    });
-    let oferta = ofertas.next().ok_or(FalhaLeitura::NaoConfirmado)?;
-    let esperado = format!("acaoExcluir('{numero}');");
-    anyhow::ensure!(
-        oferta.atributo("onclick") == Some(esperado.as_str()) && ofertas.next().is_none(),
-        FalhaLeitura::NaoConfirmado
-    );
-    let action = oferta.atributo("href").ok_or(FalhaLeitura::NaoConfirmado)?;
-    bloco::resolver_link(&tela.instalacao, &tela.url, action, ACAO, None)?;
+    let (acao_usada, action) = super::acao_lista::resolver_acao_linha(
+        &tela.html,
+        &lista,
+        &tela.instalacao,
+        &tela.url,
+        numero,
+        super::acao_lista::AcaoLinhaSpec {
+            funcao_js: "acaoExcluir",
+            real: AcaoDoSei::BlocoExcluir,
+            sintetica: ACAO,
+        },
+    )
+    .ok_or(FalhaLeitura::NaoConfirmado)?;
     let submissao = derivacao::derivar(
+        acao_usada,
         &tela.instalacao,
         &TelaServida {
             url: &tela.url,
@@ -139,7 +124,7 @@ fn executar_via<V: EnvioDoControle>(
         },
         &unidade,
         numero,
-        action,
+        &action,
     )?;
     let detalhe = super::destinos::confirmacao::ler_detalhe(
         &tela.instalacao,
@@ -159,7 +144,11 @@ fn executar_via<V: EnvioDoControle>(
         let aceite = matches!(
             resposta,
             Ok(RespostaDoEnvio::Redirecionamento(r))
-                if r.localizacao() == Some("controlador.php?acao=bloco_assinatura_listar&acao_origem=bloco_assinatura_excluir_sintetico")
+                if super::acao_lista::location_lista_assinatura_ok(
+                    r.localizacao(),
+                    r.url_do_envio(),
+                    acao_usada,
+                )
         );
         reler(&mut abertura, &unidade, numero).map_err(|e| e.context(AVISO))?;
         anyhow::ensure!(
@@ -189,7 +178,7 @@ pub(super) fn executar(cli: &Cli, numero: &str, confirmar: bool) -> anyhow::Resu
         println!("{}", serde_json::to_string_pretty(&recibo)?);
     } else if recibo.excluido {
         println!(
-            "IES: bloco {} excluído e conferido na unidade {} (bancada sintética).",
+            "IES: bloco {} excluído e conferido na unidade {}.",
             recibo.bloco.numero, recibo.unidade
         );
     } else {

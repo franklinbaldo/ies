@@ -1,4 +1,4 @@
-//! Conclusão individual de bloco de assinatura, exclusivamente na bancada.
+//! Conclusão individual de bloco de assinatura via `frmBlocoLista`.
 use super::{EnvioDoControle, EnvioHttps, FalhaLeitura, ReferenciasDaSessao, abertura::Abertura};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::bloco::{self, BlocoLido, ListaComLinks, TipoBloco};
@@ -7,7 +7,7 @@ use crate::colheita_do_controle::Colheita;
 use crate::formulario_web::TelaServida;
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
-use crate::tela_html::{HtmlServido, arvore};
+use crate::tela_html::HtmlServido;
 use crate::{Cli, configuracao};
 
 mod confirmacao;
@@ -19,7 +19,6 @@ mod recibo;
 #[error("{self:?}")]
 enum ErroConclusao {
     Leitura(#[from] FalhaLeitura),
-    OrigemNaoSintetica,
     EstadoNaoGerado,
     OfertaDeConclusaoAusenteOuAmbigua,
 }
@@ -37,7 +36,7 @@ fn projetar(
     instalacao: &Instalacao,
     url: &str,
     numero: &str,
-) -> Result<(BlocoLido, String), ErroConclusao> {
+) -> Result<(BlocoLido, AcaoDoSei, String), ErroConclusao> {
     let item = lido
         .lista
         .itens
@@ -61,45 +60,20 @@ fn projetar(
         Some(numero),
     )
     .map_err(FalhaLeitura::from)?;
-    let dom = arvore(html);
-    let tabela = dom
-        .com_id("tblBlocos")
-        .next()
-        .ok_or(ErroConclusao::OfertaDeConclusaoAusenteOuAmbigua)?;
-    let mut linhas = tabela.elementos("tr").filter(|linha| {
-        linha
-            .elementos("a")
-            .any(|a| a.atributo("href") == Some(href))
-    });
-    let linha = linhas
-        .next()
-        .ok_or(ErroConclusao::OfertaDeConclusaoAusenteOuAmbigua)?;
-    if linhas.next().is_some() {
-        return Err(ErroConclusao::OfertaDeConclusaoAusenteOuAmbigua);
-    }
-    let esperado = format!("acaoConcluir('{numero}');");
-    let mut ofertas = linha.elementos("a").filter(|a| {
-        a.atributo("onclick")
-            .is_some_and(|v| v.contains("acaoConcluir"))
-    });
-    let oferta = ofertas
-        .next()
-        .ok_or(ErroConclusao::OfertaDeConclusaoAusenteOuAmbigua)?;
-    if oferta.atributo("onclick") != Some(esperado.as_str()) || ofertas.next().is_some() {
-        return Err(ErroConclusao::OfertaDeConclusaoAusenteOuAmbigua);
-    }
-    let action = oferta
-        .atributo("href")
-        .ok_or(ErroConclusao::OfertaDeConclusaoAusenteOuAmbigua)?;
-    bloco::resolver_link(
+    let (acao, action) = super::acao_lista::resolver_acao_linha(
+        html,
+        lido,
         instalacao,
         url,
-        action,
-        AcaoDoSei::BlocoAssinaturaConcluirSintetico,
-        None,
+        numero,
+        super::acao_lista::AcaoLinhaSpec {
+            funcao_js: "acaoConcluir",
+            real: AcaoDoSei::BlocoConcluir,
+            sintetica: AcaoDoSei::BlocoAssinaturaConcluirSintetico,
+        },
     )
-    .map_err(FalhaLeitura::from)?;
-    Ok((item.clone(), action.to_owned()))
+    .ok_or(ErroConclusao::OfertaDeConclusaoAusenteOuAmbigua)?;
+    Ok((item.clone(), acao, action))
 }
 
 fn executar_via<V: EnvioDoControle>(
@@ -108,14 +82,11 @@ fn executar_via<V: EnvioDoControle>(
     numero: &str,
     confirmar: bool,
 ) -> anyhow::Result<Previa> {
-    if abertura.sessao.origem() != "https://sei.test/sei" {
-        return Err(ErroConclusao::OrigemNaoSintetica.into());
-    }
     let (unidade, aberta) = abertura.lista(TipoBloco::Assinatura, unidade_esperada)?;
     let tela = aberta.tela;
     let codificacao = crate::pagina_do_controle::codificacao_da_tela(&tela.mime)
         .ok_or(FalhaLeitura::NaoConfirmado)?;
-    let (mut bloco, action) = projetar(
+    let (mut bloco, acao_usada, action) = projetar(
         &tela.html,
         &aberta.lista,
         &tela.instalacao,
@@ -123,6 +94,7 @@ fn executar_via<V: EnvioDoControle>(
         numero,
     )?;
     let submissao = derivacao::derivar(
+        acao_usada,
         &tela.instalacao,
         &TelaServida {
             url: &tela.url,
@@ -134,7 +106,7 @@ fn executar_via<V: EnvioDoControle>(
         &action,
     )?;
     if confirmar {
-        confirmacao::executar(abertura, &unidade, &bloco, submissao)?;
+        confirmacao::executar(abertura, &unidade, &bloco, acao_usada, submissao)?;
         bloco.estado = EstadoDoBloco::Concluido;
     }
     Ok(Previa {
@@ -160,7 +132,7 @@ pub(super) fn executar(cli: &Cli, numero: &str, confirmar: bool) -> anyhow::Resu
         println!("{}", serde_json::to_string_pretty(&previa)?);
     } else if previa.alterado {
         println!(
-            "IES: bloco {} concluído na unidade {} (bancada sintética).",
+            "IES: bloco {} concluído na unidade {}.",
             previa.bloco.numero, previa.unidade
         );
     } else {
