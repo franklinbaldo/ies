@@ -27,34 +27,49 @@ fn preparar_html(html: &str) -> Result<PropriedadesLidas, ErroAlterar> {
 }
 
 #[test]
-fn confirmacao_so_na_bancada() {
-    assert!(exigir_origem_de_confirmacao("https://sei.test/sei", Campo::Especificacao).is_ok());
+fn confirmacao_promovida_para_producao() {
     for origem in [
+        "https://sei.test/sei",
         "https://sei.exemplo.gov.br/sei",
         "https://sei.treinamento.unb.br/sei",
         "https://sei.test/sei/extra",
         ORIGEM_ASSUNTOS_PEN3,
     ] {
-        for (campo, pedida) in [
-            (Campo::Especificacao, "Nova"),
-            (Campo::Especificacao, "Especificação sintética & teste"),
-            (Campo::Observacao, "Nova observação"),
-            (Campo::Observacao, ""),
+        for campo in [
+            Campo::Especificacao,
+            Campo::Observacao,
+            Campo::Tipo,
+            Campo::Nivel,
         ] {
-            let amb = bancada::ambiente();
-            let (r, pedidos) = bancada::rodar_com(&amb, vec![], |sessao, nup, indice, roteiro| {
-                let url = sessao.url_do_controle.replace(bancada::ORIGEM, origem);
-                let sessao = SessaoDoProcesso {
-                    url_do_controle: &url,
-                    origem,
-                    cookie: sessao.cookie,
-                };
-                prever(&sessao, nup, (campo, pedida), true, None, indice, roteiro)
-            });
-            assert!(matches!(r, Err(ErroAlterar::EscritaAindaNaoValidada)));
-            assert_eq!(pedidos.len(), 0);
+            assert!(
+                exigir_origem_de_confirmacao(origem, campo).is_ok(),
+                "{origem}"
+            );
         }
     }
+}
+
+#[test]
+fn recarga_de_tipo_preserva_assunto_existente_e_aceita_sugestao_do_novo_tipo() {
+    let mut antes = preparar_html(&tela_das_propriedades(NUP, "10")).unwrap();
+    let mut recarregado = antes.clone();
+    recarregado.id_tipo = "99".to_owned();
+    recarregado.tipo = "Outro Tipo".to_owned();
+    recarregado.assuntos.insert(
+        0,
+        super::super::Assunto {
+            id: "999".to_owned(),
+            codigo: "052.211".to_owned(),
+            descricao: "RECEITA CORRENTE".to_owned(),
+        },
+    );
+    let mut esperado = antes.clone();
+    esperado.id_tipo = "99".to_owned();
+    esperado.tipo = "Outro Tipo".to_owned();
+    assert!(recarga::recarregado_compativel(&recarregado, &esperado));
+
+    antes.assuntos.clear();
+    assert!(!recarga::recarregado_compativel(&antes, &esperado));
 }
 
 #[test]

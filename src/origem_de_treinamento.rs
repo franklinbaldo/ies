@@ -79,6 +79,7 @@ pub(crate) enum Escrita {
     BlocoAnotar,
     BlocoRetirar,
     BlocoAlterarDestino,
+    ProcessoAlterar,
 }
 
 impl Escrita {
@@ -97,7 +98,10 @@ impl Escrita {
     ///   duplicar/excluir/enviar-email/acessos-externos de processo,
     ///   alterar/comentar/incluir/mover/excluir/enviar-email documento,
     ///   grupo-bloco, grupo-contato e bloco anotar/retirar/alterar --para:
-    ///   `docs/validacao-live/2026-12-12-promocao-capacidades.md`
+    ///   `docs/validacao-live/2026-12-12-promocao-capacidades.md`;
+    /// - processo alterar (`--especificacao`, `--observacao`, assuntos,
+    ///   interessados, nível/hipótese e tipo):
+    ///   `docs/validacao-live/2026-12-12-promocao-capacidades-treinamento.md`
     ///   (`unb` registrada como `NOT_RUN` por timeout de conexão externo ao IES).
     fn aprovada_em_treinamento(self) -> bool {
         matches!(
@@ -150,6 +154,7 @@ impl Escrita {
                 | Self::BlocoAnotar
                 | Self::BlocoRetirar
                 | Self::BlocoAlterarDestino
+                | Self::ProcessoAlterar
         )
     }
 }
@@ -248,6 +253,7 @@ mod tests {
                 Escrita::DocumentoExcluir,
                 Escrita::DocumentoIncluir,
                 Escrita::DocumentoMover,
+                Escrita::ProcessoAlterar,
             ] {
                 assert!(promovida.aprovada_em_treinamento(), "{promovida:?}");
                 assert!(

@@ -169,7 +169,7 @@ Veja o [contrato de configuração local](cli/setup.md) para os caminhos exigido
 ## Contratos iniciais de leitura
 
 - [processo.obter](cli/processo-obter.md): leitura do processo e projeções.
-- [processo.alterar](cli/processo-alterar.md): prévia experimental da especificação; confirmação indisponível.
+- [processo.alterar](cli/processo-alterar.md): alteração cadastral do processo.
 - [processo.buscar](cli/processo-buscar.md): pesquisa Web por protocolo com a
   sessão de `ies login` (processo único, lista com total e faixa ou "sem
   resultado").

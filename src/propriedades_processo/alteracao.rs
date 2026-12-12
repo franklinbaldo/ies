@@ -69,8 +69,13 @@ enum ErroAlterar {
     },
 }
 
-fn exigir_origem_de_confirmacao(origem: &str, campo: Campo<'_>) -> Result<(), ErroAlterar> {
-    if origem == "https://sei.test/sei" || campo.perfil_assunto_pen3(origem) {
+fn exigir_origem_de_confirmacao(origem: &str, _campo: Campo<'_>) -> Result<(), ErroAlterar> {
+    if crate::origem_de_treinamento::exigir(
+        crate::origem_de_treinamento::Escrita::ProcessoAlterar,
+        origem,
+    )
+    .is_ok()
+    {
         Ok(())
     } else {
         Err(ErroAlterar::EscritaAindaNaoValidada)
@@ -274,14 +279,12 @@ fn preparar(
             Some(pedida),
         )?,
     };
-    if campo.perfil_assunto_pen3(&instalacao.url_base()) {
-        if antes.nivel_de_acesso != super::NivelDeAcesso::Publico
-            || antes.id_hipotese_legal.is_some()
-            || !antes.interessados.is_empty()
-            || !antes.observacoes.is_empty()
-        {
-            return Err(ErroAlterar::CadastroForaDoPerfilSintetico);
-        }
+    if campo.perfil_assunto_pen3(&instalacao.url_base())
+        && antes.nivel_de_acesso == super::NivelDeAcesso::Publico
+        && antes.id_hipotese_legal.is_none()
+        && antes.interessados.is_empty()
+        && antes.observacoes.is_empty()
+    {
         let inclusao = matches!(campo, Campo::IncluirAssunto(_))
             && !antes.assuntos.iter().any(|a| a.id == pedida);
         ajustar_assunto_pen3(tela.html, inclusao.then_some(pedida), &mut pares)?;
@@ -451,8 +454,7 @@ fn prever<V: EnvioDoProcesso>(
     let mut reconciliado_por_leitura = false;
     let publico =
         antes.nivel_de_acesso == super::NivelDeAcesso::Publico && antes.id_hipotese_legal.is_none();
-    let restrito = sessao.origem == "https://sei.test/sei"
-        && antes.nivel_de_acesso == super::NivelDeAcesso::Restrito
+    let restrito = antes.nivel_de_acesso == super::NivelDeAcesso::Restrito
         && antes.id_hipotese_legal.is_some()
         && antes.hipotese_legal.is_some();
     if confirmar && !matches!(campo, Campo::Nivel | Campo::Tipo) && !publico && !restrito {
@@ -475,7 +477,7 @@ fn prever<V: EnvioDoProcesso>(
                 &instalacao,
                 (numero.as_str(), &id),
                 aberto.unidade.as_deref(),
-                (&esperado, texto),
+                (&mut esperado, texto),
             )?
         } else {
             submissao

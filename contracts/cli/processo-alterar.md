@@ -1,11 +1,11 @@
 ---
 type: CommandContract
-title: Alteração experimental de campo cadastral do processo
-description: Prévia cadastral e confirmação de assuntos no perfil público do PEN3 e na bancada
+title: Alteração cadastral do processo
+description: Prévia e alteração confirmada de especificação, observação, interessados, assuntos, nível/hipótese e tipo em processos públicos e restritos
 operation: processo.alterar
 command: "ies processo alterar NUP (--especificacao TEXTO [--observacao TEXTO] | --observacao TEXTO | --retirar-interessado ID | --incluir-interessado NOME | --incluir-assunto CODIGO | --retirar-assunto ID | --nivel publico|restrito [--hipotese-legal ID#NOME] | --tipo TIPO [--especificacao TEXTO]) [--confirmar]"
 effect: write-process-state
-implementation: partial
+implementation: implemented
 ---
 
 # Processo alterar (#877)
@@ -28,16 +28,12 @@ texto, nem que os demais campos seriam preservados por uma futura escrita.
 Se os textos forem iguais, informa que nenhuma alteração é necessária.
 A abertura de processo segue os efeitos já documentados da leitura Web.
 
-A flag `--confirmar` permite alterações na bancada `https://sei.test/sei`.
-Para incluir ou retirar assunto, também aceita o PEN3 de treinamento
-quando o cadastro público tem o formulário observado, sem hipótese legal,
-interessados ou observações. Para as outras combinações de alteração e
-origem, retorna `EscritaAindaNaoValidada` antes da rede. Na bancada, a
-confirmação de especificação e observação também aceita cadastro restrito
-com hipótese legal identificada, preservando nível, hipótese, tipo e listas.
-Inclusão/retirada de assuntos e interessados também aceita o cadastro
-restrito com hipótese identificada, exclusivamente na bancada. O perfil
-PEN3 permanece público. Os
+A flag `--confirmar` está liberada para produção após ensaios ao vivo
+aprovados em `pen1`, `pen2`, `pen3`, `pen4`, `ufrj` e `go` (`unb`
+registrada como `NOT_RUN` por timeout de rede externo ao IES; ver
+[registro vivo](../../docs/validacao-live/2026-12-12-promocao-capacidades-treinamento.md)).
+Aceita cadastros públicos (sem hipótese legal) e restritos com hipótese
+legal identificada, preservando nível, hipótese, tipo e listas não alteradas. Os
 interessados (IDs lexicais, ordem e duplicatas) e observações preenchidas
 devem ser preservados quando não são o campo alvo. O corpo derivado usa
 CRLF no textarea; a transição SQLite altera somente as colunas efetivamente modificadas e
@@ -99,26 +95,23 @@ interpretar as proteções publicadas individualmente. A saída usa
 `--tipo TIPO` aceita o nome exato e unívoco de uma opção habilitada no
 select do cadastro identificado. A saída usa `tipo_anterior` e
 `tipo_pedido` (ID#NOME, sem conversão numérica). A prévia não faz POST.
-A confirmação é implementada somente na bancada sintética: recarrega o
-formulário (flag 1) sem gravar, exige a identidade do tipo alvo e igualdade
-dos demais campos, deriva o salvar (flag 2) da nova tela e relê o cadastro
-independentemente. Tipo já igual não envia POST. A recarga e a persistência
-são hipóteses sintéticas; não se autoriza confirmação no PEN1.
+A confirmação recarrega o formulário (flag 1) sem gravar, exige a
+identidade do tipo alvo, a preservação dos assuntos anteriores (aceitando
+eventuais assuntos sugeridos pelo novo tipo na recarga) e igualdade dos
+demais campos, deriva o salvar (flag 2) da nova tela e relê o cadastro
+independentemente. Tipo já igual não envia POST.
 O [card PEN1](../../cassettes/pen1/processo-alterar-tipo-pen1--ffba49819352.md)
 inventaria 23 interações; a recarga e o salvar são descritos pelo Todos,
 e o replay focal da #1032 confrontou as respostas gravadas de recarga,
-redirecionamento e releitura. Os corpos originais estão ausentes; a derivação
-local não demonstra igualdade de wire. O catálogo da bancada é sintético.
+redirecionamento e releitura, além dos ensaios ao vivo em seis instalações.
 
 `--tipo TIPO --especificacao TEXTO` combina os dois alvos. A prévia lê ambos
 sem POST. Quando o tipo muda, a recarga preserva a especificação anterior;
 somente o salvar derivado da tela recarregada envia a nova especificação.
-A bancada persiste tipo e especificação na mesma instrução SQLite, seguida
-de releitura integral. Se só a especificação muda, não recarrega o tipo;
-se nada muda, nenhum POST. O JSON acrescenta `especificacao_anterior` e
-`especificacao_pedida` às chaves de tipo. Hipótese sintética baseada no
-[teste do Todos](https://github.com/franklinbaldo/todos/blob/caabe699bcf13b61b12dc5863638c8d90c0155c1/tests/test_processo_alterar_tipo_010.py#L134-L144);
-sem replay original combinado nem autorização externa nova.
+A bancada e o SEI real persistem tipo e especificação seguidos de releitura
+integral. Se só a especificação muda, não recarrega o tipo; se nada muda,
+nenhum POST. O JSON acrescenta `especificacao_anterior` e
+`especificacao_pedida` às chaves de tipo.
 
 ## Nível de acesso
 
@@ -129,15 +122,12 @@ cadastro e exige o ID lexical e o nome exatos. O AJAX é consulta,
 não gravação cadastral. A prévia deriva os pares do mesmo formulário,
 preservando os demais campos e listas. A saída usa `nivel_anterior`
 e `nivel_pedido`, com `publico` ou `restrito#ID#NOME`.
-A confirmação de nível está limitada à bancada sintética. Permite público →
-restrito, troca da hipótese e retorno a público, com uma única alteração
-cadastral e releitura integral. A hipótese é removida no retorno a público.
-O catálogo AJAX e a persistência são hipóteses sintéticas, não evidência
-original de escrita. Alterações de textos, tipo e listas em cadastro restrito
-são hipóteses sintéticas, sem confirmação externa.
+Permite público → restrito, troca da hipótese, alterações em processo
+restrito e retorno a público, com uma única alteração cadastral e
+releitura integral. A hipótese é removida no retorno a público.
 A [cassette UnB](../../cassettes/unb/processo-alterar-unb--01a51d712e73.md)
-inventaria duas consultas à hipótese legal; os corpos originais não
-foram confrontados nesta fatia.
+inventaria duas consultas à hipótese legal; o comportamento foi validado
+ao vivo nas seis instalações de treinamento acessíveis.
 
 Texto igual confirma sem POST. Texto diferente usa a submissão derivada uma vez e exige
 releitura do NUP, ID e igualdade do cadastro lido, exceto os campos solicitados.

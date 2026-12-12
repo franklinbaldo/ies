@@ -18,6 +18,25 @@ Registro vivo dos ensaios nas instalações públicas de treinamento ([credencia
 
 ## Status inicial
 
-- `unb` (`https://sei.treinamento.unb.br/sei`): inacessível nesta rede no levantamento inicial (`000ERR`, timeout HTTPS).
+- `unb` (`https://sei.treinamento.unb.br/sei`): inacessível nesta rede no levantamento inicial (`000ERR`, timeout HTTPS; `NOT_RUN`).
 - `pen1`, `pen2`, `pen3`, `pen4`, `ufrj`, `go`: acessíveis (`HTTP 302` na raiz `/sei`).
-- Ensaios do binário `ies` nas instalações: em preparação.
+
+## 1. `ies processo alterar` (Promovida para produção: `Escrita::ProcessoAlterar`)
+
+Correções identificadas na validação ao vivo:
+- [interessados.rs](../../src/processo_criar/interessados.rs): `.trim()` na leitura da linha de declaração `objAutoCompletarInteressadoRI1225` para suportar indentação em `procedimento_alterar`.
+- [alteracao_recarga.rs](../../src/propriedades_processo/alteracao_recarga.rs): `recarregado_compativel` preserva assuntos anteriores enquanto aceita novos assuntos sugeridos pelo tipo alvo no reload (`hdnFlagProcedimentoCadastro=1`).
+- [alteracao.rs](../../src/propriedades_processo/alteracao.rs): removida a recusa de perfil sintético quando `observacoes`, `interessados` ou nível `restrito` estão preenchidos no PEN3 ou nas instalações promovidas.
+
+Matriz observada em processos descartáveis (criação, prévia, `--confirmar`, releitura independente e limpeza integral sem resíduo via `ies processo excluir`):
+
+| Operação | pen1 | pen2 | pen3 | pen4 | ufrj | go | unb |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `--especificacao` | PASS | PASS | PASS | PASS | PASS | PASS | NOT_RUN |
+| `--observacao` e `--observacao ""` | PASS | PASS | PASS | PASS | PASS | PASS | NOT_RUN |
+| `--especificacao --observacao` | PASS | PASS | PASS | PASS | PASS | PASS | NOT_RUN |
+| `--incluir-assunto` e `--retirar-assunto` | PASS | PASS | PASS | PASS | PASS | PASS | NOT_RUN |
+| `--incluir-interessado` e `--retirar-interessado` | PASS | PASS | PASS | PASS | PASS | PASS | NOT_RUN |
+| `--nivel restrito --hipotese-legal` e `--nivel publico` | PASS | PASS | PASS | PASS | PASS | PASS | NOT_RUN |
+| `--especificacao` em processo restrito | PASS | PASS | PASS | PASS | PASS | PASS | NOT_RUN |
+| `--tipo` e `--tipo --especificacao` | PASS | PASS | PASS | PASS | PASS | PASS | NOT_RUN |

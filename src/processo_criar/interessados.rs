@@ -85,7 +85,7 @@ fn url_publicada(html: &crate::tela_html::HtmlServido) -> Result<String, ErroInt
     campo_unico(form, "select", "selInteressadosProcedimento")?;
     let urls: Vec<&str> = html
         .lines()
-        .filter_map(|linha| linha.strip_prefix(PREFIXO))
+        .filter_map(|linha| linha.trim().strip_prefix(PREFIXO))
         .filter_map(|resto| resto.strip_suffix("');"))
         .collect();
     match urls.as_slice() {
