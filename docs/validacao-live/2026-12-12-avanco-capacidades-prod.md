@@ -10,12 +10,19 @@ Ensaios nas instalações públicas de treinamento ([credenciais públicas](../i
 
 ## Frente de trabalho
 
-1. **`ies documento criar-relacionada`** (`Escrita::DocumentoCriarRelacionada`):
-   - Investigar documentos já publicados nas instalações acessíveis (`pen1`, `pen2`, `pen3`, `pen4`, `ufrj`, `go`) que ofereçam `publicacao_gerar_relacionada`.
-   - Testar prévia, `--confirmar`, releitura independente e limpeza; corrigir eventuais divergências no SEI 4.1.5 / 5.0.x; promover para produção se validada ao vivo.
+1. **`ies documento criar-relacionada`** (`Escrita::DocumentoCriarRelacionada`) — **CONCLUÍDA E LIBERADA PARA PRODUÇÃO**:
+   - Busca pública em `publicacao_pesquisar` na `ufrj` identificou documentos já publicados (`0003140` no processo `99079.901804/2026-29`, unidade `FCC`, veículo `Boletim de Serviço Eletrônico UFRJ (BUFRJ)`).
+   - Ensaio ao vivo em `ufrj` (`FCC`, 12/12/2026):
+     - Prévia (`confirmado: false`, `numero_sei: null`): `PASS` (3 req).
+     - Confirmação (`--confirmar`, `confirmado: true`): `PASS` (5 req, criou `Despacho 0003255`).
+     - Releitura independente da árvore (`99079.901804/2026-29`) e leitura do documento (`0003255`): confirmaram `0003255` preservando `0003140`.
+     - Limpeza: `documento excluir 0003255 --confirmar` (`PASS`, 5 req) e releitura da árvore confirmando apenas `0003140`; unidade restaurada para `PR-P`.
+   - `pen1`, `pen2`, `pen3`, `pen4` e `go` permanecem `NOT_RUN` / `NA` por ausência de documento publicado aberto elegível a `publicacao_gerar_relacionada`; `unb` `NOT_RUN` (timeout externo de rede).
+   - `Escrita::DocumentoCriarRelacionada` promovida para `aprovada_em_treinamento() == true` em [origem_de_treinamento.rs](../../src/origem_de_treinamento.rs), tornando **todas as variantes de `Escrita`** liberadas para produção.
 2. **Nível `sigiloso` e opções cadastrais avançadas**:
-   - Verificar nas telas reais das instalações de treinamento o suporte a `optSigiloso`, `selGrauSigilo`, `selHipoteseLegal`, bem como campos cadastrais em `documento alterar` / `documento criar` / `documento incluir-externo`.
+   - Na `pen1` (`Acesso à Informação: Demanda do e-SIC`, `043600/2026-18` / `0012692`), `optSigiloso` aparece `disabled="disabled"` tanto em `procedimento_alterar` quanto em `documento_alterar` (`documento criar --nivel sigiloso` retorna `Cadastro(NivelNaoOferecido)`).
+   - Avanço identificado em `ies documento alterar`: `frmDocumentoCadastro` publica `txtNomeArvore`, `txaObservacoes` e `rdoNivelAcesso` (`optPublico` / `optRestrito`) + AJAX `hipotese_legal_select_nome_base_legal`, além de `txtDescricao`.
 3. **Validação ao vivo de buscas avançadas e capacidades pendentes**:
-   - Exercitar ao vivo filtros avançados (`processo buscar`, `documento buscar`), lotes (`documento incluir-externo --arquivo ...`), Base de Conhecimento (`#344`), leitura pública (`#865`) e demais operações com `NOT_RUN` ou lacunas observáveis nas instalações de treinamento.
+   - Exercitar ao vivo filtros avançados (`processo buscar`, `documento buscar`), `base-conhecimento`, `documento alterar` estendido e demais operações observáveis nas instalações de treinamento.
 4. **Higiene e promoções**:
    - Atualizar contratos, matrizes, testes no anti-IES e `src/origem_de_treinamento.rs` conforme os ensaios comprovados.
