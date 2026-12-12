@@ -83,6 +83,11 @@ pub(crate) enum Escrita {
     BlocoAnotar,
     BlocoRetirar,
     BlocoAlterarDestino,
+    DocumentoCriarRelacionada,
+    DocumentoAgendarPublicacao,
+    DocumentoCancelarPublicacao,
+    DocumentoLiberarAssinaturaExterna,
+    DocumentoCancelarAssinaturaExterna,
 }
 
 impl Escrita {
