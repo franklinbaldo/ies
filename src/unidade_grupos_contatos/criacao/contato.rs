@@ -105,6 +105,47 @@ pub(in crate::unidade_grupos_contatos) fn nome_corresponde(termo: &str, rotulo: 
             })
 }
 
+fn sem_diacriticos(texto: &str) -> String {
+    let mut out = String::with_capacity(texto.len());
+    for c in texto.chars() {
+        let folded = match c {
+            'á' | 'à' | 'â' | 'ã' | 'ä' => 'a',
+            'Á' | 'À' | 'Â' | 'Ã' | 'Ä' => 'A',
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'É' | 'È' | 'Ê' | 'Ë' => 'E',
+            'í' | 'ì' | 'î' | 'ï' => 'i',
+            'Í' | 'Ì' | 'Î' | 'Ï' => 'I',
+            'ó' | 'ò' | 'ô' | 'õ' | 'ö' => 'o',
+            'Ó' | 'Ò' | 'Ô' | 'Õ' | 'Ö' => 'O',
+            'ú' | 'ù' | 'û' | 'ü' => 'u',
+            'Ú' | 'Ù' | 'Û' | 'Ü' => 'U',
+            'ç' => 'c',
+            'Ç' => 'C',
+            'ñ' => 'n',
+            'Ñ' => 'N',
+            _ => c,
+        };
+        out.push(folded);
+    }
+    out
+}
+
+fn consulta_alternativa(termo: &str) -> Option<String> {
+    let limpo = limpo(termo);
+    let base = limpo
+        .strip_suffix(')')
+        .and_then(|s| s.rsplit_once(" ("))
+        .filter(|(_, sigla)| {
+            (2..=12).contains(&sigla.len())
+                && sigla
+                    .bytes()
+                    .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+        })
+        .map_or(limpo.as_str(), |(nome, _)| nome);
+    let alternativa = sem_diacriticos(base);
+    (alternativa != termo && !alternativa.is_empty()).then_some(alternativa)
+}
+
 pub(in crate::unidade_grupos_contatos) fn consultar(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
@@ -113,6 +154,31 @@ pub(in crate::unidade_grupos_contatos) fn consultar(
     envio: &mut impl EnvioDoControle,
 ) -> anyhow::Result<Contato> {
     let consulta = preparar(instalacao, tela, termo)?;
-    let itens = crate::processo_enviar::ler_resposta_da_consulta(envio.post(consulta, cookie)?)?;
+    let mut itens =
+        crate::processo_enviar::ler_resposta_da_consulta(envio.post(consulta, cookie)?)?;
+    if itens.is_empty()
+        && let Some(alternativa) = consulta_alternativa(termo)
+    {
+        let consulta = preparar(instalacao, tela, &alternativa)?;
+        itens = crate::processo_enviar::ler_resposta_da_consulta(envio.post(consulta, cookie)?)?;
+    }
     escolher(termo, &itens)
+}
+
+#[cfg(test)]
+mod testes {
+    use super::consulta_alternativa;
+
+    #[test]
+    fn alternativa_remove_diacriticos_e_sigla_final() {
+        assert_eq!(
+            consulta_alternativa("Academia Brasileira de Ciências").as_deref(),
+            Some("Academia Brasileira de Ciencias")
+        );
+        assert_eq!(
+            consulta_alternativa("Administração Central (ADCENTRAL)").as_deref(),
+            Some("Administracao Central")
+        );
+        assert_eq!(consulta_alternativa("Banco Central do Brasil"), None);
+    }
 }

@@ -84,23 +84,32 @@ pub(crate) fn link_do_formulario(
         let texto = no.texto();
         let mut linhas = texto.lines().map(str::trim);
         while let Some(linha) = linhas.next() {
-            if let Some(literal) = linha.strip_prefix("var linkDocumentoEnviarEmail = '") {
-                let href = literal
-                    .strip_suffix("';")
-                    .context("Variável de e-mail fora da forma observada")?;
-                urls.push(conferir_endereco(instalacao, href, alvo)?);
-            } else if linha == "function enviarEmailDocumento(){" {
-                let chamada = linhas.next().context("Função de e-mail sem janela")?;
-                let (_, url) = chamada
-                    .strip_prefix("abrirJanela('")
-                    .and_then(|args| args.split_once("','"))
-                    .context("Janela de e-mail fora da forma observada")?;
+            if linha != "function enviarEmailDocumento(){" {
+                continue;
+            }
+            let chamada = linhas.next().context("Função de e-mail sem janela")?;
+            if let Some((_, url)) = chamada
+                .strip_prefix("abrirJanela('")
+                .and_then(|args| args.split_once("','"))
+            {
                 let (href, _) = url
                     .split_once('\'')
                     .context("Endereço da janela não literal")?;
                 urls.push(conferir_endereco(instalacao, href, alvo)?);
+            } else if chamada.starts_with("infraAbrirJanelaModal(linkDocumentoEnviarEmail")
+                || chamada.starts_with("abrirJanela(linkDocumentoEnviarEmail")
+            {
+                // A variável `linkDocumentoEnviarEmail` é conferida abaixo.
+            } else {
+                anyhow::bail!("Janela de e-mail fora da forma observada");
             }
         }
+    }
+    for href in
+        crate::tela_html::javascript::variaveis_ativas_inline(&dom, "linkDocumentoEnviarEmail")
+            .context("Declaração de envio de e-mail inválida")?
+    {
+        urls.push(conferir_endereco(instalacao, &href, alvo)?);
     }
     let [url] = urls.as_slice() else {
         anyhow::bail!("Endereço de envio ausente ou ambíguo")
