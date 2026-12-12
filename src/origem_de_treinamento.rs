@@ -48,6 +48,8 @@ pub(crate) enum Escrita {
     ProcessoEnviarRemovendoAnotacoes,
     ProcessoEnviarMultiplos,
     GrupoEnvioCriar,
+    GrupoEnvioAlterar,
+    GrupoEnvioExcluir,
     ProcessoEnviarGrupo,
     GrupoAcompanhamentoCriar,
     GrupoAcompanhamentoAlterar,
@@ -148,6 +150,8 @@ impl Escrita {
                 | Self::ProcessoLiberarAcessoExterno
                 | Self::ProcessoCancelarAcessoExterno
                 | Self::GrupoEnvioCriar
+                | Self::GrupoEnvioAlterar
+                | Self::GrupoEnvioExcluir
                 | Self::ProcessoEnviarGrupo
                 | Self::GrupoAcompanhamentoCriar
                 | Self::GrupoAcompanhamentoAlterar
@@ -260,6 +264,8 @@ mod tests {
                 Escrita::ProcessoLiberarAcessoExterno,
                 Escrita::ProcessoCancelarAcessoExterno,
                 Escrita::GrupoEnvioCriar,
+                Escrita::GrupoEnvioAlterar,
+                Escrita::GrupoEnvioExcluir,
                 Escrita::ProcessoEnviarGrupo,
                 Escrita::GrupoAcompanhamentoCriar,
                 Escrita::GrupoAcompanhamentoAlterar,

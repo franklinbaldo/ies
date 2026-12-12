@@ -30,7 +30,7 @@ pub(crate) enum Acao {
     },
     /// Consulta o grupo pelo ID publicado na página observada.
     Obter { id: String },
-    /// Prepara alteração; confirmação por prévia aprovada só na bancada sintética.
+    /// Prepara alteração; --confirmar (ou --confirmar-previa) grava e valida por releitura.
     Alterar {
         id: String,
         #[arg(long)]
@@ -41,15 +41,19 @@ pub(crate) enum Acao {
         remover: Vec<String>,
         #[arg(long = "adicionar")]
         adicionar: Vec<String>,
-        /// JSON da prévia efetivamente aprovada (somente treinamento).
-        #[arg(long)]
+        /// JSON da prévia efetivamente aprovada.
+        #[arg(long, conflicts_with = "confirmar")]
         confirmar_previa: Option<std::path::PathBuf>,
+        #[arg(long, conflicts_with = "confirmar_previa")]
+        confirmar: bool,
     },
-    /// Exclui grupo apenas na bancada sintética, após aprovação da prévia.
+    /// Exclui grupo após prévia e confirmação, validando por releitura.
     Excluir {
         id: String,
-        #[arg(long)]
+        #[arg(long, conflicts_with = "confirmar")]
         confirmar_previa: Option<std::path::PathBuf>,
+        #[arg(long, conflicts_with = "confirmar_previa")]
+        confirmar: bool,
     },
     /// Prepara a criação de um grupo; --confirmar grava e valida por releitura.
     Criar {
@@ -97,6 +101,7 @@ struct Linha {
     consulta: Vec<String>,
     alteracao: Vec<String>,
     exclusao: Vec<String>,
+    exclusao_inline: Vec<(String, String)>,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
@@ -275,6 +280,18 @@ fn ler_linhas(tabela: Elemento<'_>) -> Result<Vec<Linha>, ErroGrupo> {
             .filter(|href| menciona_acao(href, AcaoDoSei::GrupoUnidadeExcluir))
             .map(str::to_owned)
             .collect();
+        let exclusao_inline = tr
+            .elementos("a")
+            .filter_map(|a| {
+                let onclick = a.atributo("onclick")?;
+                onclick.contains("acaoExcluir").then(|| {
+                    (
+                        a.atributo("href").unwrap_or_default().to_owned(),
+                        onclick.to_owned(),
+                    )
+                })
+            })
+            .collect();
         linhas.push(Linha {
             item: Item {
                 id,
@@ -284,6 +301,7 @@ fn ler_linhas(tabela: Elemento<'_>) -> Result<Vec<Linha>, ErroGrupo> {
             consulta,
             alteracao,
             exclusao,
+            exclusao_inline,
         });
     }
     if colunas.is_none() {
@@ -461,6 +479,7 @@ fn ler_via<V: EnvioDoControle>(
             remover,
             adicionar,
             confirmar_previa,
+            confirmar,
         } => {
             let aprovado = confirmar_previa
                 .as_deref()
@@ -478,12 +497,14 @@ fn ler_via<V: EnvioDoControle>(
                     adicionar,
                 },
                 aprovado.as_ref(),
+                *confirmar,
                 envio,
             )?)?)
         }
         Acao::Excluir {
             id,
             confirmar_previa,
+            confirmar,
         } => {
             let aprovado = confirmar_previa
                 .as_deref()
@@ -495,6 +516,7 @@ fn ler_via<V: EnvioDoControle>(
                 colheita,
                 id,
                 aprovado.as_ref(),
+                *confirmar,
                 envio,
             )?)?)
         }
