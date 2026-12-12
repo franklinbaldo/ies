@@ -15,7 +15,12 @@ const CADASTRAR_EXTERNO: OperacaoDeFormulario = OperacaoDeFormulario {
     envio: EnvioDoFormulario::SubmitPorScript,
     campos_ocultos_exigidos: &["hdnIdSerie", "hdnAnexos", "hdnFlagDocumentoCadastro"],
     campos_ocultos_reescritos: &["hdnAnexos", "hdnFlagDocumentoCadastro"],
-    campos_usuario: &["txtDataElaboracao", "rdoFormato", "rdoNivelAcesso"],
+    campos_usuario: &[
+        "txtDataElaboracao",
+        "rdoFormato",
+        "rdoNivelAcesso",
+        "selHipoteseLegal",
+    ],
     resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
     unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
     efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
@@ -37,6 +42,7 @@ pub(crate) fn preparar_cadastro_definitivo(
     unidade: &str,
     cadastro: &CadastroExterno,
     recibo: &ReciboUpload,
+    id_hipotese: Option<&str>,
 ) -> Result<SubmissaoDerivada, FalhaCadastroEnvio> {
     // Na UnB, o dia que o cadastro exige vem do recibo do servidor,
     // não do relógio do cliente (que pode estar em outro fuso).
@@ -61,7 +67,8 @@ pub(crate) fn preparar_cadastro_definitivo(
         .plano
         .linha_do_anexo(recibo)
         .map_err(FalhaCadastroEnvio::Anexo)?;
-    derivar_cadastro(instalacao, tela, unidade, &linha, dia).map_err(FalhaCadastroEnvio::Formulario)
+    derivar_cadastro(instalacao, tela, unidade, &linha, dia, id_hipotese)
+        .map_err(FalhaCadastroEnvio::Formulario)
 }
 
 /// Confere a tela sem inventar um recibo; valores dependentes do upload
@@ -70,8 +77,9 @@ pub(crate) fn prevalidar_cadastro(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
     unidade: &str,
+    id_hipotese: Option<&str>,
 ) -> Result<(), ErroSubmissaoFormulario> {
-    derivar_cadastro(instalacao, tela, unidade, "", "").map(|_| ())
+    derivar_cadastro(instalacao, tela, unidade, "", "", id_hipotese).map(|_| ())
 }
 
 fn derivar_cadastro(
@@ -80,20 +88,21 @@ fn derivar_cadastro(
     unidade: &str,
     linha: &str,
     dia: &str,
+    id_hipotese: Option<&str>,
 ) -> Result<SubmissaoDerivada, ErroSubmissaoFormulario> {
-    derivar_submissao(
-        &CADASTRAR_EXTERNO,
-        instalacao,
-        tela,
-        Some(unidade),
-        &[
-            ("hdnFlagDocumentoCadastro", "2"),
-            ("hdnAnexos", linha),
-            ("txtDataElaboracao", dia),
-            ("rdoFormato", "N"),
-            ("rdoNivelAcesso", "0"),
-        ],
-    )
+    let mut campos = vec![
+        ("hdnFlagDocumentoCadastro", "2"),
+        ("hdnAnexos", linha),
+        ("txtDataElaboracao", dia),
+        ("rdoFormato", "N"),
+    ];
+    if let Some(hipotese) = id_hipotese {
+        campos.push(("rdoNivelAcesso", "1"));
+        campos.push(("selHipoteseLegal", hipotese));
+    } else {
+        campos.push(("rdoNivelAcesso", "0"));
+    }
+    derivar_submissao(&CADASTRAR_EXTERNO, instalacao, tela, Some(unidade), &campos)
 }
 
 #[cfg(test)]
@@ -153,7 +162,7 @@ mod tests {
             html: &html,
             codificacao: CodificacaoDaTela::Iso88591,
         };
-        preparar_cadastro_definitivo(&instalacao, &tela, a::UNIDADE, &cadastro, recibo)
+        preparar_cadastro_definitivo(&instalacao, &tela, a::UNIDADE, &cadastro, recibo, None)
     }
 
     #[test]

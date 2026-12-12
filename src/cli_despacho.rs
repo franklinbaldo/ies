@@ -63,7 +63,7 @@ fn despachar_processo(cli: &Cli, processo: &Processo) -> anyhow::Result<()> {
         recusar(UsoInvalido::OpcoesDeLeituraComSubcomando);
     }
     let resultado = match acao {
-        ProcessoAcao::Juntar { .. } => documento_externo_incluir_cli::tentar_incluir(cli),
+        ProcessoAcao::Juntar(_) => documento_externo_incluir_cli::tentar_incluir(cli),
         ProcessoAcao::Excluir { .. } => processo_excluir::tentar_excluir(cli),
         ProcessoAcao::EnviarEmail { .. } => processo_email::tentar_enviar(cli),
         ProcessoAcao::Duplicar { .. } => processo_duplicar::tentar_duplicar(cli),

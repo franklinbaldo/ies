@@ -40,6 +40,7 @@ fn previa_texto_padrao_consulta_id_sem_post_criador() {
             tipo: "Despacho",
             descricao: None,
             nivel: None,
+            hipotese_legal: None,
             texto_padrao: Some("Ofício"),
             modelo: None,
         };
@@ -93,6 +94,7 @@ fn confirmar_texto_padrao_envia_rdo_t_nome_e_id_na_bancada() {
             tipo: "Despacho",
             descricao: None,
             nivel: Some(crate::dominio::NivelDeAcesso::Publico),
+            hipotese_legal: None,
             texto_padrao: Some("Ofício"),
             modelo: None,
         };
@@ -139,6 +141,7 @@ fn texto_padrao_acentuado_faz_fallback_para_trecho_ascii_exigindo_nome_exato() {
             tipo: "Despacho",
             descricao: None,
             nivel: None,
+            hipotese_legal: None,
             texto_padrao: Some("Comunicação"),
             modelo: None,
         };
@@ -184,6 +187,7 @@ fn texto_padrao_curto_com_diacriticos_faz_busca_sem_acentos_quando_vazio() {
             tipo: "Despacho",
             descricao: None,
             nivel: None,
+            hipotese_legal: None,
             texto_padrao: Some("Ação"),
             modelo: None,
         };

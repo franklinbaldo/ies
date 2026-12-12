@@ -68,7 +68,16 @@ fn executar(flag: &str) -> (Result<PreviaExterna, ErroIncluirExterno>, Vec<a::Pe
             tamanho_bytes: 68,
             sha256: "ficticio".into(),
         };
-        executar_previa(sessao, nup, None, "Anexo", &pdf, indice, rede)
+        executar_previa(
+            sessao,
+            nup,
+            None,
+            "Anexo",
+            &pdf,
+            NivelAcessoExterno::publico(),
+            indice,
+            rede,
+        )
     })
 }
 #[test]
@@ -138,6 +147,7 @@ fn confirmar_com_upload_recusado(
             None,
             "Anexo",
             &pdf,
+            NivelAcessoExterno::publico(),
             indice,
             rede,
             |_, _, _, _, _| {
@@ -221,6 +231,7 @@ fn bdd_332_04_dado_recibo_e_cadastro_quando_releitura_nao_muda_entao_saida_3() {
             None,
             "Anexo",
             &pdf,
+            NivelAcessoExterno::publico(),
             indice,
             rede,
             |_, _, _, _, _| {
@@ -285,6 +296,7 @@ fn bdd_332_04_formulario_sem_campos_de_cadastro_nao_deixa_upload_temporario() {
             None,
             "Anexo",
             &pdf,
+            NivelAcessoExterno::publico(),
             indice,
             rede,
             |_, _, _, _, _| {
@@ -333,4 +345,69 @@ fn link_externo_da_unb_com_id_procedimento_repetido_e_aceito_sem_reconstruir() {
             "{recusado}"
         );
     }
+}
+
+#[test]
+fn dado_nivel_restrito_com_hipotese_quando_consulto_previa_entao_resolve_via_ajax() {
+    let amb = a::ambiente();
+    let hash = "c".repeat(64);
+    let mut recarregado = cadastro("1", true).replace(
+        "<input type=\"hidden\" id=\"hdnAnexos\" name=\"hdnAnexos\" value=\"\">",
+        "<input type=\"hidden\" id=\"hdnAnexos\" name=\"hdnAnexos\" value=\"\">\n\
+         <input type=\"text\" name=\"txtDataElaboracao\" value=\"\">\n\
+         <input type=\"radio\" name=\"rdoFormato\" value=\"N\" checked=\"checked\">\n\
+         <input type=\"radio\" id=\"optPublico\" name=\"rdoNivelAcesso\" value=\"0\" checked=\"checked\">\n\
+         <input type=\"radio\" id=\"optRestrito\" name=\"rdoNivelAcesso\" value=\"1\">\n\
+         <select id=\"selHipoteseLegal\" name=\"selHipoteseLegal\"><option value=\"null\"> </option></select>",
+    );
+    recarregado = recarregado.replace(
+        "var arrExt = [];",
+        &format!(
+            "objAjaxHipoteseLegal = new infraAjaxMontarSelect('selHipoteseLegal','controlador_ajax.php?acao_ajax=hipotese_legal_select_nome_base_legal&infra_hash={hash}');\nvar arrExt = [];"
+        ),
+    );
+    let xml = "<?xml version=\"1.0\" encoding=\"iso-8859-1\"?><select><option value=\"null\"> </option><option value=\"4\">Informação Pessoal</option></select>";
+    let mut respostas = a::abertura(arvore());
+    respostas.push(a::ok(lista()));
+    respostas.push(a::ok(cadastro("1", false)));
+    respostas.push(a::ok(recarregado));
+    respostas.push(a::ok(xml.to_owned()));
+    let (resultado, pedidos) = a::rodar_com(&amb, respostas, |sessao, nup, indice, rede| {
+        let pdf = PdfLocal {
+            nome: "prova.pdf".into(),
+            tamanho_bytes: 68,
+            sha256: "ficticio".into(),
+        };
+        executar_previa(
+            sessao,
+            nup,
+            None,
+            "Anexo",
+            &pdf,
+            NivelAcessoExterno {
+                nivel: crate::dominio::NivelDeCriacao::Restrito,
+                hipotese_legal: Some("4#Informação Pessoal"),
+            },
+            indice,
+            rede,
+        )
+    });
+    let previa = resultado.expect("prévia restrita");
+    assert_eq!(previa.nivel, crate::dominio::NivelDeCriacao::Restrito);
+    assert_eq!(previa.hipotese_legal.as_deref(), Some("4"));
+    assert_eq!(pedidos.len(), 7);
+    assert!(
+        pedidos[6]
+            .url
+            .contains("acao_ajax=hipotese_legal_select_nome_base_legal")
+    );
+
+    // OptRestrito desabilitado é recusado antes de consultar AJAX.
+    let desabilitado = crate::tela_html::HtmlServido::de_teste(
+        "<form id=\"frmDocumentoCadastro\"><input type=\"radio\" id=\"optRestrito\" name=\"rdoNivelAcesso\" value=\"1\" disabled></form>",
+    );
+    assert!(matches!(
+        conferir_restrito_oferecido(&desabilitado),
+        Err(ErroIncluirExterno::NivelRestritoNaoOferecido)
+    ));
 }

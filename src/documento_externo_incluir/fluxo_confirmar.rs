@@ -5,7 +5,7 @@ use super::{
     PdfLocal,
     cadastro_envio::prevalidar_cadastro,
     confirmacao::{FalhaConfirmacao, FotoProcesso, conferir_foto_inicial, confirmar_sequencia},
-    fluxo::{CadastroPreparado, ErroIncluirExterno, preparar_previa},
+    fluxo::{CadastroPreparado, ErroIncluirExterno, NivelAcessoExterno, preparar_previa},
     recibo::{FalhaUpload, ReciboUpload},
 };
 use crate::acao_do_sei::AcaoDoSei;
@@ -23,6 +23,8 @@ use crate::processo_obter::{
 pub(crate) struct InclusaoComprovada {
     pub(crate) numero_sei: String,
     pub(crate) unidade: String,
+    pub(crate) nivel: crate::dominio::NivelDeCriacao,
+    pub(crate) hipotese_legal: Option<String>,
 }
 
 /// Campo que a submissão definitiva exige e o cadastro precisa oferecer
@@ -82,6 +84,16 @@ pub(crate) fn conferir_upload(
     Ok(format!("{}/{relativo}", instalacao.url_base()))
 }
 
+fn validar_acesso_confirmacao(acesso: NivelAcessoExterno<'_>) -> Result<(), ErroIncluirExterno> {
+    if acesso.hipotese_legal.is_some() && acesso.nivel != crate::dominio::NivelDeCriacao::Restrito {
+        return Err(ErroIncluirExterno::HipoteseExigeNivelRestrito);
+    }
+    if acesso.nivel == crate::dominio::NivelDeCriacao::Restrito && acesso.hipotese_legal.is_none() {
+        return Err(ErroIncluirExterno::NivelRestritoSemHipotese);
+    }
+    Ok(())
+}
+
 /// Navega até o cadastro atual, tenta um upload, depois um cadastro e uma
 /// releitura. A closure de upload representa UMA tentativa, nunca um retry.
 /// O chamador só deve oferecer a rota de escrita quando validada em TREINAMENTO.
@@ -93,6 +105,7 @@ pub(crate) fn executar_confirmacao_via<V, U>(
     unidade_pedida: Option<&str>,
     tipo: &str,
     pdf: &PdfLocal,
+    acesso: NivelAcessoExterno<'_>,
     indice: &IndiceLocal,
     envio: &mut V,
     upload: U,
@@ -113,6 +126,7 @@ where
         unidade_pedida,
         tipo,
         pdf,
+        acesso,
         indice,
         envio,
         upload,
@@ -127,6 +141,7 @@ pub(crate) fn executar_confirmacao_via_prevalidada<V, U>(
     unidade_pedida: Option<&str>,
     tipo: &str,
     pdf: &PdfLocal,
+    acesso: NivelAcessoExterno<'_>,
     indice: &IndiceLocal,
     envio: &mut V,
     upload: U,
@@ -147,6 +162,7 @@ where
         unidade_pedida,
         tipo,
         pdf,
+        acesso,
         indice,
         envio,
         upload,
@@ -161,6 +177,7 @@ fn executar_confirmacao_via_impl<V, U>(
     unidade_pedida: Option<&str>,
     tipo: &str,
     pdf: &PdfLocal,
+    acesso: NivelAcessoExterno<'_>,
     indice: &IndiceLocal,
     envio: &mut V,
     upload: U,
@@ -176,7 +193,17 @@ where
         &PdfLocal,
     ) -> Result<ReciboUpload, FalhaUpload>,
 {
-    let preparado = preparar_previa(sessao, nup, unidade_pedida, tipo, pdf, indice, envio)?;
+    validar_acesso_confirmacao(acesso)?;
+    let preparado = preparar_previa(
+        sessao,
+        nup,
+        unidade_pedida,
+        tipo,
+        pdf,
+        acesso,
+        indice,
+        envio,
+    )?;
     let instalacao = Instalacao::interpretar(sessao.origem)
         .ok_or(ErroIncluirExterno::OrigemDaSessaoNaoInterpretada)?;
     let destino = conferir_preparo(&instalacao, &preparado, prevalidar)?;
@@ -186,6 +213,7 @@ where
         codificacao: preparado.codificacao,
     };
     let unidade = preparado.previa.unidade;
+    let id_hipotese = preparado.id_hipotese_legal;
     let numero_sei = confirmar_sequencia(
         envio,
         &instalacao,
@@ -194,6 +222,7 @@ where
         &preparado.cadastro,
         &preparado.foto_antes,
         tipo,
+        id_hipotese.as_deref(),
         |rede| {
             upload(
                 rede,
@@ -230,6 +259,8 @@ where
     Ok(InclusaoComprovada {
         numero_sei,
         unidade,
+        nivel: acesso.nivel,
+        hipotese_legal: id_hipotese,
     })
 }
 
@@ -257,6 +288,7 @@ fn conferir_preparo(
                 codificacao: preparado.codificacao,
             },
             &preparado.previa.unidade,
+            preparado.id_hipotese_legal.as_deref(),
         )?;
     }
     conferir_upload(
@@ -275,10 +307,21 @@ pub(crate) fn prevalidar_confirmacao<V: EnvioDoProcesso>(
     unidade_pedida: Option<&str>,
     tipo: &str,
     pdf: &PdfLocal,
+    acesso: NivelAcessoExterno<'_>,
     indice: &IndiceLocal,
     envio: &mut V,
 ) -> Result<(), ErroIncluirExterno> {
-    let preparado = preparar_previa(sessao, nup, unidade_pedida, tipo, pdf, indice, envio)?;
+    validar_acesso_confirmacao(acesso)?;
+    let preparado = preparar_previa(
+        sessao,
+        nup,
+        unidade_pedida,
+        tipo,
+        pdf,
+        acesso,
+        indice,
+        envio,
+    )?;
     let instalacao = Instalacao::interpretar(sessao.origem)
         .ok_or(ErroIncluirExterno::OrigemDaSessaoNaoInterpretada)?;
     conferir_preparo(&instalacao, &preparado, true)?;
@@ -304,10 +347,12 @@ pub(crate) fn executar_confirmacao_https<V: EnvioDoProcesso>(
     tipo: &str,
     pdf: &PdfLocal,
     caminho_pdf: &std::path::Path,
+    acesso: NivelAcessoExterno<'_>,
     indice: &IndiceLocal,
     envio: &mut V,
     upload_tentado: &mut bool,
 ) -> Result<InclusaoComprovada, ErroIncluirExterno> {
+    validar_acesso_confirmacao(acesso)?;
     // Validar antes de abrir sessão/rede. É o mesmo descritor que será
     // transmitido, não uma segunda abertura suscetível a substituição.
     let arquivo = super::abrir_pdf_para_envio(caminho_pdf, pdf)?;
@@ -325,6 +370,7 @@ pub(crate) fn executar_confirmacao_https<V: EnvioDoProcesso>(
         unidade_pedida,
         tipo,
         pdf,
+        acesso,
         indice,
         envio,
         move |_, destino, referer, codificacao, pdf| {

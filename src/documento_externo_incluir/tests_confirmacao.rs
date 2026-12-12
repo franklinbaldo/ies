@@ -84,6 +84,7 @@ fn confirmado_so_apos_cadastro_e_releitura_unica() {
         &cadastro,
         &foto(false),
         "Anexo",
+        None,
         |p| {
             p.push("upload");
             Ok(recibo())
@@ -129,6 +130,7 @@ fn upload_recusado_nao_cadastra_nem_rele() {
         &cadastro,
         &foto(false),
         "Anexo",
+        None,
         |p| {
             p.push("upload");
             Err(FalhaUpload::Recusado {
@@ -161,6 +163,7 @@ fn html_generico_e_arvore_nova_nao_provam_autoria() {
         &cadastro,
         &foto(false),
         "Anexo",
+        None,
         |p| {
             p.push("upload");
             Ok(recibo())
@@ -202,6 +205,7 @@ fn documento_interno_com_mesmo_rotulo_nao_confirma_externo() {
         &cadastro,
         &foto(false),
         "Anexo",
+        None,
         |()| Ok(recibo()),
         |(), _| {
             Ok(RespostaDoEnvio::Redirecionamento(

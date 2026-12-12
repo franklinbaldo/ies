@@ -250,7 +250,9 @@ fn corpos_da_edicao<'a>(
         partes_da_foto(base).ok_or(ErroSalvarNoSei::FotoLocalForaDaForma)?;
     let (inicio_edicao, corpo_editado, fim_edicao) =
         partes_da_foto(editada).ok_or(ErroSalvarNoSei::FotoLocalForaDaForma)?;
-    if inicio_base != inicio_edicao || fim_base != fim_edicao {
+    if !nativo::copia_renderizada::igual_ignorando_eol(inicio_base, inicio_edicao)
+        || !nativo::copia_renderizada::igual_ignorando_eol(fim_base, fim_edicao)
+    {
         return Err(ErroSalvarNoSei::RegiaoNaoEditavelAlterada);
     }
     if corpo_base == corpo_editado {

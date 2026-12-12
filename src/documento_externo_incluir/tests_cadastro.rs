@@ -293,7 +293,7 @@ fn bdd_332_03_ies_interpreta_upload_e_cadastra_no_anti_ies_com_redirect_conferiv
         codificacao: CodificacaoDaTela::Utf8,
     };
     let submissao =
-        preparar_cadastro_definitivo(&origem, &tela, "TESTE", &previa, &recibo).unwrap();
+        preparar_cadastro_definitivo(&origem, &tela, "TESTE", &previa, &recibo, None).unwrap();
     let definitivo =
         anti_ies::pdf_externo::atender("POST", alvo, submissao.corpo(), &banco, &origem, "ensaio")
             .unwrap();

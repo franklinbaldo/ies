@@ -2,7 +2,7 @@
 type: CommandContract
 title: Criar documento interno no processo pelo cadastro Web
 operation: documento.criar
-command: ies documento criar --processo NUP --tipo TIPO [--descricao TEXTO] [--nivel NIVEL] [--texto-padrao NOME | --modelo NUMERO] [--confirmar]
+command: ies documento criar --processo NUP --tipo TIPO [--descricao TEXTO] [--nivel NIVEL] [--hipotese-legal ID#NOME] [--texto-padrao NOME | --modelo NUMERO] [--confirmar]
 effect: write
 implementation: partial
 source_commit: 323eb01
@@ -13,12 +13,12 @@ source_commit: 323eb01
 ## Limite
 
 Sintaxe: `ies documento criar --processo NUP --tipo TIPO
-[--descricao TEXTO] [--nivel publico|restrito|sigiloso] [--confirmar]`.
-O valor `--nivel` e eventuais hipóteses legais devem ser conferidos
-contra o cadastro servido; não há autorização para supor uma seleção
-implícita. Não grava texto nem assina.
+[--descricao TEXTO] [--nivel publico|restrito|sigiloso] [--hipotese-legal ID#NOME] [--confirmar]`.
+O valor `--nivel` e eventuais hipóteses legais são conferidos
+contra o cadastro servido e o AJAX `hipotese_legal_select_nome_base_legal`.
+Não grava texto nem assina.
 
-Estado `partial`: prévia nas telas com link direto e assinado para o cadastro (`documento_gerar`) **e** nas telas com `escolher(ID)` quando a função servida comprova duas instruções literais: atribuir `hdnIdSerie` e submeter `frmDocumentoEscolherTipo`. Nessa segunda forma, faz um POST **de navegação sem criação** para `documento_escolher_tipo`, valida a Location 302 assinada do mesmo processo e faz um GET do cadastro; não executa JS, não segue redirecionamentos automaticamente e não repete requisições. A confirmação tem um único POST **de escrita** e reconciliação por releitura, somente com `--nivel publico` explícito, controle Salvar e formulário observados. Até CI, replay e ensaio live, tudo permanece WIP, sem validação para uso real. Níveis restrito/sigiloso recusam antes de escrever, pois dependem de hipótese legal não resolvida.
+Estado `partial`: prévia nas telas com link direto e assinado para o cadastro (`documento_gerar`) **e** nas telas com `escolher(ID)` quando a função servida comprova duas instruções literais: atribuir `hdnIdSerie` e submeter `frmDocumentoEscolherTipo`. Nessa segunda forma, faz um POST **de navegação sem criação** para `documento_escolher_tipo`, valida a Location 302 assinada do mesmo processo e faz um GET do cadastro; não executa JS, não segue redirecionamentos automaticamente e não repete requisições. A confirmação tem um único POST **de escrita** e reconciliação por releitura, com `--nivel publico` explícito ou `--nivel restrito --hipotese-legal ID#NOME`, controle Salvar e formulário observados. O nível `restrito` foi validado ao vivo em 12/12/2026 nas seis instalações alcançáveis de treinamento (`pen1..pen4`, `ufrj`, `go`; `unb` `NOT_RUN` por timeout externo) e liberado para uso em produção ([relatório](../../docs/validacao-live/2026-12-12-avanco-treinamento-capacidades.md)). Nível `sigiloso` segue recusado antes da escrita.
 
 ## Prévia
 
@@ -80,8 +80,10 @@ com o contexto `TentativaDeCriacao { requisicoes }`).
 | `ErroCadastroDoDocumento::NivelNaoOferecido` | O nível solicitado não aparece habilitado |
 | `ErroCadastroDoDocumento::CampoObrigatorioNaoAtendido` | O cadastro publica controle HTML obrigatório que a CLI não consegue preencher com valor observado |
 | `ErroDocumentoCriar::TelaRedirecionada` | A tela de leitura devolveu 302 não seguido |
-| `ErroNivelDeConfirmacao::NivelNaoInformado` | Confirmação exige --nivel publico explícito; não presumir nível |
-| `ErroNivelDeConfirmacao::NivelRestritoSemHipotese` | Nível não público exige resolver a hipótese legal antes da escrita |
+| `ErroNivelDeConfirmacao::NivelNaoInformado` | Confirmação exige `--nivel publico` ou `--nivel restrito --hipotese-legal ID#NOME`; não presumir nível |
+| `ErroNivelDeConfirmacao::NivelRestritoSemHipotese` | Nível não público exige `--hipotese-legal ID#NOME` antes da escrita |
+| `ErroNivelDeConfirmacao::HipoteseExigeNivelRestrito` | `--hipotese-legal` exige `--nivel restrito` |
+| `ErroDocumentoCriar::Hipotese(..)` | Consulta AJAX ou validação da hipótese legal (`OpcoesDisponiveis`, `EscolhaNaoOferecida`…) |
 | `ErroDocumentoCriar::SubmissaoNaoComprovada` | Cadastro não contém a regra observada de submissão |
 | `ErroDocumentoCriar::ArvoreIncompleta` | Pasta fechada impede comparação de documentos |
 | `ErroDocumentoCriar::Confirmacao(ErroConfirmacaoDaCriacao::FotoInicialInconsistente)` | Antes do POST, a árvore contém IDs de documento repetidos/vazios ou ID de processo ausente; nenhuma escrita é enviada |
@@ -95,9 +97,9 @@ sucesso demonstrado sai 0; escrita não confirmada após o POST sai 1.
 
 ## Saída projetada
 
-A prévia e a confirmação exibem `descricao` e `nivel` quando informados
+A prévia e a confirmação exibem `descricao`, `nivel` e `hipotese_legal` quando informados
 na operação: no JSON, os campos são `string` ou `null`; na apresentação
-humana, aparecem como "Descrição" e "Nível" quando presentes. A prévia
+humana, aparecem como "Descrição", "Nível" e "Hipótese legal (ID)" quando presentes. A prévia
 permite conferir esses dados **antes** de enviar o único POST criador;
 não altera o formulário nem acrescenta requisições.
 
@@ -149,9 +151,9 @@ Oráculo: Todos `src/todos/documentos.py` (`criar`,
 Cassettes Goiás `documento-incluir` e `documento-escritas`.
 O replay GO das duas cassettes é **obrigatório no CI**: ZIP e membros conferidos por hash; 15 respostas-alvo (3 lidas, 5 recusadas e 7 não aplicáveis). [CI 42127145672](https://github.com/franklinbaldo/ies/actions/runs/42127145672): PASS em prek, Release e replay (head `6603a36`).
 
-Os testes sintéticos verificam prévia de 5 GET/0 POST e confirmação de 6 GET/1 POST, com releitura e escrita não confirmada sem retry. [RED 42120924295](https://github.com/franklinbaldo/ies/actions/runs/42120924295): 1 teste falhou antes da guarda de nível pré-rede. Um teste de 302 sem Location apresentou [RED 42131591459](https://github.com/franklinbaldo/ies/actions/runs/42131591459) (1 falha, 1.610 aprovados); a correção exige Location não vazia para reconhecer o 302 como resposta conferível. O head corrigido requer CI próprio. RED e compilação Rust **locais: NOT_RUN** (cargo/rustc e DNS indisponíveis).
+Os testes sintéticos verificam prévia de 5 GET/0 POST e confirmação de 6 GET/1 POST, com releitura e escrita não confirmada sem retry.
 
-**Live:** login, prévia, escrita e releitura em treinamento **NOT_RUN**, 0 requisições, 0 POSTs e nenhum resíduo nesta sessão. A escrita está autorizada só em treinamento; falta a sequência prévia observada → uma única confirmação → leitura independente, com número SEI e resíduo registrados.
+**Live:** validado em treinamento em 10/11/2026 para `--nivel publico` ([7 instalações](../../docs/validacao-live/2026-11-10-escritas-em-lote-7-instalacoes.md)) e em 12/12/2026 para `--nivel restrito --hipotese-legal ID#NOME` nas seis instalações alcançáveis (`pen1`, `pen2`, `pen3`, `pen4`, `ufrj`, `go`; `unb` `NOT_RUN` por timeout externo; [relatório](../../docs/validacao-live/2026-12-12-avanco-treinamento-capacidades.md)), com prévia, confirmação única e releitura. Ambos os níveis (`publico` e `restrito`) estão liberados em produção.
 
 ## Guarda de script e causas da retomada 🐙
 

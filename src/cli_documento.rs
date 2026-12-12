@@ -160,6 +160,11 @@ pub(crate) enum DocumentoAcao {
         arquivo: Vec<std::path::PathBuf>,
         #[arg(long, required = true, value_name = "TIPO", value_parser = crate::documento_externo_incluir_cli::tipo_externo)]
         tipo: String,
+        #[arg(long, value_enum, default_value = "publico")]
+        nivel: crate::dominio::NivelDeCriacao,
+        /// Hipótese legal exatamente como publicada pelo SEI (`ID#NOME`), apenas com `--nivel restrito`.
+        #[arg(long, value_name = "ID#NOME", value_parser = crate::processo_criar_cli::hipotese_legal)]
+        hipotese_legal: Option<String>,
         /// Consulta a lista e o cadastro externo no SEI (sem upload nem escrita).
         #[arg(long, conflicts_with = "confirmar")]
         consultar_sei: bool,
@@ -184,6 +189,9 @@ pub(crate) enum DocumentoAcao {
         descricao: Option<String>,
         #[arg(long, value_enum)]
         nivel: Option<crate::dominio::NivelDeAcesso>,
+        /// Hipótese legal exatamente como publicada pelo SEI (`ID#NOME`), apenas com `--nivel restrito`.
+        #[arg(long, requires = "nivel", value_name = "ID#NOME", value_parser = crate::processo_criar_cli::hipotese_legal)]
+        hipotese_legal: Option<String>,
         /// Resolve o nome exato de um texto padrão e aplica na criação.
         #[arg(long, value_name = "NOME")]
         texto_padrao: Option<String>,

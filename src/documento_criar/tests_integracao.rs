@@ -98,6 +98,7 @@ fn executar(
             tipo: "Despacho",
             descricao: Some("Ensaio"),
             nivel: Some(crate::dominio::NivelDeAcesso::Publico),
+            hipotese_legal: None,
             texto_padrao: None,
             modelo: None,
         };
@@ -255,6 +256,7 @@ fn executar_com_cadastro_sintetico(
             tipo: "Despacho",
             descricao: Some("Ensaio"),
             nivel: Some(crate::dominio::NivelDeAcesso::Publico),
+            hipotese_legal: None,
             texto_padrao: None,
             modelo: None,
         };
@@ -289,6 +291,7 @@ fn botao_salvar_sem_name_conserva_post_unico_e_releitura() {
             tipo: "Despacho",
             descricao: Some("Ensaio"),
             nivel: Some(crate::dominio::NivelDeAcesso::Publico),
+            hipotese_legal: None,
             texto_padrao: None,
             modelo: None,
         };
@@ -379,6 +382,7 @@ fn incerteza_conserva_contagem_da_rede_externa() {
                 tipo: "Despacho",
                 descricao: Some("Ensaio"),
                 nivel: Some(crate::dominio::NivelDeAcesso::Publico),
+                hipotese_legal: None,
                 texto_padrao: None,
                 modelo: None,
             };
