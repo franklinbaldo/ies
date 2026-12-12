@@ -52,6 +52,27 @@ pub(in crate::bloco_cli) fn derivar_filtro(
         bloco::escopo_criacao(tela.html),
         FalhaLeitura::NaoConfirmado
     );
+    derivar_estados(instalacao, tela, unidade, true)
+}
+
+pub(in crate::bloco_cli) fn derivar_restauracao_padrao(
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    unidade: &str,
+) -> anyhow::Result<SubmissaoDerivada> {
+    anyhow::ensure!(
+        bloco::escopo_lista_assinatura(tela.html, true),
+        FalhaLeitura::NaoConfirmado
+    );
+    derivar_estados(instalacao, tela, unidade, false)
+}
+
+fn derivar_estados(
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    unidade: &str,
+    incluir_concluido: bool,
+) -> anyhow::Result<SubmissaoDerivada> {
     let dom = arvore(tela.html);
     let form = crate::formulario_web::localizar_formulario(&dom, FILTRAR.formulario)?;
     let mut campos = vec![
@@ -61,6 +82,9 @@ pub(in crate::bloco_cli) fn derivar_filtro(
         ("hdnInfraPaginaAtual", "0"),
     ];
     for nome in ESTADOS {
+        if !incluir_concluido && nome == "chkSinEstadoConcluido" {
+            continue;
+        }
         let no = form
             .descendentes()
             .find(|no| no.atributo("name") == Some(nome))

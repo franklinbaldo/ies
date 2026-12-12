@@ -48,6 +48,8 @@ pub(crate) enum Escrita {
     ProcessoEnviarRemovendoAnotacoes,
     ProcessoEnviarMultiplos,
     GrupoEnvioCriar,
+    GrupoEnvioAlterar,
+    GrupoEnvioExcluir,
     ProcessoEnviarGrupo,
     GrupoAcompanhamentoCriar,
     GrupoAcompanhamentoAlterar,
@@ -84,6 +86,17 @@ pub(crate) enum Escrita {
     BlocoRetirar,
     BlocoAlterarDestino,
     DocumentoCriarRelacionada,
+    MarcadorCriar,
+    MarcadorAlterar,
+    MarcadorDesativar,
+    MarcadorReativar,
+    MarcadorExcluir,
+    BlocoDisponibilizar,
+    BlocoCancelarDisponibilizacao,
+    BlocoConcluir,
+    BlocoReabrir,
+    BlocoExcluir,
+    BlocoDevolver,
 }
 
 impl Escrita {
@@ -148,6 +161,8 @@ impl Escrita {
                 | Self::ProcessoLiberarAcessoExterno
                 | Self::ProcessoCancelarAcessoExterno
                 | Self::GrupoEnvioCriar
+                | Self::GrupoEnvioAlterar
+                | Self::GrupoEnvioExcluir
                 | Self::ProcessoEnviarGrupo
                 | Self::GrupoAcompanhamentoCriar
                 | Self::GrupoAcompanhamentoAlterar
@@ -164,6 +179,17 @@ impl Escrita {
                 | Self::GrupoContatoCriar
                 | Self::GrupoContatoAlterar
                 | Self::GrupoContatoExcluir
+                | Self::MarcadorCriar
+                | Self::MarcadorAlterar
+                | Self::MarcadorDesativar
+                | Self::MarcadorReativar
+                | Self::MarcadorExcluir
+                | Self::BlocoDisponibilizar
+                | Self::BlocoCancelarDisponibilizacao
+                | Self::BlocoConcluir
+                | Self::BlocoReabrir
+                | Self::BlocoExcluir
+                | Self::BlocoDevolver
         )
     }
 }
@@ -260,6 +286,8 @@ mod tests {
                 Escrita::ProcessoLiberarAcessoExterno,
                 Escrita::ProcessoCancelarAcessoExterno,
                 Escrita::GrupoEnvioCriar,
+                Escrita::GrupoEnvioAlterar,
+                Escrita::GrupoEnvioExcluir,
                 Escrita::ProcessoEnviarGrupo,
                 Escrita::GrupoAcompanhamentoCriar,
                 Escrita::GrupoAcompanhamentoAlterar,
@@ -276,6 +304,11 @@ mod tests {
                 Escrita::GrupoContatoCriar,
                 Escrita::GrupoContatoAlterar,
                 Escrita::GrupoContatoExcluir,
+                Escrita::MarcadorCriar,
+                Escrita::MarcadorAlterar,
+                Escrita::MarcadorDesativar,
+                Escrita::MarcadorReativar,
+                Escrita::MarcadorExcluir,
             ] {
                 assert!(promovida.aprovada_em_treinamento(), "{promovida:?}");
                 assert!(

@@ -19,7 +19,6 @@ mod confirmacao;
 enum ErroDevolucao {
     Leitura(#[from] FalhaLeitura),
     Transporte(#[from] transporte::FalhaTransporte),
-    OrigemNaoSintetica,
     EstadoNaoRecebido,
     OfertaDeDevolucaoAusenteOuAmbigua,
 }
@@ -85,19 +84,29 @@ fn projetar(
     if oferta.atributo("onclick") != Some(esperado.as_str()) || ofertas.next().is_some() {
         return Err(ErroDevolucao::OfertaDeDevolucaoAusenteOuAmbigua);
     }
-    let confirmacao = oferta
-        .atributo("href")
-        .map(|href| {
-            bloco::resolver_link(
-                instalacao,
-                url,
-                href,
-                AcaoDoSei::BlocoAssinaturaDevolverSintetico,
-                Some(numero),
-            )
-            .map_err(FalhaLeitura::from)
-        })
-        .transpose()?;
+    let confirmacao = if super::acao_inline::sintetico(instalacao) {
+        oferta
+            .atributo("href")
+            .map(|href| {
+                bloco::resolver_link(
+                    instalacao,
+                    url,
+                    href,
+                    AcaoDoSei::BlocoAssinaturaDevolverSintetico,
+                    Some(numero),
+                )
+                .map_err(FalhaLeitura::from)
+            })
+            .transpose()?
+    } else {
+        if !matches!(
+            oferta.atributo("href"),
+            None | Some("#") | Some("javascript:void(0);")
+        ) {
+            return Err(ErroDevolucao::OfertaDeDevolucaoAusenteOuAmbigua);
+        }
+        None
+    };
     Ok((item.clone(), confirmacao))
 }
 
@@ -109,8 +118,11 @@ fn executar_via<V: EnvioDoControle>(
     colheita: &Colheita<'_>,
     envio: &mut V,
 ) -> anyhow::Result<Previa> {
-    if sessao.origem() != "https://sei.test/sei" {
-        return Err(ErroDevolucao::OrigemNaoSintetica.into());
+    if confirmar {
+        crate::origem_de_treinamento::exigir(
+            crate::origem_de_treinamento::Escrita::BlocoDevolver,
+            sessao.origem(),
+        )?;
     }
     let esperada = unidade_esperada.map(|v| v.split_whitespace().collect::<Vec<_>>().join(" "));
     let tipo = TipoBloco::Assinatura;
@@ -124,14 +136,10 @@ fn executar_via<V: EnvioDoControle>(
         (unidade, aberta)
     };
     let super::abertura::ListaAberta { tela, lista, .. } = aberta;
+    let sintetico = super::acao_inline::sintetico(&tela.instalacao);
     let (bloco, destino) = projetar(&tela.html, &lista, &tela.instalacao, &tela.url, numero)?;
     if confirmar {
         let cookie = sessao.cookie().valor()?;
-        let destino = destino.ok_or(ErroDevolucao::OfertaDeDevolucaoAusenteOuAmbigua)?;
-        anyhow::ensure!(
-            lista.lista.itens.len() == lista.lista.total_declarado,
-            FalhaLeitura::NaoConfirmado
-        );
         super::destinos::confirmacao::ler_detalhe(
             &tela.instalacao,
             &tela.url,
@@ -140,27 +148,52 @@ fn executar_via<V: EnvioDoControle>(
             cookie,
             envio,
         )?;
-        let resposta = envio.get(&destino, cookie)?;
-        let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime)
-            .ok_or(FalhaLeitura::NaoConfirmado)?;
-        let html = transporte::decodificar_resposta(resposta)?;
-        let submissao = confirmacao::derivar(
-            &tela.instalacao,
-            &crate::formulario_web::TelaServida {
-                url: &destino,
-                html: &html,
-                codificacao,
-            },
-            &unidade,
-            numero,
-        )?;
-        confirmacao::executar(
-            Abertura::nova(sessao, colheita, envio),
-            &unidade,
-            lista.lista,
-            numero,
-            submissao,
-        )?;
+        if sintetico {
+            let destino = destino.ok_or(ErroDevolucao::OfertaDeDevolucaoAusenteOuAmbigua)?;
+            anyhow::ensure!(
+                lista.lista.itens.len() == lista.lista.total_declarado,
+                FalhaLeitura::NaoConfirmado
+            );
+            let resposta = envio.get(&destino, cookie)?;
+            let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime)
+                .ok_or(FalhaLeitura::NaoConfirmado)?;
+            let html = transporte::decodificar_resposta(resposta)?;
+            let submissao = confirmacao::derivar(
+                &tela.instalacao,
+                &crate::formulario_web::TelaServida {
+                    url: &destino,
+                    html: &html,
+                    codificacao,
+                },
+                &unidade,
+                numero,
+            )?;
+            confirmacao::executar(
+                Abertura::nova(sessao, colheita, envio),
+                &unidade,
+                lista.lista,
+                numero,
+                submissao,
+            )?;
+        } else {
+            let submissao = super::acao_inline::derivar(
+                &tela.instalacao,
+                &tela.html,
+                &tela.mime,
+                &tela.url,
+                &unidade,
+                numero,
+                AcaoDoSei::BlocoRetornar,
+            )?;
+            confirmacao::executar_real(
+                Abertura::nova(sessao, colheita, envio),
+                &tela.instalacao,
+                &unidade,
+                lista.lista,
+                numero,
+                submissao,
+            )?;
+        }
     }
     Ok(Previa {
         unidade,
@@ -187,7 +220,7 @@ pub(super) fn executar(cli: &Cli, numero: &str, confirmar: bool) -> anyhow::Resu
         println!("{}", serde_json::to_string_pretty(&previa)?);
     } else if previa.alterado {
         println!(
-            "IES: bloco {} devolvido e ausência conferida na unidade {} (bancada sintética).",
+            "IES: bloco {} devolvido e ausência conferida na unidade {}.",
             previa.bloco.numero, previa.unidade
         );
     } else {

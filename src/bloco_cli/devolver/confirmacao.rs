@@ -114,3 +114,56 @@ pub(super) fn executar<V: EnvioDoControle>(
     }
     Ok(())
 }
+
+pub(super) fn executar_real<V: EnvioDoControle>(
+    abertura: Abertura<'_, '_, V>,
+    instalacao: &Instalacao,
+    unidade: &str,
+    antes: ListaDeBlocos,
+    numero: &str,
+    submissao: SubmissaoDerivada,
+) -> anyhow::Result<()> {
+    let sem_paginacao = antes.itens.len() == antes.total_declarado;
+    let total_antes = antes.total_declarado;
+    let mut esperada = antes;
+    esperada.itens.retain(|b| b.numero != numero);
+    esperada.total_declarado = esperada.itens.len();
+    esperada.faixa_observada = (esperada.total_declarado > 0).then_some(crate::legenda::Faixa {
+        inicio: 1,
+        fim: esperada.total_declarado,
+    });
+    let url_envio = submissao.url().to_owned();
+    let resposta = enviar_submissao_via(submissao, abertura.sessao.cookie(), |s, c| {
+        abertura.envio.post(s, c)
+    })
+    .map_err(|erro| anyhow::Error::new(erro).context(AVISO))?;
+    let RespostaDoEnvio::Redirecionamento(r) = resposta else {
+        return Err(efeito_incerto());
+    };
+    let aceite = super::super::acao_inline::aceite_lista(
+        r.localizacao(),
+        &url_envio,
+        instalacao,
+        AcaoDoSei::BlocoRetornar,
+    );
+    let depois = super::super::ler_tipado(
+        abertura,
+        Some(unidade),
+        TipoBloco::Assinatura,
+        None,
+        Some(1),
+    )
+    .map_err(|erro| anyhow::Error::new(erro).context(AVISO))?;
+    let super::super::Leitura::Lista(lista) = depois.leitura else {
+        return Err(efeito_incerto());
+    };
+    let lista_conferida = if sem_paginacao {
+        lista == esperada
+    } else {
+        !lista.itens.iter().any(|b| b.numero == numero) && lista.total_declarado + 1 == total_antes
+    };
+    if !aceite || depois.unidade != unidade || !lista_conferida {
+        return Err(efeito_incerto());
+    }
+    Ok(())
+}

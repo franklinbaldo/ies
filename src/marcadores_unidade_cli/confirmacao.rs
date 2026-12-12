@@ -3,13 +3,172 @@ use super::{FalhaLeitura, url_publicada};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::consulta_do_controlador::{id_decimal_do_controlador, menciona_acao};
 use crate::formulario_web::{
-    FalhaNaTentativa, RespostaDoEnvio, SubmissaoDerivada, tentar_submissao_via,
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, FalhaNaTentativa,
+    OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, SubmissaoDerivada, TelaServida,
+    derivar_submissao_com_action, tentar_submissao_via,
 };
 use crate::instalacao::Instalacao;
-use crate::marcadores_unidade::{Estado, Lista, Marcador};
+use crate::marcadores_unidade::{self, ErroCatalogo, Estado, Lista, Marcador, Selecao};
 use crate::tela_html::{HtmlServido, arvore};
 use crate::transporte::{envio_post, sessao::CookieDaSessao};
-use anyhow::Context;
+use anyhow::{Context, ensure};
+
+fn lista_sn_vazia_por_contador(html: &HtmlServido) -> bool {
+    let dom = arvore(html);
+    let mut forms = dom.com_id("frmMarcadorLista");
+    let Some(form) = forms.next() else {
+        return false;
+    };
+    if forms.next().is_some() || form.nome() != "form" {
+        return false;
+    }
+    let mut areas = form.com_id("divInfraAreaTabela");
+    let Some(area) = areas.next() else {
+        return false;
+    };
+    if areas.next().is_some()
+        || area.nome() != "div"
+        || area.filhos().next().is_some()
+        || !area.texto().trim().is_empty()
+        || dom.elementos("table").any(|t| {
+            matches!(
+                t.atributo("summary"),
+                Some("Tabela de Marcadores." | "Tabela de Marcadores Inativos.")
+            )
+        })
+    {
+        return false;
+    }
+    let mut nros = form.com_id("hdnInfraNroItens");
+    nros.next().is_some_and(|n| {
+        n.nome() == "input"
+            && n.atributo("type") == Some("hidden")
+            && !n.presente("disabled")
+            && n.atributo("value") == Some("0")
+    }) && nros.next().is_none()
+}
+
+pub(super) fn ler_selecao_ou_vazia_sn(
+    html: &HtmlServido,
+    estado: Estado,
+) -> Result<Selecao, ErroCatalogo> {
+    match marcadores_unidade::ler_para_listagem(html, estado) {
+        Ok(sel) => Ok(sel),
+        Err(ErroCatalogo::TabelaAusenteOuAmbigua) if lista_sn_vazia_por_contador(html) => {
+            let mut sel = Lista {
+                total_declarado: 0,
+                faixa_observada: None,
+                itens: Vec::new(),
+            }
+            .selecionar(estado);
+            sel.escopo_total = Some("vista_filtrada");
+            Ok(sel)
+        }
+        Err(erro) => Err(erro),
+    }
+}
+
+pub(super) fn ler_lista(html: &HtmlServido) -> Result<Lista, ErroCatalogo> {
+    match super::filtro_sn::valor(html)? {
+        Some(estado) => {
+            let sel = ler_selecao_ou_vazia_sn(html, estado)?;
+            Ok(Lista {
+                total_declarado: sel.total_declarado,
+                faixa_observada: sel.faixa_observada,
+                itens: sel.itens,
+            })
+        }
+        None => marcadores_unidade::ler(html),
+    }
+}
+
+pub(super) fn preparar_inline(
+    html: &HtmlServido,
+    mime: &str,
+    url_lista: &str,
+    instalacao: &Instalacao,
+    unidade: &str,
+    id: &str,
+    acao: AcaoDoSei,
+) -> anyhow::Result<SubmissaoDerivada> {
+    let funcao = match acao {
+        AcaoDoSei::MarcadorDesativar => "acaoDesativar",
+        AcaoDoSei::MarcadorReativar => "acaoReativar",
+        AcaoDoSei::MarcadorExcluir => "acaoExcluir",
+        _ => anyhow::bail!("AcaoInlineNaoSuportada"),
+    };
+    let dom = arvore(html);
+    let mut tabelas = dom.elementos("table").filter(|t| {
+        matches!(
+            t.atributo("summary"),
+            Some("Tabela de Marcadores." | "Tabela de Marcadores Inativos.")
+        )
+    });
+    let tabela = tabelas.next().context("TabelaDeMarcadoresAusente")?;
+    ensure!(tabelas.next().is_none(), "TabelaDeMarcadoresAmbigua");
+    let mut linhas = tabela.elementos("tr");
+    let cabecalho = linhas.next().context("CabecalhoDeMarcadoresAusente")?;
+    let mut ids = cabecalho
+        .filhos()
+        .filter(|e| e.nome() == "th")
+        .enumerate()
+        .filter(|(_, e)| e.texto().trim() == "ID");
+    let (coluna, _) = ids.next().context("ColunaIdAusente")?;
+    ensure!(ids.next().is_none(), "ColunaIdAmbigua");
+    let mut alvos = linhas.filter(|r| {
+        r.filhos()
+            .filter(|e| e.nome() == "td")
+            .nth(coluna)
+            .is_some_and(|e| e.texto().trim() == id)
+    });
+    let linha = alvos.next().context("MarcadorAusenteNaTabela")?;
+    ensure!(alvos.next().is_none(), "MarcadorDuplicadoNaTabela");
+    let prefixo_aspas_simples = format!("{funcao}('{id}',");
+    let prefixo_aspas_duplas = format!("{funcao}(\"{id}\",");
+    let prefixo_unico = format!("{funcao}('{id}')");
+    let tem_oferta = linha.elementos("a").any(|e| {
+        e.atributo("onclick").is_some_and(|onclick| {
+            let t = onclick.trim();
+            t.starts_with(&prefixo_aspas_simples)
+                || t.starts_with(&prefixo_aspas_duplas)
+                || t.starts_with(&prefixo_unico)
+        })
+    });
+    ensure!(tem_oferta, "AcaoInlineNaoOferecidaNaLinha");
+    let href = crate::tela_html::javascript::url_da_acao_individual_inline(
+        &dom,
+        "frmMarcadorLista",
+        funcao,
+    )
+    .context("ScriptDeAcaoInlineNaoReconhecido")?;
+    url_publicada(&href, url_lista, instalacao, acao)?;
+    let codificacao =
+        crate::pagina_do_controle::codificacao_da_tela(mime).context("CharsetNaoSuportado")?;
+    let tela = TelaServida {
+        url: url_lista,
+        html,
+        codificacao,
+    };
+    let operacao = OperacaoDeFormulario {
+        acao,
+        formulario: "frmMarcadorLista",
+        envio: EnvioDoFormulario::SubmitPorScript,
+        campos_ocultos_exigidos: &["hdnInfraItemId"],
+        campos_ocultos_reescritos: &["hdnInfraItemId"],
+        campos_usuario: &[],
+        resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
+        unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
+        efeito: EfeitoAvaliado::AlteraCadastroDeMarcadoresDaUnidade,
+    };
+    Ok(derivar_submissao_com_action(
+        &operacao,
+        instalacao,
+        &tela,
+        Some(unidade),
+        &[("hdnInfraItemId", id)],
+        Some(&href),
+    )?)
+}
 
 pub(super) fn conferir_escrita(
     submissao: SubmissaoDerivada,
@@ -44,8 +203,14 @@ pub(super) fn aceite_da_lista(
     let RespostaDoEnvio::Redirecionamento(r) = resposta else {
         anyhow::bail!("RetornoInesperado");
     };
+    let local = r.localizacao().context("RetornoAusente")?;
+    let local = if instalacao.url_base() == "https://sei.test/sei" {
+        local
+    } else {
+        local.split('#').next().unwrap_or(local)
+    };
     url_publicada(
-        r.localizacao().context("RetornoAusente")?,
+        local,
         r.url_do_envio(),
         instalacao,
         AcaoDoSei::MarcadorListar,
@@ -55,8 +220,6 @@ pub(super) fn aceite_da_lista(
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub(super) enum ErroConfirmacao {
-    #[error("OrigemNaoSintetica")]
-    OrigemNaoSintetica,
     #[error("NomeOuDescricaoNaoRepresentavel")]
     NomeOuDescricaoNaoRepresentavel,
     #[error("CatalogoAnteriorIncompleto")]
@@ -69,14 +232,7 @@ pub(super) enum ErroConfirmacao {
     DetalheNaoConfirmado,
 }
 
-pub(super) fn exigir_bancada(
-    origem: &str,
-    nome: &str,
-    descricao: &str,
-) -> Result<(), ErroConfirmacao> {
-    if origem != "https://sei.test/sei" {
-        return Err(ErroConfirmacao::OrigemNaoSintetica);
-    }
+pub(super) fn exigir_texto(nome: &str, descricao: &str) -> Result<(), ErroConfirmacao> {
     // CR/CRLF não são testemunhados literalmente pelo DOM da textarea.
     // Não mudar a prévia nem normalizar silenciosamente o pedido.
     if nome.is_empty()
@@ -317,10 +473,35 @@ mod tests {
     }
 
     #[test]
-    fn somente_bancada_e_texto_observavel() {
-        assert!(exigir_bancada("https://sei.test/sei", "Novo", "\nx").is_ok());
-        assert!(exigir_bancada("https://sei.test/sei", "Novo", "\rx").is_err());
-        assert!(exigir_bancada("https://sei.test/sei", "Novo\n", "").is_err());
-        assert!(exigir_bancada("https://sei.treinamento.unb.br/sei", "Novo", "").is_err());
+    fn somente_texto_observavel() {
+        assert!(exigir_texto("Novo", "\nx").is_ok());
+        assert!(exigir_texto("Novo", "\rx").is_err());
+        assert!(exigir_texto("Novo\n", "").is_err());
+    }
+
+    #[test]
+    fn lista_sn_vazia_por_contador_exige_forma_integra() {
+        let base = "<form id='frmMarcadorLista'>\
+            <input type='hidden' id='hdnMarcadoresFiltro' name='hdnMarcadoresFiltro' value='N'>\
+            <div id='divInfraAreaTabela' class='infraAreaTabela'>\n\n</div>\
+            <input type='hidden' id='hdnInfraNroItens' name='hdnInfraNroItens' value='0'/>\
+            </form>";
+        let l = ler_lista(&HtmlServido::de_teste(base)).unwrap();
+        assert_eq!(l.total_declarado, 0);
+        assert!(l.itens.is_empty());
+        assert!(
+            ler_lista(&HtmlServido::de_teste(
+                &base.replace("value='0'", "value='1'")
+            ))
+            .is_err()
+        );
+        assert!(ler_lista(&HtmlServido::de_teste(&base.replace("\n\n", "x"))).is_err());
+        assert!(
+            ler_lista(&HtmlServido::de_teste(&base.replace(
+                "<input type='hidden' id='hdnInfraNroItens' name='hdnInfraNroItens' value='0'/>",
+                ""
+            )))
+            .is_err()
+        );
     }
 }

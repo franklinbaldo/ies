@@ -49,13 +49,6 @@ pub(crate) fn executar(
     let trava = crate::sessao_login::proteger_mudanca_do_controle(&arquivos.url_controle)?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
-    ensure!(
-        matches!(
-            sessao.origem(),
-            "https://sei.test/sei" | "https://seitreinamento.go.gov.br/sei"
-        ),
-        "Consulta por marcador disponível na bancada e no treinamento de Goiás"
-    );
     let controle = envio_post::ler_tela_do_controle(&sessao)?;
     let atual = unidade(&controle.html, pedida)?;
     let inicial = filtro(&controle.html)?;

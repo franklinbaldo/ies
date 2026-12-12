@@ -71,17 +71,28 @@ fn projetar(
     });
     let linha = linhas.next().ok_or(FalhaLeitura::NaoConfirmado)?;
     anyhow::ensure!(linhas.next().is_none(), FalhaLeitura::NaoConfirmado);
+    let sintetico = super::acao_inline::sintetico(instalacao);
+    let acao = if sintetico {
+        ACAO
+    } else {
+        AcaoDoSei::BlocoReabrir
+    };
     let mut ofertas = linha
         .elementos("a")
         .filter_map(|a| a.atributo("href"))
-        .filter(|href| menciona_acao(href, ACAO));
+        .filter(|href| menciona_acao(href, acao));
     let href = ofertas.next().ok_or(FalhaLeitura::NaoConfirmado)?;
     anyhow::ensure!(ofertas.next().is_none(), FalhaLeitura::NaoConfirmado);
-    let destino = bloco::resolver_link(instalacao, url, href, ACAO, Some(numero))?;
+    let destino = bloco::resolver_link(instalacao, url, href, acao, Some(numero))?;
     let (_, consulta) = href.split_once('?').ok_or(FalhaLeitura::NaoConfirmado)?;
     let pares = ConsultaDoControlador::ler(consulta)?;
-    anyhow::ensure!(
+    let formato_valido = if sintetico {
         consulta.split('&').count() == 4
+    } else {
+        pares.unico("acao_retorno").is_ok()
+    };
+    anyhow::ensure!(
+        formato_valido
             && pares.sem_chaves_repetidas()
             && pares.acao_de_origem()? == AcaoDoSei::BlocoAssinaturaListar.como_na_url(),
         FalhaLeitura::NaoConfirmado
@@ -127,10 +138,12 @@ fn executar_via<V: EnvioDoControle>(
     confirmar: bool,
 ) -> anyhow::Result<Previa> {
     let sessao = abertura.sessao;
-    anyhow::ensure!(
-        sessao.origem() == "https://sei.test/sei",
-        FalhaLeitura::NaoConfirmado
-    );
+    if confirmar {
+        crate::origem_de_treinamento::exigir(
+            crate::origem_de_treinamento::Escrita::BlocoReabrir,
+            sessao.origem(),
+        )?;
+    }
     let (unidade, aberta) = abertura.lista(TipoBloco::Assinatura, unidade_esperada)?;
     let tela = aberta.tela;
     let cookie = sessao.cookie().valor()?;
@@ -138,13 +151,14 @@ fn executar_via<V: EnvioDoControle>(
     let lista = aberta.lista;
     let filtro_consultado = !lista.lista.itens.iter().any(|b| b.numero == numero);
     let (mut bloco, destino) = if filtro_consultado {
+        let codificacao = crate::pagina_do_controle::codificacao_da_tela(&tela.mime)
+            .ok_or(FalhaLeitura::NaoConfirmado)?;
         let filtro = super::concluir::filtro::derivar_filtro(
             &tela.instalacao,
             &TelaServida {
                 url: &tela.url,
                 html: &tela.html,
-                codificacao: crate::pagina_do_controle::codificacao_da_tela(&tela.mime)
-                    .ok_or(FalhaLeitura::NaoConfirmado)?,
+                codificacao,
             },
             &unidade,
         )?;
@@ -156,13 +170,29 @@ fn executar_via<V: EnvioDoControle>(
         };
         conferir_unidade(&filtrada, &unidade)?;
         let lista_filtrada = bloco::ler_lista(&filtrada, TipoBloco::Assinatura)?;
-        projetar(
+        let res = projetar(
             &filtrada,
             &lista_filtrada,
             &tela.instalacao,
             &url_filtro,
             numero,
-        )?
+        )?;
+        if !confirmar
+            && !super::acao_inline::sintetico(&tela.instalacao)
+            && let Ok(restaurar) = super::concluir::filtro::derivar_restauracao_padrao(
+                &tela.instalacao,
+                &TelaServida {
+                    url: &url_filtro,
+                    html: &filtrada,
+                    codificacao,
+                },
+                &unidade,
+            )
+        {
+            let _ =
+                enviar_submissao_via(restaurar, sessao.cookie(), |s, c| abertura.envio.post(s, c));
+        }
+        res
     } else {
         projetar(&tela.html, &lista, &tela.instalacao, &tela.url, numero)?
     };
@@ -172,16 +202,45 @@ fn executar_via<V: EnvioDoControle>(
             .envio
             .get(&destino, cookie)
             .map_err(|e| anyhow::Error::new(e).context(AVISO))?;
-        let esperado = format!(
-            "controlador.php?acao=bloco_assinatura_listar&acao_origem={}",
-            ACAO.como_na_url()
-        );
-        if resposta.status_code != 302 || resposta.localizacao.as_deref() != Some(esperado.as_str())
-        {
+        let aceite = if super::acao_inline::sintetico(&tela.instalacao) {
+            let esperado = format!(
+                "controlador.php?acao=bloco_assinatura_listar&acao_origem={}",
+                ACAO.como_na_url()
+            );
+            resposta.status_code == 302
+                && resposta.localizacao.as_deref() == Some(esperado.as_str())
+        } else {
+            resposta.status_code == 302
+                && super::acao_inline::aceite_lista(
+                    resposta.localizacao.as_deref(),
+                    &destino,
+                    &tela.instalacao,
+                    AcaoDoSei::BlocoReabrir,
+                )
+        };
+        if !aceite {
             return Err(anyhow::Error::new(FalhaLeitura::NaoConfirmado).context(AVISO));
         }
         reler(&mut abertura, &unidade, &bloco).map_err(|e| e.context(AVISO))?;
         bloco.estado = EstadoDoBloco::Gerado;
+        if filtro_consultado
+            && !super::acao_inline::sintetico(&tela.instalacao)
+            && let Ok((_, atualizada)) = abertura.lista(TipoBloco::Assinatura, Some(&unidade))
+            && let Some(codificacao) =
+                crate::pagina_do_controle::codificacao_da_tela(&atualizada.tela.mime)
+            && let Ok(restaurar) = super::concluir::filtro::derivar_restauracao_padrao(
+                &atualizada.tela.instalacao,
+                &TelaServida {
+                    url: &atualizada.tela.url,
+                    html: &atualizada.tela.html,
+                    codificacao,
+                },
+                &unidade,
+            )
+        {
+            let _ =
+                enviar_submissao_via(restaurar, sessao.cookie(), |s, c| abertura.envio.post(s, c));
+        }
     }
     Ok(Previa {
         unidade,
@@ -207,7 +266,7 @@ pub(super) fn executar(cli: &Cli, numero: &str, confirmar: bool) -> anyhow::Resu
         println!("{}", serde_json::to_string_pretty(&previa)?);
     } else if previa.alterado {
         println!(
-            "IES: bloco {} reaberto na unidade {} (bancada sintética).",
+            "IES: bloco {} reaberto na unidade {}.",
             previa.bloco.numero, previa.unidade
         );
     } else {

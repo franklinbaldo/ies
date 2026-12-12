@@ -19,7 +19,6 @@ mod recibo;
 #[error("{self:?}")]
 enum ErroConclusao {
     Leitura(#[from] FalhaLeitura),
-    OrigemNaoSintetica,
     EstadoNaoGerado,
     OfertaDeConclusaoAusenteOuAmbigua,
 }
@@ -31,8 +30,7 @@ struct Previa {
     alterado: bool,
 }
 
-fn projetar(
-    html: &HtmlServido,
+fn validar_item_concluir(
     lido: &ListaComLinks,
     instalacao: &Instalacao,
     url: &str,
@@ -61,6 +59,17 @@ fn projetar(
         Some(numero),
     )
     .map_err(FalhaLeitura::from)?;
+    Ok((item.clone(), href.to_owned()))
+}
+
+fn projetar(
+    html: &HtmlServido,
+    lido: &ListaComLinks,
+    instalacao: &Instalacao,
+    url: &str,
+    numero: &str,
+) -> Result<(BlocoLido, String), ErroConclusao> {
+    let (item, href) = validar_item_concluir(lido, instalacao, url, numero)?;
     let dom = arvore(html);
     let tabela = dom
         .com_id("tblBlocos")
@@ -69,7 +78,7 @@ fn projetar(
     let mut linhas = tabela.elementos("tr").filter(|linha| {
         linha
             .elementos("a")
-            .any(|a| a.atributo("href") == Some(href))
+            .any(|a| a.atributo("href") == Some(href.as_str()))
     });
     let linha = linhas
         .next()
@@ -99,7 +108,7 @@ fn projetar(
         None,
     )
     .map_err(FalhaLeitura::from)?;
-    Ok((item.clone(), action.to_owned()))
+    Ok((item, action.to_owned()))
 }
 
 fn executar_via<V: EnvioDoControle>(
@@ -108,31 +117,50 @@ fn executar_via<V: EnvioDoControle>(
     numero: &str,
     confirmar: bool,
 ) -> anyhow::Result<Previa> {
-    if abertura.sessao.origem() != "https://sei.test/sei" {
-        return Err(ErroConclusao::OrigemNaoSintetica.into());
+    if confirmar {
+        crate::origem_de_treinamento::exigir(
+            crate::origem_de_treinamento::Escrita::BlocoConcluir,
+            abertura.sessao.origem(),
+        )?;
     }
     let (unidade, aberta) = abertura.lista(TipoBloco::Assinatura, unidade_esperada)?;
     let tela = aberta.tela;
     let codificacao = crate::pagina_do_controle::codificacao_da_tela(&tela.mime)
         .ok_or(FalhaLeitura::NaoConfirmado)?;
-    let (mut bloco, action) = projetar(
-        &tela.html,
-        &aberta.lista,
-        &tela.instalacao,
-        &tela.url,
-        numero,
-    )?;
-    let submissao = derivacao::derivar(
-        &tela.instalacao,
-        &TelaServida {
-            url: &tela.url,
-            html: &tela.html,
-            codificacao,
-        },
-        &unidade,
-        numero,
-        &action,
-    )?;
+    let (mut bloco, submissao) = if super::acao_inline::sintetico(&tela.instalacao) {
+        let (bloco, action) = projetar(
+            &tela.html,
+            &aberta.lista,
+            &tela.instalacao,
+            &tela.url,
+            numero,
+        )?;
+        let submissao = derivacao::derivar(
+            &tela.instalacao,
+            &TelaServida {
+                url: &tela.url,
+                html: &tela.html,
+                codificacao,
+            },
+            &unidade,
+            numero,
+            &action,
+        )?;
+        (bloco, submissao)
+    } else {
+        let (bloco, _) = validar_item_concluir(&aberta.lista, &tela.instalacao, &tela.url, numero)?;
+        let submissao = super::acao_inline::derivar(
+            &tela.instalacao,
+            &tela.html,
+            &tela.mime,
+            &tela.url,
+            &unidade,
+            numero,
+            AcaoDoSei::BlocoConcluir,
+        )
+        .map_err(|_| ErroConclusao::OfertaDeConclusaoAusenteOuAmbigua)?;
+        (bloco, submissao)
+    };
     if confirmar {
         confirmacao::executar(abertura, &unidade, &bloco, submissao)?;
         bloco.estado = EstadoDoBloco::Concluido;
@@ -160,7 +188,7 @@ pub(super) fn executar(cli: &Cli, numero: &str, confirmar: bool) -> anyhow::Resu
         println!("{}", serde_json::to_string_pretty(&previa)?);
     } else if previa.alterado {
         println!(
-            "IES: bloco {} concluído na unidade {} (bancada sintética).",
+            "IES: bloco {} concluído na unidade {}.",
             previa.bloco.numero, previa.unidade
         );
     } else {
