@@ -21,10 +21,10 @@ consultada. Se N não estiver publicado nessa página, são **2 GET**
 e recusa tipada `bloco_nao_encontrado_na_pagina`, sem concluir que N
 não existe nas demais páginas.
 
-`ies bloco listar --tipo interno --pagina 2` usa **2 GET + 1 POST**
-único de navegação derivado dos controles de `frmBlocoLista`, exigindo
-faixa contígua e mesmo total. Página 2 para assinatura/reunião ou
-páginas acima de 2 são recusadas antes da rede. Uma página não
+`ies bloco listar --tipo <assinatura|interno|reuniao> --pagina <N>` usa **2 GET + 1 POST**
+único de navegação derivado dos controles de `frmBlocoLista` (preservando
+filtros e checkboxes ativos), exigindo faixa coerente e mesmo total. Páginas
+fora da oferta recusam antes do POST. Uma página não
 registrada no SQLite não é uma página observada vazia. Do mesmo modo,
 detalhe não registrado não é detalhe com zero itens observados.
 

@@ -107,7 +107,7 @@ pub(crate) enum BlocoAcao {
         /// Tipo de bloco oferecido pelo menu Web
         #[arg(long, value_enum, default_value = "assinatura")]
         tipo: bloco::TipoBloco,
-        /// Página 1: validação da página atual; páginas adicionais em desenvolvimento
+        /// Página (1-based) da listagem de blocos a consultar
         #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
         pagina: Option<u32>,
     },

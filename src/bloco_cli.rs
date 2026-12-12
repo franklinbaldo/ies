@@ -114,23 +114,22 @@ fn ler_tipado<V: EnvioDoControle>(
     let url_lista = abertura::conferir_escopo(&lista.tela, &lista.tela.html, tipo, &unidade)
         .map(|()| lista.tela.url.clone());
     let tela = &lista.tela;
-    let lista = if pagina == Some(2) && tipo == TipoBloco::Interno {
-        abertura.requisicoes += 1;
-        paginacao::ler_pagina_dois(&lista, &unidade, abertura.sessao, abertura.envio)?
+    let nova_pagina = if let Some(pagina) = pagina {
+        let sessao = abertura.sessao;
+        let requisicoes = &mut abertura.requisicoes;
+        paginacao::ler_pagina_solicitada(
+            &lista,
+            tipo,
+            pagina,
+            &unidade,
+            sessao,
+            abertura.envio,
+            requisicoes,
+        )?
     } else {
-        lista.lista
+        None
     };
-    if pagina == Some(1)
-        && lista
-            .lista
-            .faixa_observada
-            .as_ref()
-            .is_some_and(|f| f.inicio != 1)
-    {
-        return Err(FalhaLeitura::Bloco(
-            ErroBloco::PaginaDeBlocosNaoImplementada,
-        ));
-    }
+    let lista = nova_pagina.unwrap_or(lista.lista);
     if let Some(numero) = numero {
         let href = lista.href_do_bloco(numero)?;
         let url = bloco::resolver_link(
@@ -178,9 +177,6 @@ fn executar_leitura(
     numero: Option<&str>,
     pagina: Option<u32>,
 ) -> anyhow::Result<()> {
-    if pagina.is_some_and(|p| p > 2) || (pagina == Some(2) && tipo != TipoBloco::Interno) {
-        return Err(FalhaLeitura::Bloco(ErroBloco::PaginaDeBlocosNaoImplementada).into());
-    }
     let arquivos = configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;

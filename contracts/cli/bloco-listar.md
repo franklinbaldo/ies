@@ -1,9 +1,9 @@
 ---
 type: CommandContract
 operation: bloco.listar
-implementation: partial
+implementation: complete
 title: Leitura Web de blocos da unidade
-description: Contrato inicial de ies bloco listar por tipo e página observada
+description: Contrato de ies bloco listar por tipo e página observada
 ---
 
 # ies bloco listar
@@ -17,14 +17,17 @@ no índice para a mesma sessão e unidade, o comando abre a lista e
 confere a sigla da unidade e o escopo do formulário assinado. Se a tela
 contradiz a oferta guardada, o IES descarta o link e consulta o Controle.
 
-Sem `--pagina` ou com `--pagina 1`, o comando faz **2 GETs** sem a oferta
-no índice ou **1 GET** com reuso. Para `--tipo interno --pagina 2`,
-acrescente **um POST**
-único do `frmBlocoLista` usando a opção `1` zero-based publicada. A resposta
-precisa demonstrar a faixa contígua da segunda página e o mesmo total.
-O POST ocorre uma vez, sem seguir redirecionamento, restaurar
-página/filtro ou executar JS. A saída declara o total de requisições
-nos sucessos. Sessão ativa é pré-requisito.
+Sem `--pagina` ou quando a tela inicial já exibe a página solicitada, o comando
+faz **2 GETs** sem a oferta no índice ou **1 GET** com reuso. Quando `--pagina N`
+(`N >= 1`) exige mudança de página em qualquer tipo (`assinatura`, `interno` ou
+`reuniao`), o comando acrescenta **um POST** único do `frmBlocoLista` usando o
+índice zero-based `N - 1` publicado por `selInfraPaginacaoSuperior` (e
+`selInfraPaginacaoInferior`, quando presente), preservando todos os filtros e
+caixas de estado marcadas no formulário servido. Páginas não oferecidas pelo
+seletor falham com `PaginaDeBlocosNaoOferecida` antes do POST. A resposta precisa
+demonstrar o mesmo `total_declarado` e faixa coerente com a geometria da página
+solicitada. O POST ocorre uma vez, sem seguir redirecionamento ou executar JS. A
+saída declara o total de requisições nos sucessos. Sessão ativa é pré-requisito.
 
 O modelo da lista publica `tipo`, `total_declarado`,
 `faixa_observada` (`{"inicio", "fim"}`, omitida com zero linhas) e `itens`. Cada item contém `numero`, `tipo`,
@@ -39,20 +42,11 @@ fixa, e exige Número, Estado, Descrição, legenda e número de linha coerentes
 Cabeçalho truncado, número repetido, tabela repetida e faixa contraditória
 são erros tipados, nunca listas parciais declaradas completas.
 
-**Parcial:** o `--tipo interno --pagina 2` usa um único POST a partir da
-primeira página e exige a faixa correspondente, com estado compartilhado no
-anti-IES. Páginas acima de 2 e a página 2 dos outros tipos permanecem
-bloqueadas antes da rede (`PaginaDeBlocosNaoImplementada`).
-`--pagina 1` confere a primeira faixa. Sem `--pagina`, a CLI publica
-somente a faixa observada, nunca presume a lista inteira. A cassette Goiás
-`bloco-interno-ciclo-go` registrou GET da faixa 1–50, seguido de POST
-respondendo com 51–100 (`hdnInfraPaginaAtual=1`). Os **corpos originais dos
-POSTs não foram preservados**, portanto os pares do formulário derivado são
-hipótese que requer confronto e ensaio de treinamento. A mudança de página
-altera o estado da sessão e não é revertida.
+A mudança de página altera a página lembrada na sessão PHP do SEI (mas preserva
+os filtros e checkboxes de estado ativos ao incluir os campos marcados do
+`frmBlocoLista`).
 
-Fonte de cenários: Todos `src/todos/sei/blocos_lista.py` e
-`tests/paginas_reais/menu_blocos.html` @323eb01; cassettes
-`bloco-lista-obter-buscar-*` e `bloco-interno-ciclo-*`.
-A leitura ao vivo em UnB e GO permanece NOT_RUN até teste autorizado
-com requisições medidas. Escrita ao vivo fora do escopo.
+Fonte de cenários: Todos `src/todos/sei/blocos_lista.py`,
+`tests/paginas_reais/menu_blocos.html` @323eb01, cassettes
+`bloco-lista-obter-buscar-*`, `bloco-interno-ciclo-*` e validação ao vivo em
+instalações de treinamento.
