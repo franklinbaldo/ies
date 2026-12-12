@@ -494,7 +494,12 @@ pub(crate) fn criar(cli: &crate::Cli, args: &GrupoAcompanhamento) -> anyhow::Res
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
     if *confirmar {
-        crate::origem_de_treinamento::exigir_origem(sessao.origem())?;
+        let escrita = if grupo.is_some() {
+            crate::origem_de_treinamento::Escrita::GrupoAcompanhamentoAlterar
+        } else {
+            crate::origem_de_treinamento::Escrita::GrupoAcompanhamentoCriar
+        };
+        crate::origem_de_treinamento::exigir(escrita, sessao.origem())?;
     }
     let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
     let colheita = crate::colheita_do_controle::Colheita::das_referencias(&indice, &sessao);

@@ -135,6 +135,15 @@ fn escritas_promovidas_nao_recusam_por_origem_fora_do_treinamento() {
         vec!["bloco", "criar", "--descricao", "B", "--confirmar"],
         vec!["grupo-envio", "criar", "--nome", "G", "--confirmar"],
         vec!["processo", "acompanhar", NUP, "--deixar", "--confirmar"],
+        vec![
+            "grupo-acompanhamento",
+            "criar",
+            "--nome",
+            "GA",
+            "--confirmar",
+        ],
+        vec!["grupo-email", "criar", "--nome", "GE", "--confirmar"],
+        vec!["texto-padrao", "excluir", "1", "--confirmar"],
     ] {
         let saida = executar(&args);
         assert_eq!(saida.status.code(), Some(1));

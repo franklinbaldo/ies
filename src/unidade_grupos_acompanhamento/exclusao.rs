@@ -195,7 +195,10 @@ pub(super) fn executar(cli: &crate::Cli, alvo: &str, confirmar: bool) -> anyhow:
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
     if confirmar {
-        crate::origem_de_treinamento::exigir_origem(sessao.origem())?;
+        crate::origem_de_treinamento::exigir(
+            crate::origem_de_treinamento::Escrita::GrupoAcompanhamentoExcluir,
+            sessao.origem(),
+        )?;
     }
     let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
     let colheita = crate::colheita_do_controle::Colheita::das_referencias(&indice, &sessao);

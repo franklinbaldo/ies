@@ -533,7 +533,12 @@ fn executar_operacao(cli: &crate::Cli, args: &CriarArgs, alvo: Option<&str>) -> 
     let indice = IndiceLocal::da_configuracao(&arquivos);
     let colheita = Colheita::das_referencias(&indice, &sessao);
     if args.confirmar {
-        crate::origem_de_treinamento::exigir_origem(sessao.origem())?;
+        let escrita = if alvo.is_some() {
+            crate::origem_de_treinamento::Escrita::GrupoEmailAlterar
+        } else {
+            crate::origem_de_treinamento::Escrita::GrupoEmailCriar
+        };
+        crate::origem_de_treinamento::exigir(escrita, sessao.origem())?;
     }
     let pedido = Pedido {
         alvo,

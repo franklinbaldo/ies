@@ -49,6 +49,15 @@ pub(crate) enum Escrita {
     ProcessoEnviarMultiplos,
     GrupoEnvioCriar,
     ProcessoEnviarGrupo,
+    GrupoAcompanhamentoCriar,
+    GrupoAcompanhamentoAlterar,
+    GrupoAcompanhamentoExcluir,
+    GrupoEmailCriar,
+    GrupoEmailAlterar,
+    GrupoEmailExcluir,
+    TextoPadraoCriar,
+    TextoPadraoAlterar,
+    TextoPadraoExcluir,
 }
 
 impl Escrita {
@@ -62,6 +71,9 @@ impl Escrita {
     /// - bloco criar, incluir externo em lote, enviar múltiplos, grupo-envio
     ///   criar, enviar `--grupo`, comentar e acompanhar `--deixar`:
     ///   `docs/validacao-live/2026-12-05-promocao-escritas-6-instalacoes.md`
+    ///   (`unb` registrada como `NOT_RUN` por timeout de conexão externo ao IES);
+    /// - grupo-acompanhamento, grupo-email e texto-padrao (criar, alterar e excluir):
+    ///   `docs/validacao-live/2026-12-12-promocao-capacidades.md`
     ///   (`unb` registrada como `NOT_RUN` por timeout de conexão externo ao IES).
     fn aprovada_em_treinamento(self) -> bool {
         matches!(
@@ -84,6 +96,15 @@ impl Escrita {
                 | Self::ProcessoEnviarMultiplos
                 | Self::GrupoEnvioCriar
                 | Self::ProcessoEnviarGrupo
+                | Self::GrupoAcompanhamentoCriar
+                | Self::GrupoAcompanhamentoAlterar
+                | Self::GrupoAcompanhamentoExcluir
+                | Self::GrupoEmailCriar
+                | Self::GrupoEmailAlterar
+                | Self::GrupoEmailExcluir
+                | Self::TextoPadraoCriar
+                | Self::TextoPadraoAlterar
+                | Self::TextoPadraoExcluir
         )
     }
 }
@@ -162,6 +183,15 @@ mod tests {
                 Escrita::ProcessoEnviarMultiplos,
                 Escrita::GrupoEnvioCriar,
                 Escrita::ProcessoEnviarGrupo,
+                Escrita::GrupoAcompanhamentoCriar,
+                Escrita::GrupoAcompanhamentoAlterar,
+                Escrita::GrupoAcompanhamentoExcluir,
+                Escrita::GrupoEmailCriar,
+                Escrita::GrupoEmailAlterar,
+                Escrita::GrupoEmailExcluir,
+                Escrita::TextoPadraoCriar,
+                Escrita::TextoPadraoAlterar,
+                Escrita::TextoPadraoExcluir,
             ] {
                 assert!(promovida.aprovada_em_treinamento(), "{promovida:?}");
                 assert!(
