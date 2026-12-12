@@ -33,6 +33,20 @@ const ALTERAR: OperacaoDeFormulario = OperacaoDeFormulario {
     },
 };
 
+const ALTERAR_SEI: OperacaoDeFormulario = OperacaoDeFormulario {
+    acao: AcaoDoSei::GrupoUnidadeAlterar,
+    formulario: "frmGrupoCadastro",
+    envio: EnvioDoFormulario::BotaoDeEnvio("sbmAlterarGrupoUnidade"),
+    campos_ocultos_exigidos: &["hdnIdGrupoUnidade", "hdnIdUnidade", "hdnUnidades"],
+    campos_ocultos_reescritos: &["hdnUnidades"],
+    campos_usuario: &["txtNome", "txaDescricao"],
+    resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
+    unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
+    efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
+        o_que: EstadoDoProcesso::GrupoEnvioAlteradoNaUnidade,
+    },
+};
+
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Plano {
@@ -137,26 +151,27 @@ fn validar_pares(membros: &[Membro]) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Perfil estrito sintético: recusa NUL/CR na descrição, não reescreve LF.
-/// Teto pertence ao leitor HTTP ordinário, nunca ao protocolo real SEI.
 fn preparar(
     instalacao: &crate::instalacao::Instalacao,
     tela: &TelaServida<'_>,
     plano: &Plano,
 ) -> anyhow::Result<SubmissaoDerivada> {
+    let sintetica = instalacao.url_base() == "https://sei.test/sei";
     anyhow::ensure!(
         alterar_leitura::ler_literal(tela.html, &plano.antes.id)? == plano.antes,
         "Fotografia da tela divergente"
     );
     alterar_leitura::validar_submissao(tela.html, &plano.depois.nome)?;
-    anyhow::ensure!(
-        alterar_leitura::foto_servida(tela.html)? == foto(plano),
-        "Comparador sintético diverge da fotografia literal"
-    );
-    anyhow::ensure!(
-        !plano.depois.nome.contains('\0') && !plano.depois.descricao.contains(['\0', '\r']),
-        "Texto não representável"
-    );
+    if sintetica {
+        anyhow::ensure!(
+            alterar_leitura::foto_servida(tela.html)? == foto(plano),
+            "Comparador sintético diverge da fotografia literal"
+        );
+        anyhow::ensure!(
+            !plano.depois.nome.contains('\0') && !plano.depois.descricao.contains(['\0', '\r']),
+            "Texto não representável"
+        );
+    }
     validar_pares(&plano.depois.unidades)?;
     let unidades = valor_da_lupa(
         plano
@@ -165,8 +180,9 @@ fn preparar(
             .iter()
             .map(|m| (m.id.as_str(), m.nome.as_str())),
     );
+    let operacao = if sintetica { &ALTERAR } else { &ALTERAR_SEI };
     let post = derivar_submissao(
-        &ALTERAR,
+        operacao,
         instalacao,
         tela,
         Some(&plano.unidade),
@@ -186,14 +202,20 @@ fn preparar(
         ids.is_empty() || ids == [plano.antes.id.as_str()],
         "Identidade divergente na action"
     );
-    anyhow::ensure!(
-        post.corpo().len() <= 8192,
-        "Corpo excede transporte sintético"
-    );
+    if sintetica {
+        anyhow::ensure!(
+            post.corpo().len() <= 8192,
+            "Corpo excede transporte sintético"
+        );
+    }
     Ok(post)
 }
 
-fn destino_alteracao(linha: &super::Linha, url: &str, origem: &str) -> anyhow::Result<String> {
+pub(super) fn destino_alteracao(
+    linha: &super::Linha,
+    url: &str,
+    origem: &str,
+) -> anyhow::Result<String> {
     let [href] = linha.alteracao.as_slice() else {
         return Err(ErroGrupo::ConsultaNaoOferecida.into());
     };
@@ -244,7 +266,6 @@ pub(super) enum Resultado {
 /// Resolução de adições é leitura AJAX separada na mesma tela observada.
 /// Confirmar deve receber o Plano aprovado
 /// (origem/unidade/antes/depois), não simplesmente um booleano de autorização.
-/// CLI e anti-IES ligados pelo comparador sintético; execução ainda pendente.
 pub(super) fn alterar_via<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     unidade_esperada: Option<&str>,
@@ -254,11 +275,12 @@ pub(super) fn alterar_via<V: EnvioDoControle>(
     aprovado: Option<&Plano>,
     envio: &mut V,
 ) -> anyhow::Result<Resultado> {
-    // Esta fatia inteira é sintética; nenhum campo CAS é atribuído ao SEI.
-    anyhow::ensure!(
-        sessao.origem() == "https://sei.test/sei",
-        "Alteração restrita à bancada sintética"
-    );
+    if aprovado.is_some() {
+        crate::origem_de_treinamento::exigir(
+            crate::origem_de_treinamento::Escrita::GrupoEnvioAlterar,
+            sessao.origem(),
+        )?;
+    }
     let (unidade, instalacao, lista) =
         abrir_lista_com_colheita(sessao, unidade_esperada, colheita, envio)?;
     conferir_unidade_publicada(&lista.html, &unidade)?;
@@ -320,11 +342,16 @@ pub(super) fn alterar_via<V: EnvioDoControle>(
         anyhow::bail!(incerto);
     };
     let local = redir.localizacao().context(incerto)?;
+    let local_limpo = if sessao.origem() == "https://sei.test/sei" {
+        local
+    } else {
+        local.strip_suffix(&format!("#ID-{id}")).unwrap_or(local)
+    };
     anyhow::ensure!(
-        !local.contains(['#', '\\']) && local.bytes().all(|b| (33..=126).contains(&b)),
+        !local_limpo.contains(['#', '\\']) && local_limpo.bytes().all(|b| (33..=126).contains(&b)),
         "{incerto}"
     );
-    let query = consulta_do_controlador(local, redir.url_do_envio()).context(incerto)?;
+    let query = consulta_do_controlador(local_limpo, redir.url_do_envio()).context(incerto)?;
     let consulta = ConsultaDoControlador::ler(query).context(incerto)?;
     anyhow::ensure!(
         consulta.acao().ok() == Some("grupo_unidade_listar"),

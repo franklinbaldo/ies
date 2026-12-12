@@ -30,7 +30,7 @@ pub(crate) enum Acao {
     },
     /// Consulta o grupo pelo ID publicado na página observada.
     Obter { id: String },
-    /// Prepara alteração; confirmação por prévia aprovada só na bancada sintética.
+    /// Prepara alteração; --confirmar-previa grava e valida por releitura.
     Alterar {
         id: String,
         #[arg(long)]
@@ -41,11 +41,11 @@ pub(crate) enum Acao {
         remover: Vec<String>,
         #[arg(long = "adicionar")]
         adicionar: Vec<String>,
-        /// JSON da prévia efetivamente aprovada (somente treinamento).
+        /// JSON da prévia efetivamente aprovada.
         #[arg(long)]
         confirmar_previa: Option<std::path::PathBuf>,
     },
-    /// Exclui grupo apenas na bancada sintética, após aprovação da prévia.
+    /// Exclui grupo na unidade ativa após aprovação da prévia.
     Excluir {
         id: String,
         #[arg(long)]
@@ -97,6 +97,7 @@ struct Linha {
     consulta: Vec<String>,
     alteracao: Vec<String>,
     exclusao: Vec<String>,
+    exclusao_script: Vec<String>,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
@@ -275,6 +276,13 @@ fn ler_linhas(tabela: Elemento<'_>) -> Result<Vec<Linha>, ErroGrupo> {
             .filter(|href| menciona_acao(href, AcaoDoSei::GrupoUnidadeExcluir))
             .map(str::to_owned)
             .collect();
+        let exclusao_script = tr
+            .elementos("a")
+            .filter(|a| a.atributo("href").is_none_or(|h| h.starts_with('#')))
+            .filter_map(|a| a.atributo("onclick"))
+            .filter(|js| js.contains("acaoExcluir"))
+            .map(str::to_owned)
+            .collect();
         linhas.push(Linha {
             item: Item {
                 id,
@@ -284,6 +292,7 @@ fn ler_linhas(tabela: Elemento<'_>) -> Result<Vec<Linha>, ErroGrupo> {
             consulta,
             alteracao,
             exclusao,
+            exclusao_script,
         });
     }
     if colunas.is_none() {

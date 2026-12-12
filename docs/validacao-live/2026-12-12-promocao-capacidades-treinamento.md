@@ -80,3 +80,24 @@ Adaptações implementadas mantendo compatibilidade com a bancada sintética:
 | `GO` | **PASS** (bloco `275417`) | **PASS** (bloco `275417`) | **PASS** (`CGE/GETEC-18153` → `SEAD/CDE-09516`, bloco `275418`) | **PASS** (bloco `275417`) | **PASS** (bloco `275417`) | **PASS** (bloco `275417`) |
 
 Todos os blocos, documentos e processos temporários usados nos testes foram excluídos ao término.
+
+## `ies grupo-envio alterar | excluir`
+
+### Ajustes implementados
+- **`ies grupo-envio alterar` (`src/grupo_envio_cli/alterar.rs`)**: seleção de operação real `ALTERAR_SEI` (controles `hdnIdGrupoUnidade`, `hdnIdUnidade`, `hdnUnidades`, `txtNome`, `txaDescricao`, `sbmAlterarGrupoUnidade`), sem `aiesFotoGrupoAnterior`, preservando a bancada sintética e aceitando sufixo `#ID-<id>` no `Location` real.
+- **`ies grupo-envio excluir` (`src/grupo_envio_cli.rs`, `src/grupo_envio_cli/excluir.rs`)**: leitura de `onclick="acaoExcluir('<id>', ...)"` na tabela `frmGrupoUnidadeLista`, extração da ação inline `grupo_unidade_excluir`, leitura de `antes` via `grupo_unidade_alterar`, comparação de prévia com comparador derivado do grupo literal e submissão única em `frmGrupoUnidadeLista` com releitura integral.
+- **Promoção (`src/origem_de_treinamento.rs`)**: promovidas `GrupoEnvioAlterar` e `GrupoEnvioExcluir`.
+
+### Resultados ao vivo (prévia + `--confirmar-previa` + releitura, resíduo zero)
+
+| Instalação | `grupo-envio alterar` | `grupo-envio excluir` |
+| --- | --- | --- |
+| `UNB` | `NOT_RUN` (rede `000ERR`) | `NOT_RUN` (rede `000ERR`) |
+| `PEN1` | **PASS** (grupo `9`) | **PASS** (grupos `8`, `9`) |
+| `PEN2` | **PASS** (grupo `7`) | **PASS** (grupo `7`) |
+| `PEN3` | **PASS** (grupo `6`) | **PASS** (grupo `6`) |
+| `PEN4` | **PASS** (grupo `4`) | **PASS** (grupo `4`) |
+| `UFRJ` | **PASS** (grupo `31`) | **PASS** (grupo `31`) |
+| `GO` | **PASS** (grupo `1200`) | **PASS** (grupo `1200`) |
+
+Todos os grupos temporários criados nos testes foram excluídos ao término.
