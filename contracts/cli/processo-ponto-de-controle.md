@@ -15,7 +15,8 @@ ies --json processo ponto-de-controle NUP --retirar --confirmar
 Use um ID literal ou um rótulo completo que identifique uma única opção da lista.
 O comando padrão mostra uma prévia. Para conferir a unidade, passe
 `--unidade SIGLA` antes de `processo`.
-A confirmação está disponível nas origens de treinamento suportadas e no anti-IES.
+A confirmação está disponível em treinamento, produção e no anti-IES quando
+a unidade oferece pontos de controle (`PontosDeControleNaoOferecidos` caso contrário).
 
 O envio usa o formulário publicado para o mesmo processo e a mesma unidade.
 Após o redirecionamento esperado, o IES relê a tela de gerenciamento. A
@@ -28,4 +29,6 @@ A resposta JSON inclui `nup`, `id_procedimento`, `unidade`, `ponto_anterior`,
 
 A [gravação da UFRJ](../../cassettes/ufrj/processo-ponto-de-controle-ufrj--5fb44c4e6a8b.md)
 preserva os formulários, os redirecionamentos e as releituras de seleção e
-remoção. Os corpos dos POSTs são derivados dos formulários servidos.
+remoção. Validado ao vivo na `ufrj` (seleção e retirada com releitura) e
+recusa fechada nas unidades sem pontos configurados (`pen1..pen4`, `go`;
+`unb` `NOT_RUN`) em 2026-12-12; uso em produção liberado.

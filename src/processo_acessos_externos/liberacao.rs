@@ -294,7 +294,10 @@ pub(crate) fn tentar_liberar(cli: &Cli) -> Option<anyhow::Result<()>> {
         let motivo = motivo.trim();
         ensure!(!motivo.is_empty(), "MotivoDeLiberacaoVazio");
         let credenciais = if *confirmar {
-            crate::origem_de_treinamento::exigir_origem(sessao.origem)?;
+            crate::origem_de_treinamento::exigir(
+                crate::origem_de_treinamento::Escrita::ProcessoLiberarAcessoExterno,
+                sessao.origem,
+            )?;
             Some(crate::documento_assinar_cli::credenciais(sessao.origem)?)
         } else {
             None
@@ -350,40 +353,47 @@ pub(crate) fn tentar_liberar(cli: &Cli) -> Option<anyhow::Result<()>> {
                     senha: credenciais.senha(),
                 },
             )?;
-            let resposta =
-                enviar_submissao_via(post, sessao.cookie, |post, cookie| rede.post(post, cookie))
-                    .context("LiberacaoDeAcessoExternoIncerta")?;
-            let RespostaDoEnvio::Redirecionamento(redir) = resposta else {
-                anyhow::bail!("LiberacaoDeAcessoExternoIncerta");
-            };
-            ensure!(
-                aceite_302(redir.localizacao(), redir.url_do_envio(), processo),
-                "LiberacaoDeAcessoExternoIncerta"
+            id_liberado = Some(
+                (|| -> anyhow::Result<String> {
+                    let resposta = enviar_submissao_via(post, sessao.cookie, |post, cookie| {
+                        rede.post(post, cookie)
+                    })?;
+                    match resposta {
+                        RespostaDoEnvio::Redirecionamento(redir) => {
+                            ensure!(
+                                aceite_302(redir.localizacao(), redir.url_do_envio(), processo),
+                                "RedirecionamentoDeLiberacaoForaDoEscopo"
+                            );
+                        }
+                        RespostaDoEnvio::Html(html) => {
+                            super::conferir_tela_apos_liberacao(&instalacao, &html, processo)?;
+                        }
+                    }
+                    let (depois, _) = obter_tela(&mut rede, &lista.cookie, &lista.url)?;
+                    let resultado = ler_lista(&instalacao, &depois, processo)?;
+                    if lista.de_oferta_guardada {
+                        ensure!(
+                            resultado.confere_escopo(&lista.url),
+                            "EscopoDaReleituraDeLiberacaoDivergente"
+                        );
+                    }
+                    let novas: Vec<_> = resultado
+                        .itens
+                        .iter()
+                        .filter(|item| {
+                            !lista.itens.iter().any(|a| a.id == item.id)
+                                && item.email.eq_ignore_ascii_case(&contato.email)
+                                && item.cancelada_em.is_empty()
+                                && !item.validade.is_empty()
+                        })
+                        .collect();
+                    let [liberado] = novas.as_slice() else {
+                        anyhow::bail!("NovoRegistroDeLiberacaoAusenteOuAmbiguo");
+                    };
+                    Ok(liberado.id.clone())
+                })()
+                .context("LiberacaoDeAcessoExternoIncerta")?,
             );
-            let (depois, _) = obter_tela(&mut rede, &lista.cookie, &lista.url)
-                .context("LiberacaoDeAcessoExternoIncerta")?;
-            let resultado = ler_lista(&instalacao, &depois, processo)
-                .context("LiberacaoDeAcessoExternoIncerta")?;
-            if lista.de_oferta_guardada {
-                ensure!(
-                    resultado.confere_escopo(&lista.url),
-                    "LiberacaoDeAcessoExternoIncerta"
-                );
-            }
-            let novas: Vec<_> = resultado
-                .itens
-                .iter()
-                .filter(|item| {
-                    !lista.itens.iter().any(|a| a.id == item.id)
-                        && item.email.eq_ignore_ascii_case(&contato.email)
-                        && item.cancelada_em.is_empty()
-                        && !item.validade.is_empty()
-                })
-                .collect();
-            let [liberado] = novas.as_slice() else {
-                anyhow::bail!("LiberacaoDeAcessoExternoIncerta");
-            };
-            id_liberado = Some(liberado.id.clone());
         }
         let estado = if id_liberado.is_some() {
             "liberado"

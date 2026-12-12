@@ -61,6 +61,9 @@ pub(crate) enum Escrita {
     ProcessoPontoDeControle,
     ProcessoDuplicar,
     ProcessoExcluir,
+    ProcessoEnviarEmail,
+    ProcessoLiberarAcessoExterno,
+    ProcessoCancelarAcessoExterno,
     DocumentoAlterar,
     DocumentoComentar,
     DocumentoExcluir,
@@ -81,8 +84,9 @@ impl Escrita {
     ///   `docs/validacao-live/2026-12-05-promocao-escritas-6-instalacoes.md`
     ///   (`unb` registrada como `NOT_RUN` por timeout de conexão externo ao IES);
     /// - grupo-acompanhamento, grupo-email, texto-padrao, ponto-de-controle,
-    ///   duplicar/excluir processo e alterar/comentar/incluir/mover/excluir
-    ///   documento: `docs/validacao-live/2026-12-12-promocao-capacidades.md`
+    ///   duplicar/excluir/enviar-email/acessos-externos de processo e
+    ///   alterar/comentar/incluir/mover/excluir documento:
+    ///   `docs/validacao-live/2026-12-12-promocao-capacidades.md`
     ///   (`unb` registrada como `NOT_RUN` por timeout de conexão externo ao IES).
     fn aprovada_em_treinamento(self) -> bool {
         matches!(
@@ -117,6 +121,9 @@ impl Escrita {
                 | Self::ProcessoPontoDeControle
                 | Self::ProcessoDuplicar
                 | Self::ProcessoExcluir
+                | Self::ProcessoEnviarEmail
+                | Self::ProcessoLiberarAcessoExterno
+                | Self::ProcessoCancelarAcessoExterno
                 | Self::DocumentoAlterar
                 | Self::DocumentoComentar
                 | Self::DocumentoExcluir
@@ -209,6 +216,17 @@ mod tests {
                 Escrita::TextoPadraoCriar,
                 Escrita::TextoPadraoAlterar,
                 Escrita::TextoPadraoExcluir,
+                Escrita::ProcessoPontoDeControle,
+                Escrita::ProcessoDuplicar,
+                Escrita::ProcessoExcluir,
+                Escrita::ProcessoEnviarEmail,
+                Escrita::ProcessoLiberarAcessoExterno,
+                Escrita::ProcessoCancelarAcessoExterno,
+                Escrita::DocumentoAlterar,
+                Escrita::DocumentoComentar,
+                Escrita::DocumentoExcluir,
+                Escrita::DocumentoIncluir,
+                Escrita::DocumentoMover,
             ] {
                 assert!(promovida.aprovada_em_treinamento(), "{promovida:?}");
                 assert!(

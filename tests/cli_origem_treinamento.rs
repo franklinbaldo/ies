@@ -208,3 +208,73 @@ fn escritas_promovidas_nao_recusam_por_origem_fora_do_treinamento() {
         );
     }
 }
+
+#[test]
+fn escritas_promovidas_batch_2b_nao_recusam_por_origem_fora_do_treinamento() {
+    for args in [
+        &[
+            "--json",
+            "processo",
+            "duplicar",
+            NUP,
+            "--documento",
+            "0000001",
+            "--confirmar",
+        ][..],
+        &[
+            "--json",
+            "processo",
+            "ponto-de-controle",
+            NUP,
+            "--retirar",
+            "--confirmar",
+        ][..],
+        &[
+            "--json",
+            "processo",
+            "enviar-email",
+            NUP,
+            "--de",
+            "a@b.test",
+            "--para",
+            "c@d.test",
+            "--assunto",
+            "x",
+            "--mensagem",
+            "y",
+            "--confirmar",
+        ][..],
+        &[
+            "--json",
+            "processo",
+            "liberar-acesso-externo",
+            NUP,
+            "--destinatario",
+            "Teste",
+            "--dias",
+            "1",
+            "--motivo",
+            "x",
+            "--confirmar",
+        ][..],
+        &[
+            "--json",
+            "processo",
+            "cancelar-acesso-externo",
+            NUP,
+            "--acesso",
+            "1",
+            "--motivo",
+            "x",
+            "--confirmar",
+        ][..],
+    ] {
+        let saida = executar(args);
+        assert_eq!(saida.status.code(), Some(1));
+        let erro = String::from_utf8_lossy(&saida.stderr);
+        assert!(
+            !erro.contains("OrigemForaDoTreinamento"),
+            "{args:?}: {erro}"
+        );
+    }
+}

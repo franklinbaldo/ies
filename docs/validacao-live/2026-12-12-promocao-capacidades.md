@@ -52,3 +52,18 @@ Ensaios em processos descartáveis criados durante a sessão (sem reenvio autom�
 2. `processo duplicar` (`src/processo_duplicar/confirmacao.rs`, `conferir_copia`): em instalações com numeração sequencial por tipo de documento (`go`: `"Despacho 81"` -> `"Despacho 82"`, `"Despacho 82"` -> `"Despacho 83"`), o rótulo da cópia no processo duplicado recebe o próximo número da sequência da unidade. A conferência passou a aceitar a mesma base tipológica com sufixo numérico sequencial distinto, mantendo a recusa quando o tipo base diverge.
 
 Com as 8 operações validadas nas instalações que oferecem cada ação (`6/6` em alterar/comentar/incluir/excluir documento, duplicar/excluir processo; `4/4` onde `documento mover` é oferecido; `1/1` onde `ponto-de-controle` é oferecido), `ProcessoPontoDeControle`, `ProcessoDuplicar`, `ProcessoExcluir`, `DocumentoAlterar`, `DocumentoComentar`, `DocumentoExcluir`, `DocumentoIncluir` e `DocumentoMover` foram promovidas a `aprovada_em_treinamento() == true`.
+
+## Lote 2B (`processo duplicar`, `processo ponto-de-controle`, `processo enviar-email`, `processo liberar-acesso-externo`, `processo cancelar-acesso-externo`)
+
+| Operação | `pen1` | `pen2` | `pen3` | `pen4` | `ufrj` | `go` | `unb` |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `processo duplicar` | PASS (`0012629`) | PASS (`0002189`) | PASS (`0001093`) | PASS (`0000941`) | PASS (`0003217`) | PASS (`202611867000181`, 6 req) | `NOT_RUN` |
+| `processo ponto-de-controle` | `PontosDeControleNaoOferecidos` | `PontosDeControleNaoOferecidos` | `PontosDeControleNaoOferecidos` | `PontosDeControleNaoOferecidos` | PASS set + remove (`1 - Iniciado`) | `PontosDeControleNaoOferecidos` | `NOT_RUN` |
+| `processo enviar-email` | Prévia PASS; POST 403 WAF Cloudflare | Prévia PASS; POST 403 WAF Cloudflare | Prévia PASS; POST 403 WAF Cloudflare | Prévia PASS; POST 403 WAF Cloudflare | PASS (`0003218`, 6 req) | PASS (`8449026`/`8449027`, 6 req) | `NOT_RUN` |
+| `processo liberar-acesso-externo` | PASS (`id=18`) | PASS (`id=6`) | PASS (`id=10`, 5 req; 200 HTML) | PASS (`id=2`) | PASS (`id=91`) | PASS (`id=526760`) | `NOT_RUN` |
+| `processo cancelar-acesso-externo` | PASS (`id=18`) | PASS (`id=6`) | PASS (`id=10`, 4 req) | PASS (`id=2`) | PASS (`id=91`) | PASS (`id=526760`) | `NOT_RUN` |
+
+- **Correções aplicadas**:
+  - `src/processo_duplicar/confirmacao.rs`: aceita numeração própria sequencial atribuída pela instalação ao documento copiado (`go` duplicou `Despacho 84` como `Despacho 85`).
+  - `src/documento_email/web.rs`: valida `<option value="...">` em `selDe` (texto visível ofuscado pela Cloudflare em `pen1..pen4`) aceitando endereço completo ou e-mail único.
+  - `src/processo_acessos_externos.rs` e `src/processo_acessos_externos/liberacao.rs`: aceita resposta HTTP 200 HTML de `acesso_externo_disponibilizar` observada no `pen3` validando formulário/escopo antes da releitura independente.

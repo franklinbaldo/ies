@@ -203,6 +203,24 @@ fn mesmo_escopo(lista: &str, destino: &str) -> bool {
 }
 
 fn ler_lista(instalacao: &Instalacao, html: &HtmlServido, processo: &str) -> anyhow::Result<Lista> {
+    ler_lista_com_acao(instalacao, html, processo, ACAO)
+}
+
+pub(super) fn conferir_tela_apos_liberacao(
+    instalacao: &Instalacao,
+    html: &HtmlServido,
+    processo: &str,
+) -> anyhow::Result<()> {
+    let _ = ler_lista_com_acao(instalacao, html, processo, liberacao_oferta::ACAO)?;
+    Ok(())
+}
+
+fn ler_lista_com_acao(
+    instalacao: &Instalacao,
+    html: &HtmlServido,
+    processo: &str,
+    acao: AcaoDoSei,
+) -> anyhow::Result<Lista> {
     let dom = arvore(html);
     let mut forms = dom.com_id("frmAcessoExternoGerenciar");
     let form = forms.next().context("FormularioDeAcessoExternoAusente")?;
@@ -213,7 +231,7 @@ fn ler_lista(instalacao: &Instalacao, html: &HtmlServido, processo: &str) -> any
     let action = conferir_endereco_relativo(
         instalacao,
         form.atributo("action").context("AcaoDoFormularioAusente")?,
-        ACAO,
+        acao,
         processo,
     )?;
     let unidade = unidade_dos_links(&action).ok();
@@ -470,3 +488,22 @@ pub(crate) fn tentar_ler(cli: &Cli) -> Option<anyhow::Result<()>> {
 
 #[cfg(test)]
 mod acervo;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn confere_tela_200_apos_disponibilizacao() {
+        let instalacao = Instalacao::interpretar("https://sei.exemplo.test/sei").unwrap();
+        let hash = "a".repeat(64);
+        let pagina = format!(
+            r#"<form id="frmAcessoExternoGerenciar" action="controlador.php?acao=acesso_externo_disponibilizar&id_procedimento=10&infra_sistema=100&infra_unidade_atual=1&infra_hash={hash}"><div id="divInfraAreaTabela"><input type="hidden" id="hdnInfraNroItens" value="1"><table><caption>Lista de Disponibilizações de Acesso Externo (1 registro):</caption><tr><th></th><th>Destinatário</th><th>Unidade</th><th>Disponibilização</th><th>Validade</th><th>Visualização</th><th>Cancelamento</th><th>Ações</th></tr><tr><td><input type="checkbox" value="9"></td><td>ABACATI</td><td>TESTE</td><td>12/12/2026 10:39</td><td>13/12/2026</td><td></td><td></td><td></td></tr></table></div></form>"#,
+        );
+        let html = HtmlServido::de_teste(&pagina);
+        conferir_tela_apos_liberacao(&instalacao, &html, "10").unwrap();
+        let outro =
+            HtmlServido::de_teste(&pagina.replace("id_procedimento=10", "id_procedimento=99"));
+        assert!(conferir_tela_apos_liberacao(&instalacao, &outro, "10").is_err());
+    }
+}

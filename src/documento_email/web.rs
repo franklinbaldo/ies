@@ -137,7 +137,7 @@ pub(crate) fn derivar(
         form.atributo("action").context("Ação de envio ausente")?,
         alvo,
     )?;
-    conferir_remetente_e_campos(form, email)?;
+    let de = conferir_remetente_e_campos(form, email)?;
     let anexos = seletor(form, "selDocumentos")?;
     let mut anexos = anexos.elementos("option");
     let anexo = anexos
@@ -165,7 +165,7 @@ pub(crate) fn derivar(
         tela,
         unidade,
         &[
-            ("selDe", email.de),
+            ("selDe", de),
             ("hdnDestinatario", email.para),
             ("txtAssunto", email.assunto),
             ("txaMensagem", email.mensagem),
@@ -215,7 +215,13 @@ pub(crate) fn novo_registro(antes: AndamentosLidos, apos: AndamentosLidos) -> Re
     Ok(id.to_owned())
 }
 
-fn conferir_remetente_e_campos(form: Elemento<'_>, email: &Email<'_>) -> Result<()> {
+fn email_entre_angulos(rotulo: &str) -> Option<&str> {
+    let (_, resto) = rotulo.rsplit_once('<')?;
+    let email = resto.strip_suffix('>')?;
+    endereco_de_email(email).then_some(email)
+}
+
+fn conferir_remetente_e_campos<'a>(form: Elemento<'a>, email: &Email<'_>) -> Result<&'a str> {
     ensure!(
         form.elementos("button").any(|botao| {
             botao.atributo("name") == Some("btnEnviar")
@@ -225,12 +231,19 @@ fn conferir_remetente_e_campos(form: Elemento<'_>, email: &Email<'_>) -> Result<
         }),
         "Botão de envio indisponível"
     );
+    let mut opcoes = seletor(form, "selDe")?
+        .elementos("option")
+        .filter(|n| !n.presente("disabled"))
+        .filter_map(|n| {
+            n.atributo("value")
+                .filter(|v| !v.is_empty() && *v != "null")
+        })
+        .filter(|valor| *valor == email.de || email_entre_angulos(valor) == Some(email.de));
+    let remetente = opcoes
+        .next()
+        .context("Remetente não oferecido ou ambíguo")?;
     ensure!(
-        seletor(form, "selDe")?
-            .elementos("option")
-            .filter(|n| { !n.presente("disabled") && n.atributo("value") == Some(email.de) })
-            .count()
-            == 1,
+        opcoes.next().is_none(),
         "Remetente não oferecido ou ambíguo"
     );
     let assunto = form
@@ -246,7 +259,7 @@ fn conferir_remetente_e_campos(form: Elemento<'_>, email: &Email<'_>) -> Result<
             "Assunto excede o limite publicado"
         );
     }
-    Ok(())
+    Ok(remetente)
 }
 
 pub(crate) fn derivar_processo(
@@ -268,7 +281,7 @@ pub(crate) fn derivar_processo(
         form.atributo("action").context("Ação de envio ausente")?,
         processo,
     )?;
-    conferir_remetente_e_campos(form, email)?;
+    let de = conferir_remetente_e_campos(form, email)?;
     let anexos = seletor(form, "selDocumentos")?;
     let mut ocultos = form
         .elementos("input")
@@ -287,7 +300,7 @@ pub(crate) fn derivar_processo(
         tela,
         unidade,
         &[
-            ("selDe", email.de),
+            ("selDe", de),
             ("hdnDestinatario", email.para),
             ("txtAssunto", email.assunto),
             ("txaMensagem", email.mensagem),
@@ -309,9 +322,21 @@ fn endereco_de_email(endereco: &str) -> bool {
         && !depois.contains('@')
 }
 
+fn remetente_valido(remetente: &str) -> bool {
+    if endereco_de_email(remetente) {
+        return true;
+    }
+    let Some((rotulo, _)) = remetente.rsplit_once('<') else {
+        return false;
+    };
+    !rotulo.trim().is_empty()
+        && !rotulo.contains(['\r', '\n', '\0'])
+        && email_entre_angulos(remetente).is_some()
+}
+
 pub(crate) fn validar(email: &Email<'_>) -> Result<()> {
     ensure!(
-        endereco_de_email(email.de) && endereco_de_email(email.para),
+        remetente_valido(email.de) && endereco_de_email(email.para),
         "Remetente ou destinatário inválido"
     );
     ensure!(
@@ -384,3 +409,58 @@ fn conferir_envio_e_historico(
 #[cfg(test)]
 #[path = "web/tests_confirmacao.rs"]
 mod tests_confirmacao;
+
+#[cfg(test)]
+mod tests_remetente {
+    use super::*;
+    use crate::tela_html::HtmlServido;
+
+    #[test]
+    fn aceita_remetente_rotulado_e_resolve_pelo_valor_ou_email() {
+        let instalacao = Instalacao::interpretar("https://sei.test").unwrap();
+        let html = HtmlServido::de_teste(
+            r#"<form id="frmEmail" method="post" action="controlador.php?acao=procedimento_enviar_email&amp;acao_origem=procedimento_enviar_email&amp;id_procedimento=10&amp;arvore=1&amp;infra_hash=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef">
+            <button name="btnEnviar" type="button" onclick="submeterFormulario();">Enviar</button>
+            <select name="selDe" id="selDe"><option value="null">&nbsp;</option><option value="ORGAO1/Unidade &lt;teste@dominio.gov.br&gt;">ORGAO1/Unidade</option></select>
+            <input type="hidden" name="hdnDestinatario" value="">
+            <input type="text" name="txtAssunto" maxlength="200">
+            <textarea name="txaMensagem"></textarea>
+            <input type="hidden" name="hdnFlagEmail" value="1">
+            <input type="hidden" name="hdnDocumentos" value="">
+            <select name="selDocumentos" id="selDocumentos" multiple></select>
+            </form>"#,
+        );
+        let tela = TelaServida {
+            url: "https://sei.test/controlador.php?acao=procedimento_enviar_email&id_procedimento=10",
+            html: &html,
+            codificacao: crate::formulario_web::CodificacaoDaTela::Iso88591,
+        };
+        for de in [
+            "ORGAO1/Unidade <teste@dominio.gov.br>",
+            "teste@dominio.gov.br",
+        ] {
+            let email = Email {
+                de,
+                para: "dest@example.test",
+                assunto: "Assunto",
+                mensagem: "Mensagem",
+            };
+            assert!(validar(&email).is_ok(), "{de}");
+            let sub = derivar_processo(&instalacao, &tela, "10", None, &email).unwrap();
+            let corpo = String::from_utf8_lossy(sub.corpo());
+            assert!(
+                corpo.contains("selDe=ORGAO1%2FUnidade+%3Cteste%40dominio.gov.br%3E"),
+                "{corpo}"
+            );
+        }
+        assert!(
+            validar(&Email {
+                de: " <teste@dominio.gov.br>",
+                para: "dest@example.test",
+                assunto: "Assunto",
+                mensagem: "Mensagem",
+            })
+            .is_err()
+        );
+    }
+}
