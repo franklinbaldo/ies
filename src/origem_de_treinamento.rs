@@ -199,6 +199,7 @@ impl Escrita {
                 | Self::BlocoDevolver
                 | Self::DocumentoCriarTextoPadrao
                 | Self::DocumentoCriarModelo
+                | Self::DocumentoCriarRelacionada
                 | Self::ProcessoAlterar
         )
     }
@@ -319,6 +320,7 @@ mod tests {
                 Escrita::MarcadorDesativar,
                 Escrita::MarcadorReativar,
                 Escrita::MarcadorExcluir,
+                Escrita::DocumentoCriarRelacionada,
                 Escrita::ProcessoAlterar,
             ] {
                 assert!(promovida.aprovada_em_treinamento(), "{promovida:?}");
@@ -327,11 +329,6 @@ mod tests {
                     "{promovida:?} em {producao}"
                 );
             }
-            assert!(!Escrita::DocumentoCriarRelacionada.aprovada_em_treinamento());
-            assert_eq!(
-                exigir(Escrita::DocumentoCriarRelacionada, producao),
-                Err(CausaDaOrigem::OrigemForaDoTreinamento)
-            );
         }
     }
 }

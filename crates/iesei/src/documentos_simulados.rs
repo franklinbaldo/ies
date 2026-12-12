@@ -427,6 +427,72 @@ pub fn alterar_descricao(
     Ok(())
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CadastroDocumento {
+    pub nome_na_arvore: String,
+    pub observacoes: String,
+}
+
+/// Lê os campos cadastrais complementares do documento no SQLite sintético.
+///
+/// # Errors
+/// Propaga falhas SQLite.
+pub fn ler_cadastro(
+    banco: &Connection,
+    origem: &Instalacao,
+    cenario: &str,
+    processo: &str,
+    documento: i64,
+) -> rusqlite::Result<Option<CadastroDocumento>> {
+    banco
+        .query_row(
+            "SELECT nome_na_arvore, observacoes
+             FROM sim_documento
+             WHERE origem=?1 AND cenario=?2 AND id_procedimento=?3 AND id_documento=?4",
+            params![origem.url_base(), cenario, processo, documento],
+            |r| {
+                Ok(CadastroDocumento {
+                    nome_na_arvore: r.get(0)?,
+                    observacoes: r.get(1)?,
+                })
+            },
+        )
+        .optional()
+}
+
+/// Atualiza descrição, nome na árvore e observações do documento.
+///
+/// # Errors
+/// Propaga falhas SQLite e recusa se não houver uma única linha alvo.
+pub fn alterar_cadastro(
+    banco: &Connection,
+    origem: &Instalacao,
+    cenario: &str,
+    processo: &str,
+    documento: i64,
+    descricao: &str,
+    cadastro: &CadastroDocumento,
+) -> Result<(), ErroDocumentosSimulados> {
+    let alterados = banco.execute(
+        "UPDATE sim_documento
+         SET descricao=?5, nome_na_arvore=?6, observacoes=?7
+         WHERE origem=?1 AND cenario=?2 AND id_procedimento=?3 AND id_documento=?4",
+        params![
+            origem.url_base(),
+            cenario,
+            processo,
+            documento,
+            descricao,
+            cadastro.nome_na_arvore,
+            cadastro.observacoes,
+        ],
+    )?;
+    if alterados != 1 {
+        return Err(ErroDocumentosSimulados::EntradaInvalida);
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

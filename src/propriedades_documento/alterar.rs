@@ -21,6 +21,7 @@ use serde_json::json;
 
 mod abertura;
 pub(crate) use abertura::guardar_oferta;
+mod edicao;
 
 const ACAO: AcaoDoSei = AcaoDoSei::DocumentoAlterar;
 const FLAG: &str = "hdnFlagDocumentoCadastro";
@@ -126,7 +127,7 @@ fn conferir_lupas(form: Elemento<'_>) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn campos(form: Elemento<'_>, descricao: &str) -> anyhow::Result<Vec<(String, String)>> {
+fn campos(form: Elemento<'_>, alvos: &edicao::Alvos<'_>) -> anyhow::Result<Vec<(String, String)>> {
     conferir_lupas(form)?;
     let mut campos = vec![(FLAG.to_owned(), "2".to_owned())];
     for no in form.descendentes().filter(|no| !no.presente("disabled")) {
@@ -140,21 +141,15 @@ fn campos(form: Elemento<'_>, descricao: &str) -> anyhow::Result<Vec<(String, St
                 vec![no.atributo("value").unwrap_or("on").to_owned()]
             }
             ("input", "checkbox" | "radio" | "file") => continue,
-            ("input", _) if nome == "txtDescricao" => {
-                let limite: usize = no
-                    .atributo("maxlength")
-                    .context("LimiteDaDescricaoAusente")?
-                    .parse()?;
-                ensure!(
-                    !descricao.as_bytes().contains(&0)
-                        && descricao.encode_utf16().count() <= limite,
-                    "DescricaoDeDocumentoInvalida"
-                );
-                vec![descricao.to_owned()]
+            ("input", _) => {
+                if let Some(valor) = edicao::aplicar_campo_texto(no, nome, alvos)? {
+                    vec![valor]
+                } else {
+                    vec![no.atributo("value").unwrap_or_default().to_owned()]
+                }
             }
-            ("input", _) => vec![no.atributo("value").unwrap_or_default().to_owned()],
             ("select", _) => opcoes(no),
-            ("textarea", _) => vec![no.texto()],
+            ("textarea", _) => vec![edicao::aplicar_textarea(no, nome, alvos)?],
             _ => continue,
         };
         campos.extend(valores.into_iter().map(|valor| (nome.to_owned(), valor)));
@@ -163,15 +158,28 @@ fn campos(form: Elemento<'_>, descricao: &str) -> anyhow::Result<Vec<(String, St
         campos.iter().any(|(nome, _)| nome == "txtDescricao"),
         "DescricaoSemEdicao"
     );
+    if alvos.pedido.nome_arvore.is_some() {
+        ensure!(
+            campos.iter().any(|(nome, _)| nome == "txtNomeArvore"),
+            "NomeArvoreSemEdicao"
+        );
+    }
+    if alvos.pedido.observacao.is_some() {
+        ensure!(
+            campos.iter().any(|(nome, _)| nome == "txaObservacoes"),
+            "ObservacaoSemEdicao"
+        );
+    }
+    edicao::ajustar_nivel_e_hipotese(form, &mut campos, alvos);
     Ok(campos)
 }
 
-fn derivar(
+fn derivar_alvos(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
     (processo, documento): (&str, &str),
     unidade: Option<&str>,
-    descricao: &str,
+    alvos: &edicao::Alvos<'_>,
 ) -> anyhow::Result<SubmissaoDerivada> {
     ensure!(
         crate::documento_criar::cadastro_oferece_salvar(tela.html),
@@ -179,7 +187,7 @@ fn derivar(
     );
     let dom = arvore(tela.html);
     let form = cadastro_do_documento(&dom, documento, processo)?;
-    let campos = campos(form, descricao)?;
+    let campos = campos(form, alvos)?;
     let pares: Vec<_> = campos
         .iter()
         .map(|(nome, valor)| (nome.as_str(), valor.as_str()))
@@ -218,22 +226,16 @@ fn retorno_confere(
     Ok(())
 }
 
-fn conferir_releitura(
-    mut antes: PropriedadesLidas,
-    depois: PropriedadesLidas,
-    descricao: &str,
-) -> anyhow::Result<()> {
-    descricao.clone_into(&mut antes.descricao);
-    ensure!(antes == depois, INCERTO);
-    Ok(())
-}
-
 pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
     let Domain::Documento(Documento {
         acao:
             Some(DocumentoAcao::Alterar {
                 numero,
                 descricao,
+                observacao,
+                nome_arvore,
+                nivel,
+                hipotese_legal,
                 confirmar,
             }),
         processo,
@@ -249,6 +251,13 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 sessao.origem,
             )?;
         }
+        let pedido_alteracao = edicao::validar_pedido(
+            descricao.as_deref(),
+            observacao.as_deref(),
+            nome_arvore.as_deref(),
+            *nivel,
+            hipotese_legal.as_deref(),
+        )?;
         let instalacao = Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;
         let pedido = PedidoDoDocumento {
             numero,
@@ -261,8 +270,16 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
         let aberto = abertura::abrir(sessao, &pedido, indice, &instalacao, &mut rede)?;
         let alvo = (aberto.processo.as_str(), aberto.documento.as_str());
         let antes = &aberto.propriedades;
-        let descricao_anterior = antes.descricao.clone();
-        let estado = if &descricao_anterior == descricao {
+        let antes_hipotese = super::ler_hipotese_selecionada(&aberto.html, alvo.1, alvo.0)?;
+        let nivel_anterior = edicao::formatar_nivel(antes.nivel_de_acesso, antes_hipotese.as_ref());
+        let (alterar, nivel_pedido_texto) =
+            edicao::precisa_alterar(&pedido_alteracao, antes, &nivel_anterior);
+        let mut alvos = edicao::Alvos {
+            pedido: pedido_alteracao,
+            id_hipotese_resolvida: None,
+            nivel_pedido_texto,
+        };
+        let estado = if !alterar {
             "sem_alteracao"
         } else {
             let tela = TelaServida {
@@ -271,13 +288,16 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 codificacao: codificacao_da_tela(&aberto.mime)
                     .context("CharsetDeCadastroInesperado")?,
             };
-            let post = derivar(
+            alvos.id_hipotese_resolvida = edicao::preparar_nivel(
+                &mut rede,
                 &instalacao,
                 &tela,
-                alvo,
-                aberto.unidade.as_deref(),
-                descricao,
+                &aberto.cookie,
+                alvo.1,
+                alvo.0,
+                &alvos.pedido,
             )?;
+            let post = derivar_alvos(&instalacao, &tela, alvo, aberto.unidade.as_deref(), &alvos)?;
             if *confirmar {
                 let resposta = enviar_submissao_via(post, sessao.cookie, |post, cookie| {
                     rede.post(post, cookie)
@@ -299,28 +319,73 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                     aberto.releitura_confere_unidade(&instalacao, &nova),
                     INCERTO
                 );
-                conferir_releitura(aberto.propriedades, depois, descricao)?;
+                edicao::conferir_releitura_estendida(
+                    aberto.propriedades.clone(),
+                    depois,
+                    &nova,
+                    alvo,
+                    antes_hipotese.as_ref(),
+                    &alvos,
+                    INCERTO,
+                )?;
                 "confirmado"
             } else {
                 "previa"
             }
         };
         if cli.json {
-            let mut valor = json!({
-                "numero": numero.as_str(), "id_documento": alvo.1, "id_procedimento": alvo.0,
-                "descricao_anterior": descricao_anterior, "descricao": descricao,
-                "estado": estado, "requisicoes": rede.feitas(),
-            });
+            let mut mapa = serde_json::Map::new();
+            mapa.insert("numero".into(), json!(numero.as_str()));
+            mapa.insert("id_documento".into(), json!(alvo.1));
+            mapa.insert("id_procedimento".into(), json!(alvo.0));
+            edicao::montar_json(&mut mapa, &aberto.propriedades, &nivel_anterior, &alvos);
+            mapa.insert("estado".into(), json!(estado));
+            mapa.insert("requisicoes".into(), json!(rede.feitas()));
+            let mut valor = serde_json::Value::Object(mapa);
             crate::indice_local::anexar_avisos(&mut valor, indice);
             println!("{valor}");
         } else {
+            let resumo = alvos
+                .pedido
+                .descricao
+                .or(alvos.pedido.nome_arvore)
+                .or(alvos.pedido.observacao.as_deref())
+                .or(alvos.nivel_pedido_texto.as_deref())
+                .unwrap_or("");
             println!(
-                "Descrição do documento {} ({estado}): {descricao}",
+                "Alteração cadastral do documento {} ({estado}): {resumo}",
                 numero.as_str()
             );
         }
         Ok(())
     }))
+}
+
+#[cfg(test)]
+fn derivar(
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    alvo: (&str, &str),
+    unidade: Option<&str>,
+    descricao: &str,
+) -> anyhow::Result<SubmissaoDerivada> {
+    let alvos = edicao::Alvos {
+        pedido: edicao::validar_pedido(Some(descricao), None, None, None, None)?,
+        id_hipotese_resolvida: None,
+        nivel_pedido_texto: None,
+    };
+    derivar_alvos(instalacao, tela, alvo, unidade, &alvos)
+}
+
+#[cfg(test)]
+fn conferir_releitura(
+    mut antes: PropriedadesLidas,
+    depois: PropriedadesLidas,
+    descricao: &str,
+) -> anyhow::Result<()> {
+    descricao.clone_into(&mut antes.descricao);
+    ensure!(antes == depois, INCERTO);
+    Ok(())
 }
 
 #[cfg(test)]
