@@ -5,7 +5,7 @@ use super::{
     PdfLocal,
     cadastro_envio::prevalidar_cadastro,
     confirmacao::{FalhaConfirmacao, FotoProcesso, conferir_foto_inicial, confirmar_sequencia},
-    fluxo::{CadastroPreparado, ErroIncluirExterno, preparar_previa},
+    fluxo::{CadastroPreparado, ErroIncluirExterno},
     recibo::{FalhaUpload, ReciboUpload},
 };
 use crate::acao_do_sei::AcaoDoSei;
@@ -113,6 +113,8 @@ where
         unidade_pedida,
         tipo,
         pdf,
+        crate::dominio::NivelDeCriacao::Publico,
+        None,
         indice,
         envio,
         upload,
@@ -120,6 +122,7 @@ where
     )
 }
 
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn executar_confirmacao_via_prevalidada<V, U>(
     sessao: &SessaoDoProcesso<'_>,
@@ -147,6 +150,8 @@ where
         unidade_pedida,
         tipo,
         pdf,
+        crate::dominio::NivelDeCriacao::Publico,
+        None,
         indice,
         envio,
         upload,
@@ -161,6 +166,8 @@ fn executar_confirmacao_via_impl<V, U>(
     unidade_pedida: Option<&str>,
     tipo: &str,
     pdf: &PdfLocal,
+    acesso: crate::dominio::NivelDeCriacao,
+    hipotese_legal: Option<&str>,
     indice: &IndiceLocal,
     envio: &mut V,
     upload: U,
@@ -176,7 +183,17 @@ where
         &PdfLocal,
     ) -> Result<ReciboUpload, FalhaUpload>,
 {
-    let preparado = preparar_previa(sessao, nup, unidade_pedida, tipo, pdf, indice, envio)?;
+    let preparado = super::fluxo::preparar_previa_com_acesso(
+        sessao,
+        nup,
+        unidade_pedida,
+        tipo,
+        pdf,
+        acesso,
+        hipotese_legal,
+        indice,
+        envio,
+    )?;
     let instalacao = Instalacao::interpretar(sessao.origem)
         .ok_or(ErroIncluirExterno::OrigemDaSessaoNaoInterpretada)?;
     let destino = conferir_preparo(&instalacao, &preparado, prevalidar)?;
@@ -257,6 +274,8 @@ fn conferir_preparo(
                 codificacao: preparado.codificacao,
             },
             &preparado.previa.unidade,
+            preparado.cadastro.nivel,
+            preparado.cadastro.hipotese_legal.as_deref(),
         )?;
     }
     conferir_upload(
@@ -266,19 +285,29 @@ fn conferir_preparo(
     )
 }
 
-/// Prévia de confirmação: aplica os mesmos requisitos do fluxo individual,
-/// sem criar recibo nem transmitir o PDF.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prevalidar_confirmacao<V: EnvioDoProcesso>(
+pub(crate) fn prevalidar_confirmacao_com_acesso<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
     nup: &NumeroProcesso,
     unidade_pedida: Option<&str>,
     tipo: &str,
     pdf: &PdfLocal,
+    acesso: crate::dominio::NivelDeCriacao,
+    hipotese_legal: Option<&str>,
     indice: &IndiceLocal,
     envio: &mut V,
 ) -> Result<(), ErroIncluirExterno> {
-    let preparado = preparar_previa(sessao, nup, unidade_pedida, tipo, pdf, indice, envio)?;
+    let preparado = super::fluxo::preparar_previa_com_acesso(
+        sessao,
+        nup,
+        unidade_pedida,
+        tipo,
+        pdf,
+        acesso,
+        hipotese_legal,
+        indice,
+        envio,
+    )?;
     let instalacao = Instalacao::interpretar(sessao.origem)
         .ok_or(ErroIncluirExterno::OrigemDaSessaoNaoInterpretada)?;
     conferir_preparo(&instalacao, &preparado, true)?;
@@ -297,13 +326,15 @@ pub(crate) fn prevalidar_confirmacao<V: EnvioDoProcesso>(
 /// seguido de cadastro único e releitura pelo fluxo já ensaiado offline.
 /// A publicação na main exige comprovação em TREINAMENTO antes de liberar a CLI.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn executar_confirmacao_https<V: EnvioDoProcesso>(
+pub(crate) fn executar_confirmacao_https_com_acesso<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
     nup: &NumeroProcesso,
     unidade_pedida: Option<&str>,
     tipo: &str,
     pdf: &PdfLocal,
     caminho_pdf: &std::path::Path,
+    acesso: crate::dominio::NivelDeCriacao,
+    hipotese_legal: Option<&str>,
     indice: &IndiceLocal,
     envio: &mut V,
     upload_tentado: &mut bool,
@@ -319,12 +350,14 @@ pub(crate) fn executar_confirmacao_https<V: EnvioDoProcesso>(
         .take(3)
         .collect::<Vec<_>>()
         .join("/");
-    executar_confirmacao_via_prevalidada(
+    executar_confirmacao_via_impl(
         sessao,
         nup,
         unidade_pedida,
         tipo,
         pdf,
+        acesso,
+        hipotese_legal,
         indice,
         envio,
         move |_, destino, referer, codificacao, pdf| {
@@ -351,5 +384,6 @@ pub(crate) fn executar_confirmacao_https<V: EnvioDoProcesso>(
                 pdf.tamanho_bytes,
             )
         },
+        true,
     )
 }

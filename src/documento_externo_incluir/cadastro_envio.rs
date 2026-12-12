@@ -15,7 +15,12 @@ const CADASTRAR_EXTERNO: OperacaoDeFormulario = OperacaoDeFormulario {
     envio: EnvioDoFormulario::SubmitPorScript,
     campos_ocultos_exigidos: &["hdnIdSerie", "hdnAnexos", "hdnFlagDocumentoCadastro"],
     campos_ocultos_reescritos: &["hdnAnexos", "hdnFlagDocumentoCadastro"],
-    campos_usuario: &["txtDataElaboracao", "rdoFormato", "rdoNivelAcesso"],
+    campos_usuario: &[
+        "txtDataElaboracao",
+        "rdoFormato",
+        "rdoNivelAcesso",
+        "selHipoteseLegal",
+    ],
     resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
     unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
     efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
@@ -61,7 +66,16 @@ pub(crate) fn preparar_cadastro_definitivo(
         .plano
         .linha_do_anexo(recibo)
         .map_err(FalhaCadastroEnvio::Anexo)?;
-    derivar_cadastro(instalacao, tela, unidade, &linha, dia).map_err(FalhaCadastroEnvio::Formulario)
+    derivar_cadastro(
+        instalacao,
+        tela,
+        unidade,
+        &linha,
+        dia,
+        cadastro.nivel,
+        cadastro.hipotese_legal.as_deref(),
+    )
+    .map_err(FalhaCadastroEnvio::Formulario)
 }
 
 /// Confere a tela sem inventar um recibo; valores dependentes do upload
@@ -70,8 +84,10 @@ pub(crate) fn prevalidar_cadastro(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
     unidade: &str,
+    nivel: crate::dominio::NivelDeCriacao,
+    hipotese_legal: Option<&str>,
 ) -> Result<(), ErroSubmissaoFormulario> {
-    derivar_cadastro(instalacao, tela, unidade, "", "").map(|_| ())
+    derivar_cadastro(instalacao, tela, unidade, "", "", nivel, hipotese_legal).map(|_| ())
 }
 
 fn derivar_cadastro(
@@ -80,20 +96,20 @@ fn derivar_cadastro(
     unidade: &str,
     linha: &str,
     dia: &str,
+    nivel: crate::dominio::NivelDeCriacao,
+    hipotese_legal: Option<&str>,
 ) -> Result<SubmissaoDerivada, ErroSubmissaoFormulario> {
-    derivar_submissao(
-        &CADASTRAR_EXTERNO,
-        instalacao,
-        tela,
-        Some(unidade),
-        &[
-            ("hdnFlagDocumentoCadastro", "2"),
-            ("hdnAnexos", linha),
-            ("txtDataElaboracao", dia),
-            ("rdoFormato", "N"),
-            ("rdoNivelAcesso", "0"),
-        ],
-    )
+    let mut campos = vec![
+        ("hdnFlagDocumentoCadastro", "2"),
+        ("hdnAnexos", linha),
+        ("txtDataElaboracao", dia),
+        ("rdoFormato", "N"),
+        ("rdoNivelAcesso", nivel.valor_radio()),
+    ];
+    if let Some(hipotese) = hipotese_legal {
+        campos.push(("selHipoteseLegal", hipotese));
+    }
+    derivar_submissao(&CADASTRAR_EXTERNO, instalacao, tela, Some(unidade), &campos)
 }
 
 #[cfg(test)]

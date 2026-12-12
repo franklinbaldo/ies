@@ -11,14 +11,14 @@ mod guarda_navegacao;
 mod guarda_script;
 pub(crate) use guarda_script::cadastro_oferece_salvar;
 mod modelo;
+mod nivel;
 mod relacionada;
 pub(crate) use relacionada::tentar_criar_relacionada;
 mod texto_padrao;
 pub(crate) use cadastro::conferir_cadastro;
 mod link_do_tipo;
-pub(crate) use fluxo::{
-    EstadoCriacao, PedidoCriacao, ResultadoCriacao, executar_criacao, validar_nivel_de_confirmacao,
-};
+pub(crate) use fluxo::{EstadoCriacao, PedidoCriacao, ResultadoCriacao, executar_criacao};
+pub(crate) use nivel::validar_nivel_de_confirmacao;
 
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::DocumentoNaArvore;

@@ -67,7 +67,7 @@ pub(super) const CADASTRAR: OperacaoDeFormulario = OperacaoDeFormulario {
     envio: EnvioDoFormulario::SubmitPorScript,
     campos_ocultos_exigidos: &["hdnFlagDocumentoCadastro", "hdnIdSerie"],
     campos_ocultos_reescritos: &["hdnFlagDocumentoCadastro"],
-    campos_usuario: &["txtDescricao", "rdoNivelAcesso"],
+    campos_usuario: &["txtDescricao", "rdoNivelAcesso", "selHipoteseLegal"],
     resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
     unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
     efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
@@ -84,6 +84,7 @@ pub(super) const CADASTRAR_TEXTO_PADRAO: OperacaoDeFormulario = OperacaoDeFormul
     campos_usuario: &[
         "txtDescricao",
         "rdoNivelAcesso",
+        "selHipoteseLegal",
         "rdoTextoInicial",
         "txtTextoPadrao",
     ],
@@ -103,6 +104,7 @@ pub(super) const CADASTRAR_MODELO: OperacaoDeFormulario = OperacaoDeFormulario {
     campos_usuario: &[
         "txtDescricao",
         "rdoNivelAcesso",
+        "selHipoteseLegal",
         "rdoTextoInicial",
         "txtProtocoloDocumentoTextoBase",
     ],
@@ -119,6 +121,7 @@ pub(crate) struct PedidoCriacao<'a> {
     pub(crate) tipo: &'a str,
     pub(crate) descricao: Option<&'a str>,
     pub(crate) nivel: Option<crate::dominio::NivelDeAcesso>,
+    pub(crate) hipotese_legal: Option<&'a str>,
     pub(crate) texto_padrao: Option<&'a str>,
     pub(crate) modelo: Option<&'a crate::documento::NumeroDocumento>,
 }
@@ -139,6 +142,7 @@ pub(crate) struct ResultadoCriacao {
     pub(crate) unidade: String,
     pub(crate) descricao: Option<String>,
     pub(crate) nivel: Option<crate::dominio::NivelDeAcesso>,
+    pub(crate) hipotese_legal: Option<String>,
     pub(crate) requisicoes: u8,
     pub(crate) texto_padrao: Option<super::texto_padrao::TextoPadrao>,
     pub(crate) modelo: Option<String>,
@@ -168,6 +172,7 @@ pub(crate) enum ErroDocumentoCriar {
     TextoPadrao(#[from] super::texto_padrao::ErroTextoPadrao),
     TextosIniciaisIncompativeis,
     Modelo(#[from] super::modelo::ErroModelo),
+    Hipotese(#[from] crate::processo_criar_hipotese::ErroHipotese),
 }
 
 /// A falha da tela é traduzida para uma causa específica desta operação.
@@ -182,27 +187,13 @@ fn erro_da_tela(falha: FalhaDaTela) -> ErroDocumentoCriar {
     }
 }
 
-/// Pre-condicao independente da sessao: a operacao ainda so resolve nivel publico.
-/// Uma unica regra atende tanto a fronteira CLI quanto o nucleo de escrita.
-pub(crate) fn validar_nivel_de_confirmacao(
-    nivel: Option<crate::dominio::NivelDeAcesso>,
-) -> Result<(), ErroNivelDeConfirmacao> {
-    match nivel {
-        Some(crate::dominio::NivelDeAcesso::Publico) => Ok(()),
-        None => Err(ErroNivelDeConfirmacao::NivelNaoInformado),
-        Some(crate::dominio::NivelDeAcesso::Restrito | crate::dominio::NivelDeAcesso::Sigiloso) => {
-            Err(ErroNivelDeConfirmacao::NivelRestritoSemHipotese)
-        }
-    }
-}
-
-/// `--confirmar` sem nível público explícito: recusado antes da sessão.
+/// `--confirmar` sem nível válido: recusado antes da sessão.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{self:?}")]
 pub(crate) enum ErroNivelDeConfirmacao {
-    /// Confirmação exige `--nivel publico` explícito; não presumir nível.
+    /// Confirmação exige `--nivel` explícito; não presumir nível.
     NivelNaoInformado,
-    /// Nível não público exige resolver a hipótese legal antes da escrita.
+    /// Nível restrito exige hipótese legal válida antes da escrita.
     NivelRestritoSemHipotese,
 }
 
@@ -222,8 +213,15 @@ pub(crate) fn executar_criacao<V: EnvioDoProcesso>(
     if pedido.modelo.is_some() && pedido.texto_padrao.is_some() {
         return Err(ErroDocumentoCriar::TextosIniciaisIncompativeis);
     }
+    if pedido.hipotese_legal.is_some()
+        && pedido.nivel != Some(crate::dominio::NivelDeAcesso::Restrito)
+    {
+        return Err(ErroDocumentoCriar::Nivel(
+            ErroNivelDeConfirmacao::NivelRestritoSemHipotese,
+        ));
+    }
     if confirmar {
-        validar_nivel_de_confirmacao(pedido.nivel)?;
+        super::nivel::validar_nivel_de_confirmacao(pedido.nivel, pedido.hipotese_legal)?;
     }
     if let Some(escrita) = if pedido.texto_padrao.is_some() {
         Some(crate::origem_de_treinamento::Escrita::DocumentoCriarTextoPadrao)
@@ -348,6 +346,27 @@ pub(crate) fn executar_criacao<V: EnvioDoProcesso>(
     } else {
         None
     };
+    let hipotese_legal = if pedido.nivel == Some(crate::dominio::NivelDeAcesso::Restrito) {
+        let codificacao = codificacao_da_tela(&mime_cadastro)
+            .ok_or(ErroDocumentoCriar::SubmissaoNaoComprovada)?;
+        let tela = TelaServida {
+            url: &url_do_cadastro,
+            html: &html_cadastro,
+            codificacao,
+        };
+        let mut ignorado = 0u32;
+        super::nivel::resolver_no_cadastro(
+            &mut rede,
+            &instalacao,
+            &tela,
+            &cookie,
+            &mut ignorado,
+            pedido.nivel,
+            pedido.hipotese_legal,
+        )?
+    } else {
+        None
+    };
     let modelo = pedido
         .modelo
         .map(|numero| super::modelo::conferir(&html_cadastro, numero))
@@ -358,6 +377,7 @@ pub(crate) fn executar_criacao<V: EnvioDoProcesso>(
         unidade,
         descricao: pedido.descricao.map(str::to_owned),
         nivel: pedido.nivel,
+        hipotese_legal,
         requisicoes: rede.feitas(),
         texto_padrao,
         modelo,
@@ -380,7 +400,17 @@ pub(crate) fn executar_criacao<V: EnvioDoProcesso>(
         html: &html_cadastro,
         codificacao,
     };
-    let mut campos = vec![("hdnFlagDocumentoCadastro", "2"), ("rdoNivelAcesso", "0")];
+    let nivel_valor = match pedido.nivel {
+        Some(crate::dominio::NivelDeAcesso::Restrito) => "1",
+        _ => "0",
+    };
+    let mut campos = vec![
+        ("hdnFlagDocumentoCadastro", "2"),
+        ("rdoNivelAcesso", nivel_valor),
+    ];
+    if let Some(ref hipotese) = previa.hipotese_legal {
+        campos.push(("selHipoteseLegal", hipotese.as_str()));
+    }
     if let Some(descricao) = pedido.descricao {
         campos.push(("txtDescricao", descricao));
     }

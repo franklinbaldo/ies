@@ -7,7 +7,7 @@ use super::escolha::ErroEscolhaExterna;
 use super::fluxo_confirmar::CampoExigidoDoCadastro;
 use super::{
     PdfLocal,
-    cadastro::{CadastroExterno, observar_cadastro},
+    cadastro::{CadastroExterno, observar_cadastro_com_acesso},
     confirmacao::FotoProcesso,
     escolha::{EscolhaExterna, escolher_externo, identificar_tipo},
 };
@@ -67,6 +67,8 @@ pub(crate) struct PreviaExterna {
     pub(crate) id_tipo: String,
     pub(crate) limite_pdf_bytes: u64,
     pub(crate) campos_oferecidos: Vec<String>,
+    pub(crate) acesso: crate::dominio::NivelDeCriacao,
+    pub(crate) hipotese_legal: Option<String>,
 }
 
 /// Material exato da mesma navegação que ofereceu a prévia ao usuário.
@@ -102,6 +104,7 @@ pub(crate) enum ErroIncluirExterno {
     RecargaDoTipoSemHtml,
     TipoNaoRecarregado,
     CadastroNaoConferido(#[source] FalhaCadastroExterno),
+    Hipotese(#[from] crate::processo_criar_hipotese::ErroHipotese),
     Formulario(#[from] ErroSubmissaoFormulario),
     CodificacaoNaoPublicada,
     Pdf(#[from] FalhaPdf),
@@ -138,6 +141,7 @@ pub(crate) fn conferir_destino(
 
 /// Lê a árvore, escolhe Externo, recarrega o tipo e confere o cadastro do PDF.
 /// Em nenhuma condição envia upload ou cadastro definitivo.
+#[cfg(test)]
 pub(crate) fn executar_previa<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
     nup: &NumeroProcesso,
@@ -147,8 +151,43 @@ pub(crate) fn executar_previa<V: EnvioDoProcesso>(
     indice: &IndiceLocal,
     envio: &mut V,
 ) -> Result<PreviaExterna, ErroIncluirExterno> {
-    preparar_previa(sessao, nup, unidade_pedida, tipo, pdf, indice, envio)
-        .map(|preparo| preparo.previa)
+    executar_previa_com_acesso(
+        sessao,
+        nup,
+        unidade_pedida,
+        tipo,
+        pdf,
+        crate::dominio::NivelDeCriacao::Publico,
+        None,
+        indice,
+        envio,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn executar_previa_com_acesso<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    nup: &NumeroProcesso,
+    unidade_pedida: Option<&str>,
+    tipo: &str,
+    pdf: &PdfLocal,
+    acesso: crate::dominio::NivelDeCriacao,
+    hipotese_legal: Option<&str>,
+    indice: &IndiceLocal,
+    envio: &mut V,
+) -> Result<PreviaExterna, ErroIncluirExterno> {
+    preparar_previa_com_acesso(
+        sessao,
+        nup,
+        unidade_pedida,
+        tipo,
+        pdf,
+        acesso,
+        hipotese_legal,
+        indice,
+        envio,
+    )
+    .map(|preparo| preparo.previa)
 }
 
 /// POST de recarga do tipo: consulta de cadastro, nunca upload ou gravação definitiva.
@@ -176,12 +215,15 @@ fn recarregar_tipo<V: EnvioDoProcesso>(
     Ok(recarregado)
 }
 
-pub(crate) fn preparar_previa<V: EnvioDoProcesso>(
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+pub(crate) fn preparar_previa_com_acesso<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
     nup: &NumeroProcesso,
     unidade_pedida: Option<&str>,
     tipo: &str,
     pdf: &PdfLocal,
+    acesso: crate::dominio::NivelDeCriacao,
+    hipotese_legal: Option<&str>,
     indice: &IndiceLocal,
     envio: &mut V,
 ) -> Result<CadastroPreparado, ErroIncluirExterno> {
@@ -250,17 +292,39 @@ pub(crate) fn preparar_previa<V: EnvioDoProcesso>(
     };
     let recarregado =
         recarregar_tipo(&instalacao, sessao, &mut rede, &servida, &unidade, &id_tipo)?;
-    let observado = observar_cadastro(&recarregado, tipo, pdf.tamanho_bytes)
+    let mut observado = observar_cadastro_com_acesso(&recarregado, tipo, pdf.tamanho_bytes, acesso)
         .map_err(ErroIncluirExterno::CadastroNaoConferido)?;
     if observado.id_tipo != id_tipo {
         return Err(ErroIncluirExterno::TipoNaoRecarregado);
     }
+    let hipotese_resolvida = if acesso == crate::dominio::NivelDeCriacao::Restrito {
+        let tela_recarregada = TelaServida {
+            url: &destino,
+            html: &recarregado,
+            codificacao,
+        };
+        let mut ignorado = 0u32;
+        let id = crate::processo_criar_hipotese::resolver(
+            &mut rede,
+            &instalacao,
+            &tela_recarregada,
+            &cookie,
+            &mut ignorado,
+            hipotese_legal,
+        )?;
+        Some(id)
+    } else {
+        None
+    };
+    observado.hipotese_legal = hipotese_resolvida.clone();
     let foto_antes = FotoProcesso::da_arvore(&aberto.arvore);
     let previa = PreviaExterna {
         unidade,
         id_tipo: observado.id_tipo.clone(),
         limite_pdf_bytes: observado.limite_pdf_bytes,
         campos_oferecidos: observado.campos_oferecidos.clone(),
+        acesso,
+        hipotese_legal: hipotese_resolvida,
     };
     Ok(CadastroPreparado {
         previa,

@@ -24,6 +24,7 @@ pub(crate) fn tentar_criar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 tipo,
                 descricao,
                 nivel,
+                hipotese_legal,
                 texto_padrao,
                 modelo,
                 confirmar,
@@ -33,9 +34,12 @@ pub(crate) fn tentar_criar(cli: &Cli) -> Option<anyhow::Result<()>> {
     else {
         return None;
     };
+    if hipotese_legal.is_some() && *nivel != Some(crate::dominio::NivelDeAcesso::Restrito) {
+        crate::uso_invalido::recusar(crate::uso_invalido::UsoInvalido::HipoteseLegalSemNivelRestrito);
+    }
     // O nível de escrita é pré-condição independente da sessão: a recusa
     // vem antes de abrir arquivos privados.
-    if *confirmar && let Err(erro) = validar_nivel_de_confirmacao(*nivel) {
+    if *confirmar && let Err(erro) = validar_nivel_de_confirmacao(*nivel, hipotese_legal.as_deref()) {
         return Some(Err(erro.into()));
     }
     if let Some(escrita) = if texto_padrao.is_some() {
@@ -62,6 +66,7 @@ pub(crate) fn tentar_criar(cli: &Cli) -> Option<anyhow::Result<()>> {
             tipo,
             descricao: descricao.as_deref(),
             nivel: *nivel,
+            hipotese_legal: hipotese_legal.as_deref(),
             texto_padrao: texto_padrao.as_deref(),
             modelo: modelo.as_ref(),
         };
@@ -153,6 +158,7 @@ fn resultado_json(resultado: &ResultadoCriacao) -> serde_json::Value {
         "tipo": resultado.tipo,
         "descricao": resultado.descricao,
         "nivel": resultado.nivel,
+        "hipotese_legal": resultado.hipotese_legal,
         "unidade": resultado.unidade,
         "origem": "web",
         "confirmado": numero_sei.is_some(),
@@ -206,6 +212,9 @@ fn publicar_resultado(
     if let Some(nivel) = resultado.nivel {
         println!("Nível: {}", nivel.como_texto());
     }
+    if let Some(hipotese) = &resultado.hipotese_legal {
+        println!("Hipótese legal observada (ID): {hipotese}");
+    }
     if let Some(texto) = &resultado.texto_padrao {
         println!("Texto padrão: {} (ID {})", texto.nome, texto.id);
     }
@@ -235,6 +244,7 @@ mod tests {
             unidade: "UNIDADE TESTE".to_owned(),
             descricao: Some("Ensaio de despacho".to_owned()),
             nivel: Some(crate::dominio::NivelDeAcesso::Publico),
+            hipotese_legal: None,
             requisicoes: 5,
             texto_padrao: None,
             modelo: None,

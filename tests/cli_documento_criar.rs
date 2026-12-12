@@ -110,3 +110,26 @@ fn dado_nivel_restrito_quando_confirmo_entao_recusa_antes_da_sessao() {
     ]);
     falha(&saida, "NivelRestritoSemHipotese");
 }
+
+#[test]
+fn dado_hipotese_legal_sem_nivel_restrito_entao_recusa_antes_da_sessao() {
+    for nivel in [None, Some("publico"), Some("sigiloso")] {
+        let mut args = vec![
+            "--json",
+            "documento",
+            "criar",
+            "--processo",
+            "00001.000001/2026-01",
+            "--tipo",
+            "Despacho",
+            "--hipotese-legal",
+            "31#Base B",
+        ];
+        if let Some(valor) = nivel {
+            args.extend(["--nivel", valor]);
+        }
+        let saida = executar(&args);
+        assert_eq!(saida.status.code(), Some(2), "{args:?}");
+        assert_eq!(saida.stdout, b"", "{args:?}");
+    }
+}

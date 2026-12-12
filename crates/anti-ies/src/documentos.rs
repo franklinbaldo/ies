@@ -1,5 +1,6 @@
 //! Rotas de navegação e criação de documento no anti-IES (#246).
 //! Modelo local sintético; HTML vem de SQLite, jamais de uma cassette congelada.
+pub(crate) mod hipotese;
 mod trabalho;
 use super::{Estado, Resposta, eh_controlador_sei, escapar, parametro_unico};
 use iesei::documentos_simulados::{self as modelo, ErroDocumentosSimulados};
@@ -256,6 +257,16 @@ pub(crate) fn cadastro(
     if id_documento_origem.is_some() {
         return resposta;
     }
+    resposta.corpo = resposta.corpo.replacen(
+        "</form>",
+        &format!("{}</form>", hipotese::campos_form()),
+        1,
+    );
+    resposta.corpo = resposta.corpo.replacen(
+        "</head>",
+        &format!("<script>{}</script></head>", hipotese::script_ajax(hash)),
+        1,
+    );
     let Ok(Some(controle)) = iesei::banco_cassettes::ler(banco, origem, cenario) else {
         return resposta;
     };
@@ -424,10 +435,12 @@ pub(crate) fn atender(
             };
             if campo_formulario_unico(corpo, "hdnIdSerie").as_deref() != Some(serie)
                 || campo_formulario_unico(corpo, "hdnFlagDocumentoCadastro").as_deref() != Some("2")
-                || campo_formulario_unico(corpo, "rdoNivelAcesso").as_deref() != Some("0")
             {
                 return Resposta::nova(Estado::RequisicaoInvalida);
             }
+            let Some((nivel, hipotese_escolhida)) = hipotese::extrair_do_post(corpo) else {
+                return Resposta::nova(Estado::RequisicaoInvalida);
+            };
             if let Err(estado) = trabalho::validar_texto_inicial(corpo, banco, origem, cenario) {
                 return Resposta::nova(estado);
             }
@@ -435,10 +448,22 @@ pub(crate) fn atender(
                 return Resposta::nova(Estado::RequisicaoInvalida);
             };
             match modelo::criar(banco, origem, cenario, id, serie, &descricao) {
-                Ok(novo) => Resposta::redirecionar(format!(
-                    "controlador.php?acao=arvore_visualizar&id_procedimento={id}&id_documento={}",
-                    novo.id,
-                )),
+                Ok(novo) => {
+                    let hipotese_ref = hipotese_escolhida
+                        .as_ref()
+                        .map(|(h_id, h_nome)| (h_id.as_str(), *h_nome));
+                    if iesei::documento_nivel::gravar(
+                        banco, origem, cenario, 'I', novo.id, nivel, hipotese_ref,
+                    )
+                    .is_err()
+                    {
+                        return Resposta::nova(Estado::DadosInsuficientes);
+                    }
+                    Resposta::redirecionar(format!(
+                        "controlador.php?acao=arvore_visualizar&id_procedimento={id}&id_documento={}",
+                        novo.id,
+                    ))
+                }
                 Err(falha) => erros_de_modelo(&falha),
             }
         }

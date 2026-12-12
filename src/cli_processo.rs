@@ -1,4 +1,5 @@
 //! Argumentos de `ies processo` (subcomandos e flags), separados de `main.rs`.
+use crate::processo::NumeroProcesso;
 use clap::{Args, Subcommand};
 
 #[expect(
@@ -7,8 +8,8 @@ use clap::{Args, Subcommand};
 )]
 #[derive(Debug, Args)]
 pub(crate) struct Processo {
-    #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
-    pub(crate) numero: Option<crate::processo::NumeroProcesso>,
+    #[arg(value_parser = NumeroProcesso::novo)]
+    pub(crate) numero: Option<NumeroProcesso>,
     /// Omite documentos da leitura
     #[arg(long)]
     pub(crate) sem_documentos: bool,
@@ -35,29 +36,36 @@ pub(crate) struct Processo {
 pub(crate) enum ProcessoAcao {
     /// Junta PDFs ao processo como documentos externos e confere os números relidos.
     Juntar {
-        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
-        numero: crate::processo::NumeroProcesso,
+        #[arg(value_parser = NumeroProcesso::novo)]
+        numero: NumeroProcesso,
         #[arg(long, required = true, value_name = "ARQUIVO.pdf")]
         arquivo: Vec<std::path::PathBuf>,
         #[arg(long, required = true, value_parser = crate::documento_externo_incluir_cli::tipo_externo)]
         tipo: String,
         #[arg(long, value_enum, default_value = "publico")]
         acesso: crate::dominio::NivelDeCriacao,
+        /// ID#NOME exatos da hipótese legal exigida para `--acesso restrito`.
+        #[arg(
+            long,
+            value_name = "ID#NOME",
+            value_parser = crate::processo_criar_cli::hipotese_legal
+        )]
+        hipotese_legal: Option<String>,
         /// Envia os arquivos depois de conferir a oferta do cadastro.
         #[arg(long)]
         confirmar: bool,
     },
     /// Prévia da exclusão irreversível quando oferecida pela barra do processo.
     Excluir {
-        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
-        numero: crate::processo::NumeroProcesso,
+        #[arg(value_parser = NumeroProcesso::novo)]
+        numero: NumeroProcesso,
         #[arg(long)]
         confirmar: bool,
     },
     /// Prepara o envio do processo por e-mail e relê o histórico após confirmação.
     EnviarEmail {
-        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
-        numero: crate::processo::NumeroProcesso,
+        #[arg(value_parser = NumeroProcesso::novo)]
+        numero: NumeroProcesso,
         #[arg(long)]
         de: String,
         #[arg(long)]
@@ -71,8 +79,8 @@ pub(crate) enum ProcessoAcao {
     },
     /// Duplica o processo com um documento selecionado pelo número SEI.
     Duplicar {
-        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
-        numero: crate::processo::NumeroProcesso,
+        #[arg(value_parser = NumeroProcesso::novo)]
+        numero: NumeroProcesso,
         #[arg(long, value_name = "NUMERO", value_parser = clap::builder::NonEmptyStringValueParser::new())]
         documento: String,
         #[arg(long)]
@@ -81,8 +89,8 @@ pub(crate) enum ProcessoAcao {
     /// Exibe a prévia da alteração cadastral; permite combinar textos ou tipo e especificação.
     #[command(group(clap::ArgGroup::new("campo_cadastral").required(true).multiple(true).args(["especificacao", "observacao", "retirar_interessado", "incluir_interessado", "incluir_assunto", "retirar_assunto", "nivel", "tipo"])), group(clap::ArgGroup::new("campo_cadastral_singular").args(["retirar_interessado", "incluir_interessado", "incluir_assunto", "retirar_assunto", "nivel"])))]
     Alterar {
-        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
-        numero: crate::processo::NumeroProcesso,
+        #[arg(value_parser = NumeroProcesso::novo)]
+        numero: NumeroProcesso,
         #[arg(long, conflicts_with = "campo_cadastral_singular")]
         especificacao: Option<String>,
         /// Observação do cadastro; texto vazio limpa o campo.
@@ -115,8 +123,8 @@ pub(crate) enum ProcessoAcao {
     },
     /// Exporta documentos pelo gerador nativo do SEI.
     Exportar {
-        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
-        numero: crate::processo::NumeroProcesso,
+        #[arg(value_parser = NumeroProcesso::novo)]
+        numero: NumeroProcesso,
         #[arg(long, value_enum)]
         formato: crate::processo_exportar::Formato,
         #[arg(long)]
@@ -127,13 +135,13 @@ pub(crate) enum ProcessoAcao {
     },
     /// Lista as disponibilizações de acesso externo publicadas na barra do processo.
     AcessosExternos {
-        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
-        numero: crate::processo::NumeroProcesso,
+        #[arg(value_parser = NumeroProcesso::novo)]
+        numero: NumeroProcesso,
     },
     /// Libera acesso Integral ao processo para um contato do SEI.
     LiberarAcessoExterno {
-        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
-        numero: crate::processo::NumeroProcesso,
+        #[arg(value_parser = NumeroProcesso::novo)]
+        numero: NumeroProcesso,
         /// Nome oferecido pelo autocomplete do SEI.
         #[arg(long)]
         destinatario: String,
@@ -154,8 +162,8 @@ pub(crate) enum ProcessoAcao {
     },
     /// Prevê e confirma o cancelamento de uma disponibilização de acesso externo.
     CancelarAcessoExterno {
-        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
-        numero: crate::processo::NumeroProcesso,
+        #[arg(value_parser = NumeroProcesso::novo)]
+        numero: NumeroProcesso,
         /// ID exibido por acessos-externos.
         #[arg(long)]
         acesso: String,
@@ -166,19 +174,19 @@ pub(crate) enum ProcessoAcao {
     },
     /// Lista os comentários comprovadamente publicados do processo, sem escrita.
     Comentarios {
-        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
-        numero: crate::processo::NumeroProcesso,
+        #[arg(value_parser = NumeroProcesso::novo)]
+        numero: NumeroProcesso,
     },
     /// Consulta o ponto de controle atual, as opções e o histórico do processo.
     PontosDeControle {
-        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
-        numero: crate::processo::NumeroProcesso,
+        #[arg(value_parser = NumeroProcesso::novo)]
+        numero: NumeroProcesso,
     },
     /// Define ou retira o ponto de controle oferecido para o processo.
     #[command(group(clap::ArgGroup::new("selecao_do_ponto_de_controle").required(true).args(["ponto", "retirar"])))]
     PontoDeControle {
-        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
-        numero: crate::processo::NumeroProcesso,
+        #[arg(value_parser = NumeroProcesso::novo)]
+        numero: NumeroProcesso,
         /// ID ou rótulo completo, como publicado no formulário.
         #[arg(long)]
         ponto: Option<String>,
@@ -189,8 +197,8 @@ pub(crate) enum ProcessoAcao {
     },
     /// Prévia de comentário; confirmação só após prova da escrita.
     Comentar {
-        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
-        numero: crate::processo::NumeroProcesso,
+        #[arg(value_parser = NumeroProcesso::novo)]
+        numero: NumeroProcesso,
         #[arg(long, value_parser = crate::processo_comentar_web::texto_do_comentario)]
         texto: String,
         #[arg(long)]
@@ -199,8 +207,8 @@ pub(crate) enum ProcessoAcao {
     /// Consulta, prevê e confirma anotação ou retirada.
     #[command(group(clap::ArgGroup::new("escrita_da_anotacao").args(["texto", "remover"])))]
     Anotar {
-        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
-        numero: crate::processo::NumeroProcesso,
+        #[arg(value_parser = NumeroProcesso::novo)]
+        numero: NumeroProcesso,
         #[arg(long, conflicts_with = "remover", value_parser = crate::processo_anotar::texto_da_anotacao)]
         texto: Option<String>,
         #[arg(long, conflicts_with = "texto")]
@@ -211,8 +219,8 @@ pub(crate) enum ProcessoAcao {
     },
     /// Registra andamento livre no histórico do processo (prévia antes da escrita)
     Andamento {
-        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
-        numero: crate::processo::NumeroProcesso,
+        #[arg(value_parser = NumeroProcesso::novo)]
+        numero: NumeroProcesso,
         #[arg(long, value_parser = crate::processo_andamento_registrar::texto_do_andamento)]
         texto: String,
         #[arg(long)]
@@ -239,8 +247,8 @@ pub(crate) enum ProcessoAcao {
         #[command(flatten)]
         continuacao: crate::pesquisa_web::continuacao::Opcoes,
         /// NUP inteiro ou parte do número; opcional com outro critério
-        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
-        termo: Option<crate::processo::NumeroProcesso>,
+        #[arg(value_parser = NumeroProcesso::novo)]
+        termo: Option<NumeroProcesso>,
         /// Pede a página N do resultado (um POST que altera a página lembrada)
         #[arg(
             long,
@@ -298,8 +306,8 @@ pub(crate) enum ProcessoAcao {
     /// Envia o processo a unidades (prévia; com --confirmar, um POST e a
     /// verificação por leitura)
     Enviar {
-        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
-        numero: crate::processo::NumeroProcesso,
+        #[arg(value_parser = NumeroProcesso::novo)]
+        numero: NumeroProcesso,
         /// Sigla de destino, como o SEI a oferece (repetível)
         #[arg(long, required_unless_present = "grupo", value_parser = crate::processo_enviar_cli::sigla_de_destino)]
         para: Vec<String>,
@@ -317,8 +325,8 @@ pub(crate) enum ProcessoAcao {
     },
     /// Acompanhamento Especial: prévia e confirmação verificada por releitura
     Acompanhar {
-        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
-        numero: crate::processo::NumeroProcesso,
+        #[arg(value_parser = NumeroProcesso::novo)]
+        numero: NumeroProcesso,
         /// Grupo exatamente como a tela do SEI oferece
         #[arg(long)]
         grupo: Option<String>,
@@ -334,8 +342,8 @@ pub(crate) enum ProcessoAcao {
     },
     /// Atribui ou retira marcador id#nome (prévia e confirmação Web)
     Marcar {
-        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
-        numero: crate::processo::NumeroProcesso,
+        #[arg(value_parser = NumeroProcesso::novo)]
+        numero: NumeroProcesso,
         #[arg(
             long,
             required_unless_present = "retirar",
@@ -356,8 +364,8 @@ pub(crate) enum ProcessoAcao {
         confirmar: bool,
     },
     Atribuir {
-        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
-        numero: crate::processo::NumeroProcesso,
+        #[arg(value_parser = NumeroProcesso::novo)]
+        numero: NumeroProcesso,
         #[arg(long, required_unless_present = "remover", conflicts_with = "remover")]
         usuario: Option<String>,
         #[arg(long)]
@@ -366,22 +374,22 @@ pub(crate) enum ProcessoAcao {
         confirmar: bool,
     },
     Concluir {
-        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
-        numero: crate::processo::NumeroProcesso,
+        #[arg(value_parser = NumeroProcesso::novo)]
+        numero: NumeroProcesso,
         #[arg(long)]
         confirmar: bool,
     },
     Reabrir {
-        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
-        numero: crate::processo::NumeroProcesso,
+        #[arg(value_parser = NumeroProcesso::novo)]
+        numero: NumeroProcesso,
         #[arg(long)]
         confirmar: bool,
     },
     /// Lê, define ou exclui o controle de prazo do processo
     #[command(group(clap::ArgGroup::new("escrita_do_prazo").args(["ate", "dias", "excluir"])))]
     Prazo {
-        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
-        numero: crate::processo::NumeroProcesso,
+        #[arg(value_parser = NumeroProcesso::novo)]
+        numero: NumeroProcesso,
         /// Data certa no formato DD/MM/AAAA
         #[arg(
             long,
@@ -402,31 +410,31 @@ pub(crate) enum ProcessoAcao {
     },
     /// Registra ciência do usuário no processo: prévia e um GET mutador conferido.
     Ciente {
-        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
-        numero: crate::processo::NumeroProcesso,
+        #[arg(value_parser = NumeroProcesso::novo)]
+        numero: NumeroProcesso,
         #[arg(long)]
         confirmar: bool,
     },
     Sobrestar {
-        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
-        numero: crate::processo::NumeroProcesso,
+        #[arg(value_parser = NumeroProcesso::novo)]
+        numero: NumeroProcesso,
         #[arg(long, value_parser = crate::processo_sobrestar::motivo_do_sobrestamento)]
         motivo: String,
         #[arg(long)]
         confirmar: bool,
     },
     Retomar {
-        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
-        numero: crate::processo::NumeroProcesso,
+        #[arg(value_parser = NumeroProcesso::novo)]
+        numero: NumeroProcesso,
         #[arg(long)]
         confirmar: bool,
     },
     /// Relaciona ou desfaz vínculo entre processos (prévia e confirmação)
     Relacionar {
-        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
-        numero: crate::processo::NumeroProcesso,
-        #[arg(long = "com", value_parser = crate::processo::NumeroProcesso::novo)]
-        com: crate::processo::NumeroProcesso,
+        #[arg(value_parser = NumeroProcesso::novo)]
+        numero: NumeroProcesso,
+        #[arg(long = "com", value_parser = NumeroProcesso::novo)]
+        com: NumeroProcesso,
         #[arg(long)]
         remover: bool,
         #[arg(long)]
@@ -434,10 +442,10 @@ pub(crate) enum ProcessoAcao {
     },
     /// Prévia da anexação do processo NUP ao processo principal (--a).
     Anexar {
-        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
-        numero: crate::processo::NumeroProcesso,
-        #[arg(long, value_parser = crate::processo::NumeroProcesso::novo)]
-        a: crate::processo::NumeroProcesso,
+        #[arg(value_parser = NumeroProcesso::novo)]
+        numero: NumeroProcesso,
+        #[arg(long, value_parser = NumeroProcesso::novo)]
+        a: NumeroProcesso,
         #[arg(long)]
         confirmar: bool,
     },

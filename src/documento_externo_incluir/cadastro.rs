@@ -25,6 +25,7 @@ pub(crate) enum FalhaCadastroExterno {
     /// O tamanho máximo declarado no script não é um número.
     TamanhoDeclaradoIlegivel(#[source] std::num::ParseIntError),
     PlanoAnexo(#[source] FalhaAnexo),
+    AcessoRestritoNaoOferecido,
 }
 
 pub(crate) struct CadastroExterno {
@@ -32,6 +33,8 @@ pub(crate) struct CadastroExterno {
     pub(crate) limite_pdf_bytes: u64,
     pub(crate) plano: PlanoAnexo,
     pub(crate) campos_oferecidos: Vec<String>,
+    pub(crate) nivel: crate::dominio::NivelDeCriacao,
+    pub(crate) hipotese_legal: Option<String>,
 }
 
 /// O `value` de `hdnIdSerie`: o tipo que a tela recarregou. A forma dos
@@ -131,10 +134,25 @@ fn campos_oferecidos(formulario: crate::tela_html::Elemento<'_>) -> Vec<String> 
 
 /// Inspeciona o cadastro servido depois da escolha do tipo (sem escrita).
 /// A saída mantém o destino de upload somente em memória.
+#[cfg(test)]
 pub(crate) fn observar_cadastro(
     html: &crate::tela_html::HtmlServido,
     tipo: &str,
     tamanho_pdf: u64,
+) -> Result<CadastroExterno, FalhaCadastroExterno> {
+    observar_cadastro_com_acesso(
+        html,
+        tipo,
+        tamanho_pdf,
+        crate::dominio::NivelDeCriacao::Publico,
+    )
+}
+
+pub(crate) fn observar_cadastro_com_acesso(
+    html: &crate::tela_html::HtmlServido,
+    tipo: &str,
+    tamanho_pdf: u64,
+    nivel: crate::dominio::NivelDeCriacao,
 ) -> Result<CadastroExterno, FalhaCadastroExterno> {
     let dom = crate::tela_html::arvore(html);
     let forms = dom.com_id("frmDocumentoCadastro").collect::<Vec<_>>();
@@ -177,6 +195,23 @@ pub(crate) fn observar_cadastro(
     if tamanho_pdf > limite_pdf_bytes {
         return Err(FalhaCadastroExterno::PdfAcimaDoLimite);
     }
+    if nivel == crate::dominio::NivelDeCriacao::Restrito {
+        let radio_ok = form.descendentes().any(|tag| {
+            tag.nome().eq_ignore_ascii_case("input")
+                && tag.atributo("type") == Some("radio")
+                && tag.atributo("name") == Some("rdoNivelAcesso")
+                && tag.atributo("value") == Some("1")
+                && !tag.presente("disabled")
+        });
+        let select_ok = form.descendentes().any(|tag| {
+            tag.nome().eq_ignore_ascii_case("select")
+                && tag.atributo("name") == Some("selHipoteseLegal")
+                && !tag.presente("disabled")
+        });
+        if !radio_ok || !select_ok {
+            return Err(FalhaCadastroExterno::AcessoRestritoNaoOferecido);
+        }
+    }
     let plano = super::anexo::ler_plano(html).map_err(FalhaCadastroExterno::PlanoAnexo)?;
     let campos_oferecidos = campos_oferecidos(*form);
     Ok(CadastroExterno {
@@ -184,6 +219,8 @@ pub(crate) fn observar_cadastro(
         limite_pdf_bytes,
         plano,
         campos_oferecidos,
+        nivel,
+        hipotese_legal: None,
     })
 }
 

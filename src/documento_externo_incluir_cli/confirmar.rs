@@ -5,7 +5,10 @@ use crate::Cli;
 use crate::documento_externo_incluir::{
     PdfLocal,
     fluxo::ErroIncluirExterno,
-    fluxo_confirmar::{InclusaoComprovada, executar_confirmacao_https, prevalidar_confirmacao},
+    fluxo_confirmar::{
+        InclusaoComprovada, executar_confirmacao_https_com_acesso,
+        prevalidar_confirmacao_com_acesso,
+    },
 };
 use crate::processo::NumeroProcesso;
 use crate::processo_concluir::escrita::Contador;
@@ -20,6 +23,8 @@ pub(super) fn executar(
     cli: &Cli,
     processo: &NumeroProcesso,
     tipo: &str,
+    acesso: crate::dominio::NivelDeCriacao,
+    hipotese_legal: Option<&str>,
     pdf: &PdfLocal,
     caminho_pdf: &Path,
 ) -> anyhow::Result<()> {
@@ -34,13 +39,15 @@ pub(super) fn executar(
         let mut envio = EnvioHttps;
         let mut contagem = Contador::novo(&mut envio);
         let mut upload_tentado = false;
-        let resultado = executar_confirmacao_https(
+        let resultado = executar_confirmacao_https_com_acesso(
             sessao,
             processo,
             cli.unidade.as_deref(),
             tipo,
             pdf,
             caminho_pdf,
+            acesso,
+            hipotese_legal,
             indice,
             &mut contagem,
             &mut upload_tentado,
@@ -66,6 +73,7 @@ pub(super) fn executar(
                     "escopo": "confirmacao_web",
                     "processo": processo.as_str(),
                     "tipo_solicitado": tipo,
+                    "acesso": acesso,
                     "numero_sei": feito.numero_sei,
                     "unidade": feito.unidade,
                     "confirmado": true,
@@ -112,6 +120,8 @@ pub(super) fn executar_lote(
     cli: &Cli,
     processo: &NumeroProcesso,
     tipo: &str,
+    acesso: crate::dominio::NivelDeCriacao,
+    hipotese_legal: Option<&str>,
     pdfs: &[PdfLocal],
     caminhos: &[PathBuf],
 ) -> anyhow::Result<()> {
@@ -122,12 +132,14 @@ pub(super) fn executar_lote(
         )?;
         let mut envio = EnvioHttps;
         for pdf in pdfs {
-            prevalidar_confirmacao(
+            prevalidar_confirmacao_com_acesso(
                 sessao,
                 processo,
                 cli.unidade.as_deref(),
                 tipo,
                 pdf,
+                acesso,
+                hipotese_legal,
                 indice,
                 &mut envio,
             )?;
@@ -143,13 +155,15 @@ pub(super) fn executar_lote(
         for (posicao, (pdf, caminho)) in pdfs.iter().zip(caminhos).enumerate() {
             let mut contagem = Contador::novo(&mut envio);
             let mut upload_tentado = false;
-            let resultado = executar_confirmacao_https(
+            let resultado = executar_confirmacao_https_com_acesso(
                 sessao,
                 processo,
                 cli.unidade.as_deref(),
                 tipo,
                 pdf,
                 caminho,
+                acesso,
+                hipotese_legal,
                 indice,
                 &mut contagem,
                 &mut upload_tentado,

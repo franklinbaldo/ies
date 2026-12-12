@@ -32,11 +32,31 @@ fn alvo(
         .ok_or(Estado::NaoEncontrado)
 }
 
-fn formulario(processo: &str, documento: &documentos_simulados::Documento) -> Resposta {
+fn formulario(
+    processo: &str,
+    documento: &documentos_simulados::Documento,
+    nivel: Option<&iesei::documento_nivel::NivelSimulado>,
+) -> Resposta {
     let hash = crate::protocolo_sintetico::INFRA_HASH;
     let id = documento.id;
     let tipo = escapar(&documento.tipo);
     let descricao = escapar(&documento.descricao);
+    let (pub_chk, res_chk, hipotese_opt) = match nivel {
+        Some(n) if n.nivel == 1 => {
+            let h_id = escapar(n.hipotese_id.as_deref().unwrap_or_default());
+            let h_nome = escapar(n.hipotese_nome.as_deref().unwrap_or_default());
+            (
+                "",
+                " checked=\"checked\"",
+                format!("<option value=\"{h_id}\" selected=\"selected\">{h_nome}</option>"),
+            )
+        }
+        _ => (
+            " checked",
+            "",
+            "<option value=\"null\" selected=\"selected\">&nbsp;</option>".to_owned(),
+        ),
+    };
     Resposta::html(format!(
         r#"<html><head><script>
 function confirmarDados() {{
@@ -50,7 +70,9 @@ function confirmarDados() {{
 <input type="text" id="txtDescricao" name="txtDescricao" maxlength="250" value="{descricao}">
 <input type="text" id="txtNomeArvore" name="txtNomeArvore" maxlength="50" value="">
 <textarea id="txaObservacoes" name="txaObservacoes"></textarea>
-<input type="radio" id="optPublico" name="rdoNivelAcesso" value="0" checked>
+<input type="radio" id="optPublico" name="rdoNivelAcesso" value="0"{pub_chk}>
+<input type="radio" id="optRestrito" name="rdoNivelAcesso" value="1"{res_chk}>
+<select id="selHipoteseLegal" name="selHipoteseLegal">{hipotese_opt}</select>
 <input type="hidden" id="hdnFlagDocumentoCadastro" name="hdnFlagDocumentoCadastro" value="1">
 <input type="hidden" id="hdnIdDocumento" name="hdnIdDocumento" value="{id}">
 <input type="hidden" id="hdnIdProcedimento" name="hdnIdProcedimento" value="{processo}">
@@ -76,10 +98,10 @@ pub(crate) fn responder(
             let doc = parametro_unico(url, "id_documento")
                 .filter(decimal)
                 .ok_or(Estado::RequisicaoInvalida)?;
-            return Ok(formulario(
-                processo,
-                &alvo(banco, origem, cenario, processo, doc)?,
-            ));
+            let doc_reg = alvo(banco, origem, cenario, processo, doc)?;
+            let nivel = iesei::documento_nivel::ler(banco, origem, cenario, 'I', doc_reg.id)
+                .map_err(|_| Estado::DadosInsuficientes)?;
+            return Ok(formulario(processo, &doc_reg, nivel.as_ref()));
         }
         if metodo != "POST" {
             return Err(Estado::MetodoNaoPermitido);
