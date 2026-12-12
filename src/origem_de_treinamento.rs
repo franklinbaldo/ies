@@ -99,6 +99,7 @@ pub(crate) enum Escrita {
     BlocoDevolver,
     DocumentoCriarTextoPadrao,
     DocumentoCriarModelo,
+    ProcessoAlterar,
 }
 
 impl Escrita {
@@ -123,7 +124,11 @@ impl Escrita {
     /// - agendar/cancelar publicação, liberar/cancelar assinatura externa e
     ///   revalidação SEI 5.0/RI1225 de grupo-contato e documento enviar-email:
     ///   `docs/validacao-live/2026-12-12-avanco-capacidades.md` (`unb` registrada
-    ///   como `NOT_RUN` por timeout de conexão externo ao IES).
+    ///   como `NOT_RUN` por timeout de conexão externo ao IES);
+    /// - processo alterar (`--especificacao`, `--observacao`, assuntos,
+    ///   interessados, nível/hipótese e tipo):
+    ///   `docs/validacao-live/2026-12-12-promocao-capacidades-treinamento.md`
+    ///   (`unb` registrada como `NOT_RUN` por timeout de conexão externo ao IES).
     fn aprovada_em_treinamento(self) -> bool {
         matches!(
             self,
@@ -194,6 +199,7 @@ impl Escrita {
                 | Self::BlocoDevolver
                 | Self::DocumentoCriarTextoPadrao
                 | Self::DocumentoCriarModelo
+                | Self::ProcessoAlterar
         )
     }
 }
@@ -313,6 +319,7 @@ mod tests {
                 Escrita::MarcadorDesativar,
                 Escrita::MarcadorReativar,
                 Escrita::MarcadorExcluir,
+                Escrita::ProcessoAlterar,
             ] {
                 assert!(promovida.aprovada_em_treinamento(), "{promovida:?}");
                 assert!(
