@@ -3,7 +3,7 @@ use super::Documento;
 
 mod confirmacao_exclusao;
 mod exclusao;
-pub(crate) use confirmacao_exclusao::destinos_da_confirmacao_inline;
+pub(crate) use confirmacao_exclusao::{destinos_da_confirmacao_inline, variaveis_ativas_inline};
 pub(crate) use exclusao::{url_da_acao_individual_inline, url_de_exclusao_inline};
 
 #[derive(Clone, Copy, PartialEq, Eq)]

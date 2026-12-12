@@ -20,7 +20,6 @@ mod excluir;
 
 const LISTA: AcaoDoSei = AcaoDoSei::GrupoBlocoListar;
 const CADASTRO: AcaoDoSei = AcaoDoSei::GrupoBlocoCadastrar;
-const ORIGEM: &str = "https://sei.test/sei";
 const FORM: &str = "frmGrupoBlocoCadastro";
 const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
     acao: CADASTRO,
@@ -412,10 +411,12 @@ fn criar_via<'a, V: EnvioDoControle>(
     confirmar: bool,
     envio: &mut V,
 ) -> anyhow::Result<Resultado<'a>> {
-    ensure!(
-        !confirmar || sessao.origem() == ORIGEM,
-        "ConfirmacaoDeGrupoBlocoRestritaABancada"
-    );
+    if confirmar {
+        crate::origem_de_treinamento::exigir(
+            crate::origem_de_treinamento::Escrita::GrupoBlocoCriar,
+            sessao.origem(),
+        )?;
+    }
     let lista = abrir(sessao, unidade, colheita, envio)?;
     let antes = integral(&lista)?;
     let url = url_novo(&lista)?;

@@ -264,7 +264,11 @@ fn conferir_releitura<V: EnvioDoControle>(
     let url = detalhe::link_do_texto(&catalogo, item)?;
     let html = transporte::decodificar_resposta(envio.get(&url, cookie)?)?;
     ensure!(
-        detalhe::conteudo(&html, &catalogo, item)? == pedido.conteudo_html,
+        detalhe::conteudo(&html, &catalogo, item)?
+            .replace("\r\n", "\n")
+            .replace('\r', "\n")
+            .trim()
+            == pedido.conteudo_html.trim(),
         "Conteúdo relido diverge do cadastro"
     );
     colheita.guardar_menu_contextual(AcaoDoSei::TextoPadraoInternoConsultar, &url, &id);
@@ -396,7 +400,12 @@ fn executar_operacao(
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
     if args.confirmar {
-        crate::origem_de_treinamento::exigir_origem(sessao.origem())?;
+        let escrita = if alvo.is_some() {
+            crate::origem_de_treinamento::Escrita::TextoPadraoAlterar
+        } else {
+            crate::origem_de_treinamento::Escrita::TextoPadraoCriar
+        };
+        crate::origem_de_treinamento::exigir(escrita, sessao.origem())?;
     }
     let pedido = Pedido {
         alvo,

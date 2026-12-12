@@ -1,7 +1,7 @@
 //! Edição singular pela oferta da linha e confirmação do mesmo ID na releitura.
 use super::{
-    FORM, Grupo, LISTA, ORIGEM, PaginaDaLista, abrir, conferir_escrita, consulta, contexto,
-    controle, destino_do_aceite, integral, linha_do_grupo, normalizar_nome, reler_integral,
+    FORM, Grupo, LISTA, PaginaDaLista, abrir, conferir_escrita, consulta, contexto, controle,
+    destino_do_aceite, integral, linha_do_grupo, normalizar_nome, reler_integral,
 };
 use crate::acao_do_sei::AcaoDoSei;
 use crate::formulario_web::{
@@ -144,10 +144,12 @@ fn alterar_via<'a>(
     confirmar: bool,
     envio: &mut impl EnvioDoControle,
 ) -> anyhow::Result<Resultado<'a>> {
-    ensure!(
-        !confirmar || sessao.origem() == ORIGEM,
-        "ConfirmacaoDeGrupoBlocoRestritaABancada"
-    );
+    if confirmar {
+        crate::origem_de_treinamento::exigir(
+            crate::origem_de_treinamento::Escrita::GrupoBlocoAlterar,
+            sessao.origem(),
+        )?;
+    }
     let lista = abrir(sessao, unidade, colheita, envio)?;
     let antes = integral(&lista)?;
     let grupo = antes

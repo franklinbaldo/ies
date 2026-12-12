@@ -20,23 +20,18 @@ const ALTERAR: OperacaoDeFormulario = OperacaoDeFormulario {
     envio: EnvioDoFormulario::BotaoDeEnvio("sbmAlterarBloco"),
     campos_ocultos_exigidos: &["hdnIdBloco", "hdnIdUnidade", "hdnUnidades"],
     campos_ocultos_reescritos: &["hdnIdUnidade", "hdnUnidades"],
-    campos_usuario: &["txtUnidade", "txtDescricao", "selGrupoBloco"],
+    campos_usuario: &[
+        "txtUnidade",
+        "txtDescricao",
+        "txaDescricao",
+        "selGrupoBloco",
+    ],
     resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
     unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
     efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
         o_que: EstadoDoProcesso::DestinoAcrescentadoAoBloco,
     },
 };
-
-const CAMPOS: [&str; 7] = [
-    "hdnIdBloco",
-    "txtUnidade",
-    "hdnIdUnidade",
-    "txtDescricao",
-    "selGrupoBloco",
-    "hdnUnidades",
-    "sbmAlterarBloco",
-];
 
 fn crlf(texto: &str) -> String {
     texto
@@ -76,7 +71,7 @@ pub(super) fn derivar(
         &[
             ("txtUnidade", ""),
             ("hdnIdUnidade", ""),
-            ("txtDescricao", &descricao),
+            (estado.campo_descricao, &descricao),
             ("selGrupoBloco", &estado.grupo),
             ("hdnUnidades", &unidades),
         ],
@@ -88,16 +83,32 @@ pub(super) fn derivar(
         .split_once('?')
         .ok_or(ErroCadastro::Identidade)?;
     let consulta = ConsultaDoControlador::ler(query).map_err(|_| ErroCadastro::Identidade)?;
-    if consulta.unico("id_bloco") != Ok(numero)
+    let id_no_action = match consulta.unico("id_bloco") {
+        Ok(id) => id == numero,
+        Err(_) => consulta.valores("id_bloco").next().is_none(),
+    };
+    if !id_no_action
         || consulta.acao_de_origem() != Ok(AcaoDoSei::BlocoAssinaturaAlterar.como_na_url())
     {
         return Err(ErroCadastro::Identidade.into());
     }
-    if !submissao
+    let campos_enviados: Vec<&str> = submissao
         .nomes_dos_campos()
         .iter()
         .map(String::as_str)
-        .eq(CAMPOS)
+        .collect();
+    let obrigatorios = [
+        "hdnIdBloco",
+        "txtUnidade",
+        "hdnIdUnidade",
+        estado.campo_descricao,
+        "selGrupoBloco",
+        "hdnUnidades",
+        "sbmAlterarBloco",
+    ];
+    if !obrigatorios
+        .iter()
+        .all(|esperado| campos_enviados.iter().filter(|&&c| c == *esperado).count() == 1)
     {
         return Err(ErroCadastro::Forma.into());
     }

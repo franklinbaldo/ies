@@ -89,9 +89,25 @@ fn ler_literal(html: &HtmlServido, numero: &str) -> Result<Vec<UnidadeAtual>, Er
 /// Estado cadastral literal do contrato sintético R447.
 #[derive(Debug, PartialEq, Eq)]
 pub(in crate::bloco_cli) struct CadastroConfirmacao {
+    pub(super) campo_descricao: &'static str,
     pub(super) descricao: String,
     pub(super) grupo: String,
     pub(in crate::bloco_cli) destinos: Vec<UnidadeAtual>,
+}
+
+fn campo_descricao(form: Elemento<'_>) -> Result<(&'static str, String), ErroCadastro> {
+    let mut campos = form
+        .elementos("textarea")
+        .filter_map(|no| match no.atributo("name") {
+            Some("txtDescricao") if !no.presente("disabled") => Some(("txtDescricao", no.texto())),
+            Some("txaDescricao") if !no.presente("disabled") => Some(("txaDescricao", no.texto())),
+            _ => None,
+        });
+    let campo = campos.next().ok_or(ErroCadastro::Forma)?;
+    if campos.next().is_some() {
+        return Err(ErroCadastro::Forma);
+    }
+    Ok(campo)
 }
 
 pub(in crate::bloco_cli) fn ler_confirmacao(
@@ -101,7 +117,7 @@ pub(in crate::bloco_cli) fn ler_confirmacao(
     let destinos = ler_literal(html, numero)?;
     let dom = arvore(html);
     let form = localizar_formulario(&dom, "frmBlocoCadastro").map_err(|_| ErroCadastro::Forma)?;
-    let descricao = controle(form, "txtDescricao", "textarea", None)?.texto();
+    let (campo_descricao, descricao) = campo_descricao(form)?;
     let grupo = controle(form, "selGrupoBloco", "select", None)?;
     let mut selecionadas = grupo.elementos("option").filter(|o| o.presente("selected"));
     let opcao = selecionadas.next().ok_or(ErroCadastro::Forma)?;
@@ -113,6 +129,7 @@ pub(in crate::bloco_cli) fn ler_confirmacao(
         .filter(|g| !g.is_empty())
         .ok_or(ErroCadastro::Forma)?;
     Ok(CadastroConfirmacao {
+        campo_descricao,
         descricao,
         grupo: grupo.to_owned(),
         destinos,

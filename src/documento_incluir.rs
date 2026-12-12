@@ -219,7 +219,10 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
     Some(conferir_pedido(processos).and_then(|()| {
         com_sessao(cli, |sessao, indice| {
             if *confirmar {
-                crate::origem_de_treinamento::exigir_origem(sessao.origem)?;
+                crate::origem_de_treinamento::exigir(
+                    crate::origem_de_treinamento::Escrita::DocumentoIncluir,
+                    sessao.origem,
+                )?;
             }
             let mut transporte = EnvioHttps;
             let mut rede = Contador::novo(&mut transporte);

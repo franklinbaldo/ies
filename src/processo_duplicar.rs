@@ -163,7 +163,10 @@ pub(crate) fn tentar_duplicar(cli: &Cli) -> Option<anyhow::Result<()>> {
         cli,
         |sessao, indice| {
             if *confirmar {
-                crate::origem_de_treinamento::exigir_origem(sessao.origem)?;
+                crate::origem_de_treinamento::exigir(
+                    crate::origem_de_treinamento::Escrita::ProcessoDuplicar,
+                    sessao.origem,
+                )?;
             }
             let instalacao =
                 Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;

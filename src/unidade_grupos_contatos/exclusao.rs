@@ -305,10 +305,12 @@ fn excluir<'a, V: EnvioDoControle>(
     colheita: &Colheita<'_>,
     envio: &mut EnvioContado<V>,
 ) -> anyhow::Result<Resultado<'a>> {
-    ensure!(
-        !confirmar || sessao.origem() == "https://sei.test/sei",
-        "ConfirmacaoDaExclusaoDeContatosRestritaABancada"
-    );
+    if confirmar {
+        crate::origem_de_treinamento::exigir(
+            crate::origem_de_treinamento::Escrita::GrupoContatoExcluir,
+            sessao.origem(),
+        )?;
+    }
     let pagina = abrir(sessao, unidade, colheita, envio)?;
     let grupo = pagina
         .grupos

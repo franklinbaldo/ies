@@ -195,7 +195,10 @@ pub(super) fn executar(cli: &crate::Cli, id: &str, confirmar: bool) -> anyhow::R
     let indice = IndiceLocal::da_configuracao(&arquivos);
     let colheita = Colheita::das_referencias(&indice, &sessao);
     if confirmar {
-        crate::origem_de_treinamento::exigir_origem(sessao.origem())?;
+        crate::origem_de_treinamento::exigir(
+            crate::origem_de_treinamento::Escrita::GrupoEmailExcluir,
+            sessao.origem(),
+        )?;
     }
     let resultado = excluir_via(
         sessao.url_do_controle(),

@@ -1,7 +1,7 @@
 //! Exclusão de um grupo de blocos a partir da oferta individual da lista.
 use super::{
-    Grupo, LISTA, ORIGEM, PaginaDaLista, abrir, conferir_escrita, consulta, contexto, controle,
-    integral, linha_do_grupo, reler_integral,
+    Grupo, LISTA, PaginaDaLista, abrir, conferir_escrita, consulta, contexto, controle, integral,
+    linha_do_grupo, reler_integral,
 };
 use crate::acao_do_sei::AcaoDoSei;
 use crate::formulario_web::{
@@ -172,10 +172,12 @@ fn excluir_via<'a>(
     confirmar: bool,
     envio: &mut impl EnvioDoControle,
 ) -> anyhow::Result<Resultado<'a>> {
-    ensure!(
-        !confirmar || sessao.origem() == ORIGEM,
-        "ConfirmacaoDeGrupoBlocoRestritaABancada"
-    );
+    if confirmar {
+        crate::origem_de_treinamento::exigir(
+            crate::origem_de_treinamento::Escrita::GrupoBlocoExcluir,
+            sessao.origem(),
+        )?;
+    }
     let lista = abrir(sessao, unidade, colheita, envio)?;
     let antes = integral(&lista)?;
     let grupo = antes

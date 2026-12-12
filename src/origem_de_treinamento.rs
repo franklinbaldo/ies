@@ -49,6 +49,36 @@ pub(crate) enum Escrita {
     ProcessoEnviarMultiplos,
     GrupoEnvioCriar,
     ProcessoEnviarGrupo,
+    GrupoAcompanhamentoCriar,
+    GrupoAcompanhamentoAlterar,
+    GrupoAcompanhamentoExcluir,
+    GrupoEmailCriar,
+    GrupoEmailAlterar,
+    GrupoEmailExcluir,
+    TextoPadraoCriar,
+    TextoPadraoAlterar,
+    TextoPadraoExcluir,
+    ProcessoPontoDeControle,
+    ProcessoDuplicar,
+    ProcessoExcluir,
+    ProcessoEnviarEmail,
+    ProcessoLiberarAcessoExterno,
+    ProcessoCancelarAcessoExterno,
+    DocumentoAlterar,
+    DocumentoComentar,
+    DocumentoExcluir,
+    DocumentoIncluir,
+    DocumentoMover,
+    DocumentoEnviarEmail,
+    GrupoBlocoCriar,
+    GrupoBlocoAlterar,
+    GrupoBlocoExcluir,
+    GrupoContatoCriar,
+    GrupoContatoAlterar,
+    GrupoContatoExcluir,
+    BlocoAnotar,
+    BlocoRetirar,
+    BlocoAlterarDestino,
 }
 
 impl Escrita {
@@ -62,6 +92,12 @@ impl Escrita {
     /// - bloco criar, incluir externo em lote, enviar múltiplos, grupo-envio
     ///   criar, enviar `--grupo`, comentar e acompanhar `--deixar`:
     ///   `docs/validacao-live/2026-12-05-promocao-escritas-6-instalacoes.md`
+    ///   (`unb` registrada como `NOT_RUN` por timeout de conexão externo ao IES);
+    /// - grupo-acompanhamento, grupo-email, texto-padrao, ponto-de-controle,
+    ///   duplicar/excluir/enviar-email/acessos-externos de processo,
+    ///   alterar/comentar/incluir/mover/excluir/enviar-email documento,
+    ///   grupo-bloco, grupo-contato e bloco anotar/retirar/alterar --para:
+    ///   `docs/validacao-live/2026-12-12-promocao-capacidades.md`
     ///   (`unb` registrada como `NOT_RUN` por timeout de conexão externo ao IES).
     fn aprovada_em_treinamento(self) -> bool {
         matches!(
@@ -84,6 +120,36 @@ impl Escrita {
                 | Self::ProcessoEnviarMultiplos
                 | Self::GrupoEnvioCriar
                 | Self::ProcessoEnviarGrupo
+                | Self::GrupoAcompanhamentoCriar
+                | Self::GrupoAcompanhamentoAlterar
+                | Self::GrupoAcompanhamentoExcluir
+                | Self::GrupoEmailCriar
+                | Self::GrupoEmailAlterar
+                | Self::GrupoEmailExcluir
+                | Self::TextoPadraoCriar
+                | Self::TextoPadraoAlterar
+                | Self::TextoPadraoExcluir
+                | Self::ProcessoPontoDeControle
+                | Self::ProcessoDuplicar
+                | Self::ProcessoExcluir
+                | Self::ProcessoEnviarEmail
+                | Self::ProcessoLiberarAcessoExterno
+                | Self::ProcessoCancelarAcessoExterno
+                | Self::DocumentoAlterar
+                | Self::DocumentoComentar
+                | Self::DocumentoExcluir
+                | Self::DocumentoIncluir
+                | Self::DocumentoMover
+                | Self::DocumentoEnviarEmail
+                | Self::GrupoBlocoCriar
+                | Self::GrupoBlocoAlterar
+                | Self::GrupoBlocoExcluir
+                | Self::GrupoContatoCriar
+                | Self::GrupoContatoAlterar
+                | Self::GrupoContatoExcluir
+                | Self::BlocoAnotar
+                | Self::BlocoRetirar
+                | Self::BlocoAlterarDestino
         )
     }
 }
@@ -162,6 +228,26 @@ mod tests {
                 Escrita::ProcessoEnviarMultiplos,
                 Escrita::GrupoEnvioCriar,
                 Escrita::ProcessoEnviarGrupo,
+                Escrita::GrupoAcompanhamentoCriar,
+                Escrita::GrupoAcompanhamentoAlterar,
+                Escrita::GrupoAcompanhamentoExcluir,
+                Escrita::GrupoEmailCriar,
+                Escrita::GrupoEmailAlterar,
+                Escrita::GrupoEmailExcluir,
+                Escrita::TextoPadraoCriar,
+                Escrita::TextoPadraoAlterar,
+                Escrita::TextoPadraoExcluir,
+                Escrita::ProcessoPontoDeControle,
+                Escrita::ProcessoDuplicar,
+                Escrita::ProcessoExcluir,
+                Escrita::ProcessoEnviarEmail,
+                Escrita::ProcessoLiberarAcessoExterno,
+                Escrita::ProcessoCancelarAcessoExterno,
+                Escrita::DocumentoAlterar,
+                Escrita::DocumentoComentar,
+                Escrita::DocumentoExcluir,
+                Escrita::DocumentoIncluir,
+                Escrita::DocumentoMover,
             ] {
                 assert!(promovida.aprovada_em_treinamento(), "{promovida:?}");
                 assert!(

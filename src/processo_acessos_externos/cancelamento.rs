@@ -152,7 +152,10 @@ pub(crate) fn tentar_cancelar(cli: &Cli) -> Option<anyhow::Result<()>> {
         let motivo = motivo.trim();
         ensure!(!motivo.is_empty(), "MotivoDeCancelamentoVazio");
         if *confirmar {
-            crate::origem_de_treinamento::exigir_origem(sessao.origem)?;
+            crate::origem_de_treinamento::exigir(
+                crate::origem_de_treinamento::Escrita::ProcessoCancelarAcessoExterno,
+                sessao.origem,
+            )?;
         }
         let instalacao = Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;
         let mut envio = EnvioHttps;

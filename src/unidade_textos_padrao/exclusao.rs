@@ -192,7 +192,10 @@ pub(crate) fn executar(
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
     if confirmar {
-        crate::origem_de_treinamento::exigir_origem(sessao.origem())?;
+        crate::origem_de_treinamento::exigir(
+            crate::origem_de_treinamento::Escrita::TextoPadraoExcluir,
+            sessao.origem(),
+        )?;
     }
     let colheita = Colheita::das_referencias(&indice, &sessao);
     let resultado = excluir_via(

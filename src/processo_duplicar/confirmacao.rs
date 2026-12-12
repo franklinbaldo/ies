@@ -160,7 +160,7 @@ pub(super) fn conferir_copia(
         .unwrap_or(&copia.rotulo)
         .trim();
     ensure!(
-        rotulo == escolhido.nome
+        mesmo_nome_ou_numeracao(rotulo, &escolhido.nome)
             && oferta
                 .iter()
                 .all(|doc| doc.numero != numero && doc.id != copia.id),
@@ -172,6 +172,29 @@ pub(super) fn conferir_copia(
         numero_da_copia: numero.to_owned(),
         id_da_copia: copia.id.clone(),
     })
+}
+
+fn prefixo_sem_numeracao_final(nome: &str) -> Option<&str> {
+    let (prefixo, sufixo) = nome.trim().rsplit_once(' ')?;
+    let sufixo = sufixo.trim();
+    let eh_numeracao = sufixo.chars().next().is_some_and(|c| c.is_ascii_digit())
+        && sufixo
+            .chars()
+            .all(|c| c.is_ascii_digit() || matches!(c, '/' | '-'));
+    (eh_numeracao && !prefixo.trim().is_empty()).then_some(prefixo.trim())
+}
+
+fn mesmo_nome_ou_numeracao(rotulo: &str, escolhido: &str) -> bool {
+    if rotulo == escolhido {
+        return true;
+    }
+    matches!(
+        (
+            prefixo_sem_numeracao_final(rotulo),
+            prefixo_sem_numeracao_final(escolhido)
+        ),
+        (Some(a), Some(b)) if a == b
+    )
 }
 
 #[cfg(test)]
@@ -273,5 +296,18 @@ mod tests {
         })
         .unwrap_err();
         assert!(format!("{erro_rede:#}").contains("DuplicacaoIncerta"));
+    }
+
+    #[test]
+    fn aceita_renumeracao_sequencial_e_recusa_tipo_divergente() {
+        assert!(mesmo_nome_ou_numeracao("Despacho", "Despacho"));
+        assert!(mesmo_nome_ou_numeracao("Despacho 82", "Despacho 81"));
+        assert!(mesmo_nome_ou_numeracao(
+            "Despacho 2/2026",
+            "Despacho 1/2026"
+        ));
+        assert!(!mesmo_nome_ou_numeracao("Ofício 82", "Despacho 81"));
+        assert!(!mesmo_nome_ou_numeracao("Despacho 82", "Despacho"));
+        assert!(!mesmo_nome_ou_numeracao("Ofício", "Despacho"));
     }
 }

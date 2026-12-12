@@ -21,7 +21,10 @@ pub(crate) fn tentar_excluir(cli: &Cli) -> Option<anyhow::Result<()>> {
         cli,
         |sessao, indice| {
             if *confirmar {
-                crate::origem_de_treinamento::exigir_origem(sessao.origem)?;
+                crate::origem_de_treinamento::exigir(
+                    crate::origem_de_treinamento::Escrita::ProcessoExcluir,
+                    sessao.origem,
+                )?;
             }
             let instalacao =
                 Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;
@@ -113,10 +116,28 @@ mod tests {
             .take(5)
             .collect::<Vec<_>>()
             .join("\n");
+        let var_url = html
+            .lines()
+            .find_map(|l| {
+                l.trim()
+                    .strip_prefix("location.href = '")
+                    .and_then(|s| s.strip_suffix("';"))
+            })
+            .unwrap();
+        let var_html = format!(
+            "<script type=\"text/javascript\">\n<!--//--><![CDATA[//><!--\nvar linkExcluirProcesso = '{var_url}';\n//--><!]]>\n</script>"
+        );
+        assert!(ler(&var_html, "007").is_ok());
+        assert!(ler(&var_html, "7").is_err());
         for outra in [
             format!("<script>\nconst texto = `\n{funcao}\n`;\n</script>"),
             format!("<script>\nfunction outra(){{\n{funcao}\n}}\n</script>"),
             format!("<script>\n{funcao}\n{funcao}\n</script>"),
+            format!("<script>\n{funcao}\nvar linkExcluirProcesso = '{var_url}';\n</script>"),
+            var_html.replace(
+                "infra_unidade_atual=110000001",
+                "infra_unidade_atual=110000002",
+            ),
             html.replace(
                 "infra_unidade_atual=110000001",
                 "infra_unidade_atual=110000002",

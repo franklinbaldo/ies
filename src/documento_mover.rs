@@ -233,7 +233,10 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
     envio: &mut V,
 ) -> Result<Movimentacao> {
     if pedido.confirmar {
-        crate::origem_de_treinamento::exigir_origem(sessao.origem)?;
+        crate::origem_de_treinamento::exigir(
+            crate::origem_de_treinamento::Escrita::DocumentoMover,
+            sessao.origem,
+        )?;
     }
     let motivo = pedido.motivo.trim();
     ensure!(!motivo.is_empty(), "Motivo obrigatório");

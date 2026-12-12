@@ -275,10 +275,12 @@ fn alterar<'a, V: EnvioDoControle>(
     colheita: &Colheita<'_>,
     envio: &mut EnvioContado<V>,
 ) -> anyhow::Result<Resultado<'a>> {
-    ensure!(
-        !alteracao.confirmar || sessao.origem() == "https://sei.test/sei",
-        "ConfirmacaoDaAlteracaoDeContatosRestritaABancada"
-    );
+    if alteracao.confirmar {
+        crate::origem_de_treinamento::exigir(
+            crate::origem_de_treinamento::Escrita::GrupoContatoAlterar,
+            sessao.origem(),
+        )?;
+    }
     ensure!(
         !alteracao.contato.trim().is_empty(),
         "Informe o nome completo do contato"

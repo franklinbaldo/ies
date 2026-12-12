@@ -75,20 +75,56 @@ fn email_protegido(hexa: &str) -> Option<String> {
 }
 
 fn destinatario(celula: Elemento<'_>) -> (String, String) {
-    let partes: Vec<_> = celula
-        .nos()
-        .filter_map(|no| match no {
-            No::Texto(texto) => Some(texto.trim().to_owned()),
-            No::Elemento(elemento) if !elemento.presente("data-cfemail") => Some(texto(elemento)),
-            _ => None,
-        })
-        .filter(|parte| !parte.is_empty())
-        .collect();
-    let conteudo = partes.join(" ");
+    let mut antes_br = Vec::new();
+    let mut depois_br = Vec::new();
+    let mut viu_br = false;
+    for no in celula.nos() {
+        match no {
+            No::Elemento(elemento) if elemento.nome() == "br" => {
+                if viu_br {
+                    antes_br.append(&mut depois_br);
+                }
+                viu_br = true;
+            }
+            No::Texto(t) => {
+                let s = t.trim();
+                if !s.is_empty() {
+                    if viu_br {
+                        depois_br.push(s.to_owned());
+                    } else {
+                        antes_br.push(s.to_owned());
+                    }
+                }
+            }
+            No::Elemento(elemento) if !elemento.presente("data-cfemail") => {
+                let s = texto(elemento);
+                if !s.is_empty() {
+                    if viu_br {
+                        depois_br.push(s);
+                    } else {
+                        antes_br.push(s);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let partes = if viu_br && !depois_br.is_empty() {
+        &depois_br
+    } else {
+        &antes_br
+    };
+    let conteudo_email = partes.join(" ");
+    let conteudo = [antes_br.join(" "), depois_br.join(" ")]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
     let email = celula
         .descendentes()
         .filter_map(|no| no.atributo("data-cfemail"))
-        .find_map(email_protegido)
+        .filter_map(email_protegido)
+        .last()
         .or_else(|| {
             celula
                 .elementos("a")
@@ -96,9 +132,9 @@ fn destinatario(celula: Elemento<'_>) -> (String, String) {
                 .find_map(|href| href.strip_prefix("mailto:").map(str::to_owned))
         })
         .or_else(|| {
-            conteudo
+            conteudo_email
                 .split_whitespace()
-                .find(|parte| parte.contains('@'))
+                .rfind(|parte| parte.contains('@'))
                 .map(|parte| parte.trim_matches(['(', ')', '<', '>']).to_owned())
         })
         .unwrap_or_default();
@@ -108,10 +144,18 @@ fn destinatario(celula: Elemento<'_>) -> (String, String) {
         .find(|titulo| !titulo.trim().is_empty())
         .map_or_else(
             || {
-                conteudo
-                    .replace(&email, "")
-                    .trim_matches(|c: char| c.is_whitespace() || ['(', ')', '-'].contains(&c))
-                    .to_owned()
+                if viu_br && !antes_br.is_empty() {
+                    antes_br.join(" ")
+                } else if !email.is_empty() && conteudo.ends_with(&email) {
+                    conteudo[..conteudo.len() - email.len()]
+                        .trim_matches(|c: char| c.is_whitespace() || ['(', ')', '-'].contains(&c))
+                        .to_owned()
+                } else {
+                    conteudo
+                        .replace(&email, "")
+                        .trim_matches(|c: char| c.is_whitespace() || ['(', ')', '-'].contains(&c))
+                        .to_owned()
+                }
             },
             |titulo| titulo.trim().to_owned(),
         );
@@ -203,6 +247,24 @@ fn mesmo_escopo(lista: &str, destino: &str) -> bool {
 }
 
 fn ler_lista(instalacao: &Instalacao, html: &HtmlServido, processo: &str) -> anyhow::Result<Lista> {
+    ler_lista_com_acao(instalacao, html, processo, ACAO)
+}
+
+pub(super) fn conferir_tela_apos_liberacao(
+    instalacao: &Instalacao,
+    html: &HtmlServido,
+    processo: &str,
+) -> anyhow::Result<()> {
+    let _ = ler_lista_com_acao(instalacao, html, processo, liberacao_oferta::ACAO)?;
+    Ok(())
+}
+
+fn ler_lista_com_acao(
+    instalacao: &Instalacao,
+    html: &HtmlServido,
+    processo: &str,
+    acao: AcaoDoSei,
+) -> anyhow::Result<Lista> {
     let dom = arvore(html);
     let mut forms = dom.com_id("frmAcessoExternoGerenciar");
     let form = forms.next().context("FormularioDeAcessoExternoAusente")?;
@@ -213,7 +275,7 @@ fn ler_lista(instalacao: &Instalacao, html: &HtmlServido, processo: &str) -> any
     let action = conferir_endereco_relativo(
         instalacao,
         form.atributo("action").context("AcaoDoFormularioAusente")?,
-        ACAO,
+        acao,
         processo,
     )?;
     let unidade = unidade_dos_links(&action).ok();
@@ -470,3 +532,22 @@ pub(crate) fn tentar_ler(cli: &Cli) -> Option<anyhow::Result<()>> {
 
 #[cfg(test)]
 mod acervo;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn confere_tela_200_apos_disponibilizacao() {
+        let instalacao = Instalacao::interpretar("https://sei.exemplo.test/sei").unwrap();
+        let hash = "a".repeat(64);
+        let pagina = format!(
+            r#"<form id="frmAcessoExternoGerenciar" action="controlador.php?acao=acesso_externo_disponibilizar&id_procedimento=10&infra_sistema=100&infra_unidade_atual=1&infra_hash={hash}"><div id="divInfraAreaTabela"><input type="hidden" id="hdnInfraNroItens" value="1"><table><caption>Lista de Disponibilizações de Acesso Externo (1 registro):</caption><tr><th></th><th>Destinatário</th><th>Unidade</th><th>Disponibilização</th><th>Validade</th><th>Visualização</th><th>Cancelamento</th><th>Ações</th></tr><tr><td><input type="checkbox" value="9"></td><td>ABACATI</td><td>TESTE</td><td>12/12/2026 10:39</td><td>13/12/2026</td><td></td><td></td><td></td></tr></table></div></form>"#,
+        );
+        let html = HtmlServido::de_teste(&pagina);
+        conferir_tela_apos_liberacao(&instalacao, &html, "10").unwrap();
+        let outro =
+            HtmlServido::de_teste(&pagina.replace("id_procedimento=10", "id_procedimento=99"));
+        assert!(conferir_tela_apos_liberacao(&instalacao, &outro, "10").is_err());
+    }
+}

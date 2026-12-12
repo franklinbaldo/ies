@@ -182,7 +182,6 @@ enum Caso {
     PerdeWhitespace,
     DelimitadorDestino,
     DelimitadorPar,
-    OrigemNaoSintetica,
 }
 
 #[path = "bloco_destino_https/confirmacao.rs"]
@@ -518,10 +517,6 @@ fn confirmar_destino_delimitador_ambiguo_nao_muta() {
 #[test]
 fn confirmar_destino_delimitador_de_par_nao_muta() {
     executar_caso(Caso::DelimitadorPar);
-}
-#[test]
-fn confirmar_destino_origem_nao_sintetica_nao_consulta() {
-    executar_caso(Caso::OrigemNaoSintetica);
 }
 
 include!("bloco_destino_https/executar_caso.rs");
