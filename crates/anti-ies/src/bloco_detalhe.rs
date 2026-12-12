@@ -218,7 +218,7 @@ fn lupa_processual(ofertas: &[(Tipo, blocos::Linha)]) -> Resposta {
         };
         write!(
             html,
-            "<tr><td><input type='radio' name='rdoBloco' value='{}'></td><td>{}</td><td>{rotulo}</td><td></td><td>{}</td></tr>",
+            "<tr><td><input type='radio' name='chkInfraItem' value='{}'></td><td>{}</td><td>{rotulo}</td><td></td><td>{}</td></tr>",
             escapar(&linha.numero),
             escapar(&linha.numero),
             escapar(&linha.descricao)

@@ -127,3 +127,66 @@ fn modelo_com_confirmacao_sem_nivel_recusa_antes_da_sessao() {
     assert_eq!(trilha, [] as [std::string::String; 0]);
     assert_eq!(quantidade, 1);
 }
+
+#[test]
+fn texto_padrao_com_confirmacao_cria_documento_no_anti_ies() {
+    let mut previa = criar(false);
+    previa.extend(["--texto-padrao", "Minuta Padrão & B"]);
+    let mut confirmacao = criar(true);
+    confirmacao.extend(["--texto-padrao", "Minuta Padrão & B"]);
+    let (saidas, trilha, quantidade) = executar(&[&previa, &confirmacao], false);
+    assert_eq!(saidas[0].status.code(), Some(0));
+    assert_eq!(
+        saidas[1].status.code(),
+        Some(0),
+        "stderr={} trilha={trilha:?}",
+        String::from_utf8_lossy(&saidas[1].stderr)
+    );
+    let resultado = json(&saidas[1]);
+    assert_eq!(resultado["numero_sei"], "1000002");
+    assert_eq!(resultado["confirmado"], true);
+    assert_eq!(resultado["texto_padrao"]["id"], "007");
+    assert_eq!(resultado["texto_padrao"]["nome"], "Minuta Padrão & B");
+    assert_eq!(quantidade, 2);
+    assert_eq!(
+        trilha
+            .iter()
+            .filter(|pedido| pedido.starts_with("POST documento_gerar:"))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn modelo_com_confirmacao_cria_documento_no_anti_ies() {
+    let mut confirmacao = criar(true);
+    confirmacao.extend(["--modelo", "1000001"]);
+    let (saidas, trilha, quantidade) = executar(&[&confirmacao], false);
+    assert_eq!(
+        saidas[0].status.code(),
+        Some(0),
+        "stderr={} trilha={trilha:?}",
+        String::from_utf8_lossy(&saidas[0].stderr)
+    );
+    let resultado = json(&saidas[0]);
+    assert_eq!(resultado["numero_sei"], "1000002");
+    assert_eq!(resultado["modelo_solicitado"], "1000001");
+    assert_eq!(resultado["confirmado"], true);
+    assert_eq!(quantidade, 2);
+    assert_eq!(
+        trilha
+            .iter()
+            .filter(|pedido| pedido.starts_with("POST documento_gerar:"))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn modelo_inexistente_recusa_criacao_no_anti_ies() {
+    let mut confirmacao = criar(true);
+    confirmacao.extend(["--modelo", "9999999"]);
+    let (saidas, _trilha, quantidade) = executar(&[&confirmacao], false);
+    assert_eq!(saidas[0].status.code(), Some(1));
+    assert_eq!(quantidade, 1);
+}

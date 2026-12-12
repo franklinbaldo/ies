@@ -53,3 +53,72 @@ pub(super) fn pagina_do_processo(
     html.push_str("</ul></body></html>");
     Resposta::html(html)
 }
+
+pub(super) fn validar_texto_inicial(
+    corpo: &str,
+    banco: &Connection,
+    origem: &Instalacao,
+    cenario: &str,
+) -> Result<(), Estado> {
+    match super::campo_formulario_unico(corpo, "rdoTextoInicial").as_deref() {
+        Some("N") => Ok(()),
+        None => {
+            if corpo
+                .split('&')
+                .any(|campo| campo.split('=').next() == Some("rdoTextoInicial"))
+            {
+                Err(Estado::RequisicaoInvalida)
+            } else {
+                Ok(())
+            }
+        }
+        Some("T") => {
+            let Some(id) =
+                super::campo_formulario_unico(corpo, "hdnIdTextoPadrao").filter(|v| !v.is_empty())
+            else {
+                return Err(Estado::RequisicaoInvalida);
+            };
+            let Some(nome) =
+                super::campo_formulario_unico(corpo, "txtTextoPadrao").filter(|v| !v.is_empty())
+            else {
+                return Err(Estado::RequisicaoInvalida);
+            };
+            let Ok(Some(controle)) = iesei::banco_cassettes::ler(banco, origem, cenario) else {
+                return Err(Estado::RequisicaoInvalida);
+            };
+            let Ok(textos) =
+                modelo::textos_padrao(banco, origem, cenario, controle.unidade.as_str())
+            else {
+                return Err(Estado::DadosInsuficientes);
+            };
+            if textos.iter().any(|t| t.id == id && t.nome == nome) {
+                Ok(())
+            } else {
+                Err(Estado::RequisicaoInvalida)
+            }
+        }
+        Some("D") => {
+            let Some(protocolo) =
+                super::campo_formulario_unico(corpo, "txtProtocoloDocumentoTextoBase")
+                    .filter(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
+            else {
+                return Err(Estado::RequisicaoInvalida);
+            };
+            let trimmed = protocolo.trim_start_matches('0');
+            let normalizado = if trimmed.is_empty() { "0" } else { trimmed };
+            let existe: bool = banco
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM documento_simulado WHERE origem=?1 AND cenario=?2 AND ltrim(numero, '0')=?3)",
+                    rusqlite::params![origem.url_base(), cenario, normalizado],
+                    |r| r.get(0),
+                )
+                .map_err(|_| Estado::DadosInsuficientes)?;
+            if existe {
+                Ok(())
+            } else {
+                Err(Estado::RequisicaoInvalida)
+            }
+        }
+        _ => Err(Estado::RequisicaoInvalida),
+    }
+}
