@@ -6,7 +6,7 @@ use crate::acao_do_sei::AcaoDoSei;
 use crate::bloco;
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDeSessao, OperacaoDeFormulario,
-    ResultadoDoEnvio, SubmissaoDerivada, TelaServida, derivar_submissao,
+    RespostaDoEnvio, ResultadoDoEnvio, SubmissaoDerivada, TelaServida, derivar_submissao,
 };
 use crate::instalacao::Instalacao;
 use crate::tela_html::arvore;
@@ -75,4 +75,67 @@ pub(in crate::bloco_cli) fn derivar_filtro(
         Some(unidade),
         &campos,
     )?)
+}
+
+pub(in crate::bloco_cli) fn derivar_filtro_padrao(
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    unidade: &str,
+) -> anyhow::Result<SubmissaoDerivada> {
+    anyhow::ensure!(
+        bloco::escopo_lista_assinatura(tela.html, true),
+        FalhaLeitura::NaoConfirmado
+    );
+    let dom = arvore(tela.html);
+    let form = crate::formulario_web::localizar_formulario(&dom, FILTRAR.formulario)?;
+    let mut campos = vec![
+        ("txtPalavrasPesquisaBloco", ""),
+        ("selGrupoBloco", ""),
+        ("selUnidadeGeradora", ""),
+        ("hdnInfraPaginaAtual", "0"),
+    ];
+    for nome in &ESTADOS[..4] {
+        let no = form
+            .descendentes()
+            .find(|no| no.atributo("name") == Some(nome))
+            .ok_or(FalhaLeitura::NaoConfirmado)?;
+        campos.push((nome, no.atributo("value").unwrap_or("on")));
+    }
+    Ok(derivar_submissao(
+        &FILTRAR,
+        instalacao,
+        tela,
+        Some(unidade),
+        &campos,
+    )?)
+}
+
+pub(in crate::bloco_cli) fn restaurar_se_real<V: super::super::EnvioDoControle>(
+    abertura: &mut super::super::abertura::Abertura<'_, '_, V>,
+    instalacao: &Instalacao,
+    url: &str,
+    html: &crate::tela_html::HtmlServido,
+    unidade: &str,
+) -> anyhow::Result<()> {
+    if super::super::oferta_lista::eh_sintetica(abertura.sessao.origem()) {
+        return Ok(());
+    }
+    let restaurar = derivar_filtro_padrao(
+        instalacao,
+        &TelaServida {
+            url,
+            html,
+            codificacao: crate::formulario_web::CodificacaoDaTela::Iso88591,
+        },
+        unidade,
+    )?;
+    let RespostaDoEnvio::Html(_) = crate::formulario_web::enviar_submissao_via(
+        restaurar,
+        abertura.sessao.cookie(),
+        |s, c| abertura.envio.post(s, c),
+    )?
+    else {
+        return Err(FalhaLeitura::NaoConfirmado.into());
+    };
+    Ok(())
 }

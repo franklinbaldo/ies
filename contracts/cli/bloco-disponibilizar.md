@@ -1,18 +1,19 @@
 ---
 type: CommandContract
 title: Disponibilizar bloco de assinatura
-description: Prévia e confirmação sintéticas da disponibilização de bloco de assinatura com releitura semântica
+description: Prévia e confirmação da disponibilização de bloco de assinatura com releitura semântica
 operation: bloco.disponibilizar
 command: ies bloco disponibilizar BLOCO [--confirmar]
 effect: write
-implementation: partial
+implementation: full
 ---
 
 # ies bloco disponibilizar
 
-Somente bancada sintética reservada, inclusive a prévia. Recusar
-outras origens antes de rede. Não há homologação PEN3 nem autorização
-para o SEI real. A ação e o formulário sintéticos não são wire capturado.
+Disponível para produção após validação nas 6 instalações de treinamento
+alcançáveis (`PEN1`–`PEN4`, `UFRJ`, `GO`; `UnB` `NOT_RUN`) e na bancada sintética.
+No SEI real, envia `frmBlocoLista` para `bloco_disponibilizar` conforme o `onclick`
+e script publicados na linha; na bancada sintética usa o formulário dedicado.
 
 A lista completa de assinatura permite selecionar exatamente uma
 identidade numérica, conservando a grafia lexical do identificador

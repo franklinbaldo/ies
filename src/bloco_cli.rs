@@ -24,6 +24,7 @@ mod devolver;
 mod disponibilizar;
 mod documentos;
 mod excluir;
+mod oferta_lista;
 mod paginacao;
 mod reabrir;
 mod resolucao;

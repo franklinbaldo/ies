@@ -2,6 +2,7 @@ use super::destinos::{
     cadastro::{self, CadastroConfirmacao},
     confirmacao::ler_detalhe,
 };
+use super::oferta_lista;
 use super::{EnvioDoControle, EnvioHttps, FalhaLeitura, ReferenciasDaSessao, abertura::Abertura};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::colheita_do_controle::Colheita;
@@ -12,16 +13,16 @@ use crate::formulario_web::{
     derivar_submissao, enviar_submissao_via,
 };
 use crate::instalacao::Instalacao;
+use crate::origem_de_treinamento::Escrita;
 use crate::tela_html::arvore;
 use crate::{
     Cli,
-    bloco::{ListaDeBlocos, TipoBloco},
+    bloco::{self, ListaDeBlocos, TipoBloco},
     bloco_detalhe::BlocoDetalhado,
     bloco_estado::EstadoDoBloco,
     configuracao, transporte,
 };
 
-const ORIGEM: &str = "https://sei.test/sei";
 const ACAO: AcaoDoSei = AcaoDoSei::BlocoAssinaturaDisponibilizarSintetico;
 const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
     acao: ACAO,
@@ -41,7 +42,7 @@ const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
 struct Foto {
     unidade: String,
     lista: ListaDeBlocos,
-    cadastro: CadastroConfirmacao,
+    cadastro: Option<CadastroConfirmacao>,
     detalhe: BlocoDetalhado,
 }
 
@@ -119,12 +120,15 @@ fn observar<V: EnvioDoControle>(
     inicial: bool,
     envio: &mut V,
 ) -> anyhow::Result<Observado> {
+    let eh_sintetica = oferta_lista::eh_sintetica(sessao.origem());
     let mut abertura = Abertura::nova(sessao, colheita, envio);
     let (unidade, lista_aberta) = abertura.lista(TipoBloco::Assinatura, esperada)?;
     let url_lista = lista_aberta.tela.url.clone();
     let lista = lista_aberta.lista;
     let instalacao = lista_aberta.tela.instalacao;
     let cookie = sessao.cookie().valor()?;
+    let codificacao = crate::pagina_do_controle::codificacao_da_tela(&lista_aberta.tela.mime)
+        .ok_or(FalhaLeitura::NaoConfirmado)?;
     let numero = selecionar(&lista.lista, alvo)?;
     anyhow::ensure!(lexical.is_none_or(|n| n == numero), "IdentidadeDoBloco");
     if inicial {
@@ -138,34 +142,67 @@ fn observar<V: EnvioDoControle>(
         );
     }
     // Cadastro tem link independente de disponibilizar. Sua presença NÃO autoriza a escrita.
-    let url = lista.url_de_alteracao(&instalacao, &url_lista, &numero)?;
-    let html = transporte::decodificar_resposta(envio.get(&url, cookie)?)?;
-    let cadastro = cadastro::ler_confirmacao(&html, &numero);
+    let cadastro = match lista.url_de_alteracao(&instalacao, &url_lista, &numero) {
+        Ok(url) => {
+            let html = transporte::decodificar_resposta(envio.get(&url, cookie)?)?;
+            Some(cadastro::ler_confirmacao(&html, &numero)?)
+        }
+        Err(bloco::ErroBloco::LinkDeBlocosAusente) if !inicial && !eh_sintetica => None,
+        Err(erro) => return Err(erro.into()),
+    };
     // Mesmo se cadastro não for válido, tentar detalhe independente.
-    let detalhe = ler_detalhe(&instalacao, &url_lista, &lista, &numero, cookie, envio);
-    let (cadastro, detalhe) = (cadastro?, detalhe?);
+    let detalhe = ler_detalhe(&instalacao, &url_lista, &lista, &numero, cookie, envio)?;
     let submissao = if inicial {
         anyhow::ensure!(
             detalhe.estado == EstadoDoBloco::Gerado
                 && !detalhe.itens.is_empty()
-                && !cadastro.destinos.is_empty(),
+                && cadastro.as_ref().is_some_and(|c| !c.destinos.is_empty()),
             "BlocoNaoElegivel"
         );
-        let url = lista.url_de_disponibilizacao(&instalacao, &url_lista, &numero)?;
-        let resposta = envio.get(&url, cookie)?;
-        let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime)
-            .ok_or(FalhaLeitura::NaoConfirmado)?;
-        let html = transporte::decodificar_resposta(resposta)?;
-        Some(derivar(
-            &instalacao,
-            &TelaServida {
-                url: &url,
-                html: &html,
-                codificacao,
-            },
-            &unidade,
-            &numero,
-        )?)
+        match lista.url_de_disponibilizacao(&instalacao, &url_lista, &numero) {
+            Ok(url) => {
+                let resposta = envio.get(&url, cookie)?;
+                let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime)
+                    .ok_or(FalhaLeitura::NaoConfirmado)?;
+                let html = transporte::decodificar_resposta(resposta)?;
+                Some(derivar(
+                    &instalacao,
+                    &TelaServida {
+                        url: &url,
+                        html: &html,
+                        codificacao,
+                    },
+                    &unidade,
+                    &numero,
+                )?)
+            }
+            Err(bloco::ErroBloco::LinkDeBlocosAusente) if !eh_sintetica => {
+                let oferta = oferta_lista::extrair_oferta_na_linha(
+                    &lista_aberta.tela.html,
+                    &lista,
+                    &instalacao,
+                    &url_lista,
+                    &numero,
+                    "acaoDisponibilizar",
+                    ACAO,
+                    AcaoDoSei::BlocoDisponibilizar,
+                )?;
+                Some(oferta_lista::derivar_submissao_na_lista(
+                    &instalacao,
+                    &TelaServida {
+                        url: &url_lista,
+                        html: &lista_aberta.tela.html,
+                        codificacao,
+                    },
+                    &unidade,
+                    &numero,
+                    oferta.action(),
+                    AcaoDoSei::BlocoDisponibilizar,
+                    EstadoDoProcesso::BlocoDisponibilizado,
+                )?)
+            }
+            Err(erro) => return Err(erro.into()),
+        }
     } else {
         // Ausência estrita da ação, não qualquer erro de resolver uma ação presente.
         anyhow::ensure!(
@@ -202,7 +239,8 @@ fn executar_via<V: EnvioDoControle>(
     confirmar: bool,
     envio: &mut V,
 ) -> anyhow::Result<Recibo> {
-    anyhow::ensure!(sessao.origem() == ORIGEM, "OrigemNaoSintetica");
+    oferta_lista::exigir_escrita_ou_sintetica(Escrita::BlocoDisponibilizar, sessao.origem())?;
+    let eh_sintetica = oferta_lista::eh_sintetica(sessao.origem());
     let Observado {
         foto: mut esperada,
         submissao,
@@ -215,13 +253,13 @@ fn executar_via<V: EnvioDoControle>(
         let RespostaDoEnvio::Redirecionamento(r) = resposta else {
             return Err(efeito_incerto());
         };
-        // Aceite sintético exato; nunca seguir Location. Releitura inclusive se 302 sem efeito.
-        let location_ok = r.localizacao().is_some_and(|l| {
-            l == format!(
-                "controlador.php?acao=bloco_assinatura_listar&acao_origem={}",
-                ACAO.como_na_url()
-            )
-        });
+        let location_ok = oferta_lista::location_lista_aceita(
+            r.localizacao(),
+            ACAO,
+            AcaoDoSei::BlocoDisponibilizar,
+            Some(&numero),
+            eh_sintetica,
+        );
         let depois = observar(
             sessao,
             colheita,
@@ -240,6 +278,9 @@ fn executar_via<V: EnvioDoControle>(
             .ok_or_else(efeito_incerto)?;
         linha.estado = EstadoDoBloco::Disponibilizado;
         esperada.detalhe.estado = EstadoDoBloco::Disponibilizado;
+        if !eh_sintetica && depois.foto.cadastro.is_none() {
+            esperada.cadastro = None;
+        }
         if !location_ok || depois.foto != esperada {
             return Err(efeito_incerto());
         }
@@ -270,7 +311,7 @@ pub(super) fn executar(cli: &Cli, alvo: u64, confirmar: bool) -> anyhow::Result<
         println!("{}", serde_json::to_string_pretty(&recibo)?);
     } else if confirmar {
         println!(
-            "IES: bloco {} da unidade {} disponibilizado e conferido na bancada sintética.",
+            "IES: bloco {} da unidade {} disponibilizado e conferido.",
             recibo.bloco, recibo.unidade
         );
     } else {

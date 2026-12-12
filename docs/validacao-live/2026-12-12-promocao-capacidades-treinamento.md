@@ -57,3 +57,26 @@ Adaptações implementadas mantendo compatibilidade com a bancada sintética:
 | `marcador desativar` (prévia e `--confirmar`) | PASS | PASS | PASS | PASS | PASS | PASS | NOT_RUN |
 | `marcador reativar` (prévia e `--confirmar`) | PASS | PASS | PASS | PASS | PASS | PASS | NOT_RUN |
 | `marcador excluir` (prévia e `--confirmar`) | PASS | PASS | PASS | PASS | PASS | PASS | NOT_RUN |
+
+## `ies bloco disponibilizar | cancelar-disponibilizacao | devolver | concluir | reabrir | excluir`
+
+### Ajustes implementados
+- **Submissões inline via `frmBlocoLista` (`src/bloco_cli/oferta_lista.rs`, `src/bloco.rs`, `src/bloco/escopo.rs`)**: extração da função JS declarada (`acaoDisponibilizar`, `acaoCancelarDisponibilizacao`, `acaoRetornarBloco`, `acaoConcluir`, `acaoExcluir`) sem `href`, validação de oferta lexical na linha, envio único com filtros padrão e aceite de `Location` real (`acao=bloco_assinatura_listar&acao_origem=bloco_*`, com `#ID-<bloco>` opcional).
+- **Disponibilização / Cancelamento (`src/bloco_cli/disponibilizar.rs`, `src/bloco_cli/cancelar_disponibilizacao.rs`)**: no SEI real, blocos no estado `Disponibilizado` ocultam o link `bloco_assinatura_alterar`, então a releitura pós-disponibilização trata `cadastro` como opcional no estado `Disponibilizado` e o cancelamento exige o retorno do link `bloco_assinatura_alterar` e dos destinos no estado `Gerado`.
+- **Reabertura e restauração de filtro (`src/bloco_cli/reabrir.rs`, `src/bloco_cli/concluir/filtro.rs`, `src/bloco_cli/concluir/confirmacao.rs`, `src/bloco_cli/excluir.rs`)**: aceita a query de `bloco_reabrir` do SEI real com 7 parâmetros e restaura automaticamente `chkSinEstadoConcluido` desmarcado ao final das consultas/escritas no SEI real para preservar o perfil padrão da sessão.
+- **Devolução paginada (`src/bloco_cli/devolver.rs`, `src/bloco_cli/devolver/confirmacao.rs`)**: suporta caixas receptoras paginadas acima de 50 blocos no SEI real (como `SEAD/CDE-09516` no `GO`, com 3.055 blocos), conferindo redução do total declarado e preservação do prefixo visível sem o bloco devolvido.
+- **Promoção (`src/origem_de_treinamento.rs`)**: promovidas `BlocoDisponibilizar`, `BlocoCancelarDisponibilizacao`, `BlocoDevolver`, `BlocoConcluir`, `BlocoReabrir`, `BlocoExcluir`.
+
+### Resultados ao vivo (prévia + `--confirmar` + releitura, resíduo zero)
+
+| Instalação | `disponibilizar` | `cancelar-disponibilizacao` | `devolver` | `concluir` | `reabrir` | `excluir` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `UNB` | `NOT_RUN` (rede `000ERR`) | `NOT_RUN` (rede `000ERR`) | `NOT_RUN` (rede `000ERR`) | `NOT_RUN` (rede `000ERR`) | `NOT_RUN` (rede `000ERR`) | `NOT_RUN` (rede `000ERR`) |
+| `PEN1` | **PASS** (bloco `73`) | **PASS** (bloco `73`) | `N/A` (usuário monounidade `TESTE`) | **PASS** (bloco `73`) | **PASS** (bloco `73`) | **PASS** (bloco `73`) |
+| `PEN2` | **PASS** (bloco `12`) | **PASS** (bloco `12`) | `N/A` (usuário monounidade `TESTE`) | **PASS** (bloco `12`) | **PASS** (bloco `12`) | **PASS** (bloco `12`) |
+| `PEN3` | **PASS** (bloco `19`) | **PASS** (bloco `19`) | `N/A` (usuário monounidade `TESTE`) | **PASS** (bloco `19`) | **PASS** (bloco `19`) | **PASS** (bloco `19`) |
+| `PEN4` | **PASS** (bloco `10`) | **PASS** (bloco `10`) | `N/A` (usuário monounidade `TESTE`) | **PASS** (bloco `10`) | **PASS** (bloco `10`) | **PASS** (bloco `10`) |
+| `UFRJ` | **PASS** (bloco `503`) | **PASS** (bloco `503`) | **PASS** (`PR-P` → `ADCENTRAL`, bloco `503`) | **PASS** (bloco `503`) | **PASS** (bloco `503`) | **PASS** (bloco `503`) |
+| `GO` | **PASS** (bloco `275417`) | **PASS** (bloco `275417`) | **PASS** (`CGE/GETEC-18153` → `SEAD/CDE-09516`, bloco `275418`) | **PASS** (bloco `275417`) | **PASS** (bloco `275417`) | **PASS** (bloco `275417`) |
+
+Todos os blocos, documentos e processos temporários usados nos testes foram excluídos ao término.

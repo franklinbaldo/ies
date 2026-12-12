@@ -1,4 +1,5 @@
 //! Exclusão singular de bloco de assinatura vazio, exclusivamente na bancada.
+use super::oferta_lista;
 use super::{EnvioDoControle, EnvioHttps, FalhaLeitura, ReferenciasDaSessao, abertura::Abertura};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::bloco::{self, BlocoLido, TipoBloco};
@@ -6,12 +7,12 @@ use crate::bloco_estado::EstadoDoBloco;
 use crate::colheita_do_controle::Colheita;
 use crate::formulario_web::{RespostaDoEnvio, TelaServida, enviar_submissao_via};
 use crate::indice_local::IndiceLocal;
+use crate::origem_de_treinamento::Escrita;
 use crate::tela_html::arvore;
 use crate::{Cli, configuracao, controle_contexto};
 
 mod derivacao;
 
-const ACAO: AcaoDoSei = AcaoDoSei::BlocoAssinaturaExcluirSintetico;
 const AVISO: &str =
     "Exclusão não confirmada; a escrita pode ter ocorrido. Consulte antes de repetir";
 
@@ -67,14 +68,23 @@ fn reler<V: EnvioDoControle>(
         },
         unidade,
     )?;
+    let url_filtro = filtro.url().to_owned();
     let resposta = enviar_submissao_via(filtro, abertura.sessao.cookie(), |s, c| {
         abertura.envio.post(s, c)
     })?;
     let RespostaDoEnvio::Html(filtrada) = resposta else {
         return Err(FalhaLeitura::NaoConfirmado.into());
     };
-    conferir_unidade(&filtrada, unidade)?;
-    ausencia_integral(&filtrada, numero)
+    let conferido =
+        conferir_unidade(&filtrada, unidade).and_then(|()| ausencia_integral(&filtrada, numero));
+    let _ = super::concluir::filtro::restaurar_se_real(
+        abertura,
+        &tela.instalacao,
+        &url_filtro,
+        &filtrada,
+        unidade,
+    );
+    conferido
 }
 
 fn executar_via<V: EnvioDoControle>(
@@ -84,10 +94,8 @@ fn executar_via<V: EnvioDoControle>(
     confirmar: bool,
 ) -> anyhow::Result<Recibo> {
     let sessao = abertura.sessao;
-    anyhow::ensure!(
-        sessao.origem() == "https://sei.test/sei",
-        FalhaLeitura::NaoConfirmado
-    );
+    oferta_lista::exigir_escrita_ou_sintetica(Escrita::BlocoExcluir, sessao.origem())?;
+    let eh_sintetica = oferta_lista::eh_sintetica(sessao.origem());
     let (unidade, aberta) = abertura.lista(TipoBloco::Assinatura, esperada)?;
     let tela = aberta.tela;
     let cookie = sessao.cookie().valor()?;
@@ -105,31 +113,16 @@ fn executar_via<V: EnvioDoControle>(
         item.estado == EstadoDoBloco::Gerado,
         FalhaLeitura::NaoConfirmado
     );
-    let href = lista.href_do_bloco(numero)?;
-    let dom = arvore(&tela.html);
-    let tabela = dom
-        .com_id("tblBlocos")
-        .next()
-        .ok_or(FalhaLeitura::NaoConfirmado)?;
-    let mut linhas = tabela.elementos("tr").filter(|linha| {
-        linha
-            .elementos("a")
-            .any(|a| a.atributo("href") == Some(href))
-    });
-    let linha = linhas.next().ok_or(FalhaLeitura::NaoConfirmado)?;
-    anyhow::ensure!(linhas.next().is_none(), FalhaLeitura::NaoConfirmado);
-    let mut ofertas = linha.elementos("a").filter(|a| {
-        a.atributo("onclick")
-            .is_some_and(|v| v.contains("acaoExcluir"))
-    });
-    let oferta = ofertas.next().ok_or(FalhaLeitura::NaoConfirmado)?;
-    let esperado = format!("acaoExcluir('{numero}');");
-    anyhow::ensure!(
-        oferta.atributo("onclick") == Some(esperado.as_str()) && ofertas.next().is_none(),
-        FalhaLeitura::NaoConfirmado
-    );
-    let action = oferta.atributo("href").ok_or(FalhaLeitura::NaoConfirmado)?;
-    bloco::resolver_link(&tela.instalacao, &tela.url, action, ACAO, None)?;
+    let oferta = oferta_lista::extrair_oferta_na_linha(
+        &tela.html,
+        &lista,
+        &tela.instalacao,
+        &tela.url,
+        numero,
+        "acaoExcluir",
+        AcaoDoSei::BlocoAssinaturaExcluirSintetico,
+        AcaoDoSei::BlocoExcluir,
+    )?;
     let submissao = derivacao::derivar(
         &tela.instalacao,
         &TelaServida {
@@ -139,7 +132,7 @@ fn executar_via<V: EnvioDoControle>(
         },
         &unidade,
         numero,
-        action,
+        &oferta,
     )?;
     let detalhe = super::destinos::confirmacao::ler_detalhe(
         &tela.instalacao,
@@ -159,7 +152,13 @@ fn executar_via<V: EnvioDoControle>(
         let aceite = matches!(
             resposta,
             Ok(RespostaDoEnvio::Redirecionamento(r))
-                if r.localizacao() == Some("controlador.php?acao=bloco_assinatura_listar&acao_origem=bloco_assinatura_excluir_sintetico")
+                if oferta_lista::location_lista_aceita(
+                    r.localizacao(),
+                    AcaoDoSei::BlocoAssinaturaExcluirSintetico,
+                    AcaoDoSei::BlocoExcluir,
+                    Some(numero),
+                    eh_sintetica,
+                )
         );
         reler(&mut abertura, &unidade, numero).map_err(|e| e.context(AVISO))?;
         anyhow::ensure!(

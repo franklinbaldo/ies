@@ -91,7 +91,9 @@ struct LinksDaLinha {
     detalhe: String,
     alteracao: Vec<String>,
     disponibilizacao: Vec<String>,
+    disponibilizacao_script: Vec<String>,
     cancelamento_disponibilizacao: Vec<String>,
+    cancelamento_disponibilizacao_script: Vec<String>,
 }
 impl ListaComLinks {
     fn links_do_bloco(&self, numero: &str) -> Result<&LinksDaLinha, ErroBloco> {
@@ -112,7 +114,8 @@ impl ListaComLinks {
     }
 
     pub(crate) fn sem_acao_disponibilizar(&self, numero: &str) -> Result<bool, ErroBloco> {
-        Ok(self.links_do_bloco(numero)?.disponibilizacao.is_empty())
+        let links = self.links_do_bloco(numero)?;
+        Ok(links.disponibilizacao.is_empty() && links.disponibilizacao_script.is_empty())
     }
 
     pub(crate) fn url_de_disponibilizacao(
@@ -138,10 +141,9 @@ impl ListaComLinks {
         &self,
         numero: &str,
     ) -> Result<bool, ErroBloco> {
-        Ok(self
-            .links_do_bloco(numero)?
-            .cancelamento_disponibilizacao
-            .is_empty())
+        let links = self.links_do_bloco(numero)?;
+        Ok(links.cancelamento_disponibilizacao.is_empty()
+            && links.cancelamento_disponibilizacao_script.is_empty())
     }
 
     pub(crate) fn url_de_cancelamento_disponibilizacao(
@@ -314,6 +316,13 @@ fn ler_linhas(
             .filter(|href| menciona_acao(href, AcaoDoSei::BlocoAssinaturaDisponibilizarSintetico))
             .map(str::to_owned)
             .collect();
+        let disponibilizacao_script = no
+            .elementos("a")
+            .filter(|a| a.atributo("href").is_none())
+            .filter_map(|a| a.atributo("onclick"))
+            .filter(|js| js.contains("acaoDisponibilizar"))
+            .map(str::to_owned)
+            .collect();
         let cancelamento_disponibilizacao = no
             .elementos("a")
             .filter_map(|a| a.atributo("href"))
@@ -325,11 +334,20 @@ fn ler_linhas(
             })
             .map(str::to_owned)
             .collect();
+        let cancelamento_disponibilizacao_script = no
+            .elementos("a")
+            .filter(|a| a.atributo("href").is_none())
+            .filter_map(|a| a.atributo("onclick"))
+            .filter(|js| js.contains("acaoCancelarDisponibilizacao"))
+            .map(str::to_owned)
+            .collect();
         links.push(LinksDaLinha {
             detalhe: href,
             alteracao,
             disponibilizacao,
+            disponibilizacao_script,
             cancelamento_disponibilizacao,
+            cancelamento_disponibilizacao_script,
         });
         itens.push(BlocoLido {
             numero,
@@ -358,74 +376,8 @@ fn lista_vazia(dom: &crate::tela_html::Documento) -> bool {
         && texto_do_elemento(area) == LISTA_VAZIA
 }
 
-/// Perfil testemunhado em PEN3 e UFRJ: consulta dos próprios blocos,
-/// sem restrição de grupo, geradora ou palavras, nos estados não concluídos.
-/// Não representa o cadastro global.
-pub(crate) fn escopo_criacao(html: &crate::tela_html::HtmlServido) -> bool {
-    escopo_lista_assinatura(html, false)
-}
-
-pub(crate) fn escopo_lista_assinatura(
-    html: &crate::tela_html::HtmlServido,
-    inclui_concluidos: bool,
-) -> bool {
-    let dom = crate::tela_html::arvore(html);
-    let mut forms = dom.com_id("frmBlocoLista");
-    let Some(form) = forms.next() else {
-        return false;
-    };
-    if form.nome() != "form" || forms.next().is_some() {
-        return false;
-    }
-    let controle = |nome: &str| {
-        let mut nos = form
-            .descendentes()
-            .filter(|no| no.atributo("name") == Some(nome));
-        let no = nos.next()?;
-        (nos.next().is_none() && !no.presente("disabled")).then_some(no)
-    };
-    let select_vazio = |nome: &str| {
-        controle(nome).is_some_and(|no| {
-            if no.nome() != "select" || no.presente("multiple") {
-                return false;
-            }
-            let mut selecionadas = no.elementos("option").filter(|o| o.presente("selected"));
-            selecionadas
-                .next()
-                .is_some_and(|o| o.atributo("value") == Some("") && !o.presente("disabled"))
-                && selecionadas.next().is_none()
-        })
-    };
-    let valor = |nome: &str, esperado: &str| {
-        controle(nome).is_some_and(|no| {
-            no.nome() == "input"
-                && no.atributo("type") != Some("checkbox")
-                && no.atributo("value") == Some(esperado)
-        })
-    };
-    select_vazio("selGrupoBloco")
-        && select_vazio("selUnidadeGeradora")
-        && valor("txtPalavrasPesquisaBloco", "")
-        && valor("hdnMeusBlocos", "T")
-        && [
-            ("chkSinPrioridade", false),
-            ("chkSinRevisao", false),
-            ("chkSinComentario", false),
-            ("chkSinEstadoGerado", true),
-            ("chkSinEstadoDisponibilizado", true),
-            ("chkSinEstadoRecebido", true),
-            ("chkSinEstadoRetornado", true),
-            ("chkSinEstadoConcluido", inclui_concluidos),
-        ]
-        .into_iter()
-        .all(|(nome, marcado)| {
-            controle(nome).is_some_and(|no| {
-                no.nome() == "input"
-                    && no.atributo("type") == Some("checkbox")
-                    && no.presente("checked") == marcado
-            })
-        })
-}
+mod escopo;
+pub(crate) use escopo::{escopo_criacao, escopo_lista_assinatura};
 
 pub(crate) fn ler_lista(
     html: &crate::tela_html::HtmlServido,

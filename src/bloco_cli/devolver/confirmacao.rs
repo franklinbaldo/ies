@@ -79,12 +79,26 @@ pub(super) fn executar<V: EnvioDoControle>(
     numero: &str,
     submissao: SubmissaoDerivada,
 ) -> anyhow::Result<()> {
+    let era_unica_pagina = esperada.itens.len() == esperada.total_declarado;
+    let total_esperado = esperada
+        .total_declarado
+        .checked_sub(1)
+        .ok_or_else(efeito_incerto)?;
+    let prefixo_antes: Vec<_> = esperada
+        .itens
+        .iter()
+        .filter(|b| b.numero != numero)
+        .cloned()
+        .collect();
     esperada.itens.retain(|b| b.numero != numero);
-    esperada.total_declarado = esperada.itens.len();
-    esperada.faixa_observada = (esperada.total_declarado > 0).then_some(crate::legenda::Faixa {
-        inicio: 1,
-        fim: esperada.total_declarado,
-    });
+    if era_unica_pagina {
+        esperada.total_declarado = total_esperado;
+        esperada.faixa_observada = (total_esperado > 0).then_some(crate::legenda::Faixa {
+            inicio: 1,
+            fim: total_esperado,
+        });
+    }
+    let eh_sintetica = super::oferta_lista::eh_sintetica(abertura.sessao.origem());
     let resposta = enviar_submissao_via(submissao, abertura.sessao.cookie(), |s, c| {
         abertura.envio.post(s, c)
     })
@@ -92,12 +106,13 @@ pub(super) fn executar<V: EnvioDoControle>(
     let RespostaDoEnvio::Redirecionamento(r) = resposta else {
         return Err(efeito_incerto());
     };
-    let aceite = r.localizacao().is_some_and(|l| {
-        l == format!(
-            "controlador.php?acao=bloco_assinatura_listar&acao_origem={}",
-            ACAO.como_na_url()
-        )
-    });
+    let aceite = super::oferta_lista::location_lista_aceita(
+        r.localizacao(),
+        ACAO,
+        AcaoDoSei::BlocoRetornar,
+        Some(numero),
+        eh_sintetica,
+    );
     let depois = super::super::ler_tipado(
         abertura,
         Some(unidade),
@@ -109,7 +124,16 @@ pub(super) fn executar<V: EnvioDoControle>(
     let super::super::Leitura::Lista(lista) = depois.leitura else {
         return Err(efeito_incerto());
     };
-    if !aceite || depois.unidade != unidade || lista != esperada {
+    let lista_ok = if era_unica_pagina {
+        lista == esperada
+    } else {
+        !eh_sintetica
+            && lista.tipo == esperada.tipo
+            && lista.total_declarado == total_esperado
+            && !lista.itens.iter().any(|b| b.numero == numero)
+            && lista.itens.starts_with(&prefixo_antes)
+    };
+    if !aceite || depois.unidade != unidade || !lista_ok {
         return Err(efeito_incerto());
     }
     Ok(())

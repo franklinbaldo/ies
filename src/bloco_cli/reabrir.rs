@@ -1,5 +1,6 @@
 //! Candidato posterior a #967: cliente de reabertura sintética.
 //! Compor com backend Polvo R501. Não é replay do SEI real.
+use super::oferta_lista;
 use super::{EnvioDoControle, EnvioHttps, FalhaLeitura, ReferenciasDaSessao, abertura::Abertura};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::bloco::{self, BlocoLido, ListaComLinks, TipoBloco};
@@ -9,6 +10,7 @@ use crate::consulta_do_controlador::{ConsultaDoControlador, menciona_acao};
 use crate::formulario_web::{RespostaDoEnvio, TelaServida, enviar_submissao_via};
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
+use crate::origem_de_treinamento::Escrita;
 use crate::tela_html::{HtmlServido, arvore};
 use crate::{Cli, configuracao, controle_contexto};
 
@@ -41,6 +43,12 @@ fn projetar(
     url: &str,
     numero: &str,
 ) -> anyhow::Result<(BlocoLido, String)> {
+    let sintetico = oferta_lista::eh_sintetica(&instalacao.url_base());
+    let acao_esperada = if sintetico {
+        ACAO
+    } else {
+        AcaoDoSei::BlocoReabrir
+    };
     let item = lista
         .lista
         .itens
@@ -74,14 +82,14 @@ fn projetar(
     let mut ofertas = linha
         .elementos("a")
         .filter_map(|a| a.atributo("href"))
-        .filter(|href| menciona_acao(href, ACAO));
+        .filter(|href| menciona_acao(href, acao_esperada));
     let href = ofertas.next().ok_or(FalhaLeitura::NaoConfirmado)?;
     anyhow::ensure!(ofertas.next().is_none(), FalhaLeitura::NaoConfirmado);
-    let destino = bloco::resolver_link(instalacao, url, href, ACAO, Some(numero))?;
+    let destino = bloco::resolver_link(instalacao, url, href, acao_esperada, Some(numero))?;
     let (_, consulta) = href.split_once('?').ok_or(FalhaLeitura::NaoConfirmado)?;
     let pares = ConsultaDoControlador::ler(consulta)?;
     anyhow::ensure!(
-        consulta.split('&').count() == 4
+        (!sintetico || consulta.split('&').count() == 4)
             && pares.sem_chaves_repetidas()
             && pares.acao_de_origem()? == AcaoDoSei::BlocoAssinaturaListar.como_na_url(),
         FalhaLeitura::NaoConfirmado
@@ -127,16 +135,15 @@ fn executar_via<V: EnvioDoControle>(
     confirmar: bool,
 ) -> anyhow::Result<Previa> {
     let sessao = abertura.sessao;
-    anyhow::ensure!(
-        sessao.origem() == "https://sei.test/sei",
-        FalhaLeitura::NaoConfirmado
-    );
+    oferta_lista::exigir_escrita_ou_sintetica(Escrita::BlocoReabrir, sessao.origem())?;
+    let sintetico = oferta_lista::eh_sintetica(sessao.origem());
     let (unidade, aberta) = abertura.lista(TipoBloco::Assinatura, unidade_esperada)?;
     let tela = aberta.tela;
     let cookie = sessao.cookie().valor()?;
     conferir_unidade(&tela.html, &unidade)?;
     let lista = aberta.lista;
     let filtro_consultado = !lista.lista.itens.iter().any(|b| b.numero == numero);
+    let mut contexto_filtro = None;
     let (mut bloco, destino) = if filtro_consultado {
         let filtro = super::concluir::filtro::derivar_filtro(
             &tela.instalacao,
@@ -156,13 +163,15 @@ fn executar_via<V: EnvioDoControle>(
         };
         conferir_unidade(&filtrada, &unidade)?;
         let lista_filtrada = bloco::ler_lista(&filtrada, TipoBloco::Assinatura)?;
-        projetar(
+        let res = projetar(
             &filtrada,
             &lista_filtrada,
             &tela.instalacao,
             &url_filtro,
             numero,
-        )?
+        )?;
+        contexto_filtro = Some((url_filtro, filtrada));
+        res
     } else {
         projetar(&tela.html, &lista, &tela.instalacao, &tela.url, numero)?
     };
@@ -172,16 +181,36 @@ fn executar_via<V: EnvioDoControle>(
             .envio
             .get(&destino, cookie)
             .map_err(|e| anyhow::Error::new(e).context(AVISO))?;
-        let esperado = format!(
-            "controlador.php?acao=bloco_assinatura_listar&acao_origem={}",
-            ACAO.como_na_url()
-        );
-        if resposta.status_code != 302 || resposta.localizacao.as_deref() != Some(esperado.as_str())
-        {
+        let aceite = resposta.status_code == 302
+            && oferta_lista::location_lista_aceita(
+                resposta.localizacao.as_deref(),
+                ACAO,
+                AcaoDoSei::BlocoReabrir,
+                Some(numero),
+                sintetico,
+            );
+        if let Some((url_filtro, filtrada)) = contexto_filtro.as_ref() {
+            let _ = super::concluir::filtro::restaurar_se_real(
+                &mut abertura,
+                &tela.instalacao,
+                url_filtro,
+                filtrada,
+                &unidade,
+            );
+        }
+        if !aceite {
             return Err(anyhow::Error::new(FalhaLeitura::NaoConfirmado).context(AVISO));
         }
         reler(&mut abertura, &unidade, &bloco).map_err(|e| e.context(AVISO))?;
         bloco.estado = EstadoDoBloco::Gerado;
+    } else if let Some((url_filtro, filtrada)) = contexto_filtro.as_ref() {
+        let _ = super::concluir::filtro::restaurar_se_real(
+            &mut abertura,
+            &tela.instalacao,
+            url_filtro,
+            filtrada,
+            &unidade,
+        );
     }
     Ok(Previa {
         unidade,
@@ -207,7 +236,7 @@ pub(super) fn executar(cli: &Cli, numero: &str, confirmar: bool) -> anyhow::Resu
         println!("{}", serde_json::to_string_pretty(&previa)?);
     } else if previa.alterado {
         println!(
-            "IES: bloco {} reaberto na unidade {} (bancada sintética).",
+            "IES: bloco {} reaberto na unidade {}.",
             previa.bloco.numero, previa.unidade
         );
     } else {

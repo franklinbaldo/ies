@@ -1,27 +1,26 @@
 ---
 type: CommandContract
 title: Devolver bloco de assinatura
-description: Prévia e confirmação sintéticas de devolução de bloco recebido
+description: Prévia e confirmação de devolução de bloco recebido
 operation: bloco.devolver
 command: ies bloco devolver BLOCO [--confirmar]
 effect: write
-implementation: partial
+implementation: full
 ---
 
 # ies bloco devolver BLOCO [--confirmar]
 
-Use o comando na bancada `https://sei.test/sei`. A CLI verifica essa origem
-antes da primeira requisição. A identidade é lexical.
+Disponível para produção após validação nas instalações de treinamento com múltiplas unidades (`UFRJ` e `GO`; `PEN1`–`PEN4` monounidade e `UnB` `NOT_RUN`) e na bancada sintética. A identidade é lexical.
 A CLI consulta a lista de assinatura e exige estado **Recebido**, link de
 detalhe concordante e oferta única de devolução na mesma linha. A CLI
 interpreta a oferta publicada na linha como texto.
 
 Sem --confirmar, apenas prévia, sem POST. Com --confirmar, exige
-lista integral, detalhe integral e link de formulário sintético
-associado ao vínculo ativo, deriva a submissão e faz um único POST.
-Após o POST, a CLI confere o cabeçalho `Location` e usa o link publicado no
+detalhe integral, deriva a submissão (`bloco_retornar` via `frmBlocoLista` no SEI real,
+admitindo listas paginadas acima de 50 registros, ou formulário sintético na bancada)
+e faz um único POST. Após o POST, a CLI confere o cabeçalho `Location` e usa o link publicado no
 menu para reler a lista na mesma unidade. A releitura confere a retirada
-do bloco alvo e a preservação das outras linhas. O recibo confirma a retirada
+do bloco alvo, redução do total declarado e preservação das outras linhas visíveis. O recibo confirma a retirada
 na receptora. O teste multiunidade confere também o SQLite da geradora e dos
 demais receptores.
 

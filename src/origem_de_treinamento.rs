@@ -79,6 +79,12 @@ pub(crate) enum Escrita {
     BlocoAnotar,
     BlocoRetirar,
     BlocoAlterarDestino,
+    BlocoDisponibilizar,
+    BlocoCancelarDisponibilizacao,
+    BlocoDevolver,
+    BlocoConcluir,
+    BlocoReabrir,
+    BlocoExcluir,
     ProcessoAlterar,
     MarcadorCriar,
     MarcadorAlterar,
@@ -159,6 +165,12 @@ impl Escrita {
                 | Self::BlocoAnotar
                 | Self::BlocoRetirar
                 | Self::BlocoAlterarDestino
+                | Self::BlocoDisponibilizar
+                | Self::BlocoCancelarDisponibilizacao
+                | Self::BlocoDevolver
+                | Self::BlocoConcluir
+                | Self::BlocoReabrir
+                | Self::BlocoExcluir
                 | Self::ProcessoAlterar
                 | Self::MarcadorCriar
                 | Self::MarcadorAlterar

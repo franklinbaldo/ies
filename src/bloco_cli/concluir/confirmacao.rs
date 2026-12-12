@@ -23,9 +23,9 @@ pub(super) fn executar<V: EnvioDoControle>(
     submissao: SubmissaoDerivada,
 ) -> anyhow::Result<()> {
     let sessao = abertura.sessao;
+    let eh_sintetica = super::oferta_lista::eh_sintetica(sessao.origem());
     anyhow::ensure!(
-        sessao.origem() == "https://sei.test/sei"
-            && antes.tipo == TipoBloco::Assinatura
+        antes.tipo == TipoBloco::Assinatura
             && matches!(
                 antes.estado,
                 EstadoDoBloco::Gerado | EstadoDoBloco::Retornado
@@ -38,11 +38,13 @@ pub(super) fn executar<V: EnvioDoControle>(
     let RespostaDoEnvio::Redirecionamento(r) = resposta else {
         return Err(anyhow::Error::new(FalhaLeitura::NaoConfirmado).context(AVISO));
     };
-    let esperado = format!(
-        "controlador.php?acao=bloco_assinatura_listar&acao_origem={}",
-        AcaoDoSei::BlocoAssinaturaConcluirSintetico.como_na_url()
-    );
-    if r.localizacao() != Some(esperado.as_str()) {
+    if !super::oferta_lista::location_lista_aceita(
+        r.localizacao(),
+        AcaoDoSei::BlocoAssinaturaConcluirSintetico,
+        AcaoDoSei::BlocoConcluir,
+        Some(&antes.numero),
+        eh_sintetica,
+    ) {
         return Err(anyhow::Error::new(FalhaLeitura::NaoConfirmado).context(AVISO));
     }
     reler(&mut abertura, unidade, antes).map_err(|e| e.context(AVISO))
@@ -92,14 +94,22 @@ fn reler<V: EnvioDoControle>(
     };
     conferir_unidade_publicada(&filtrada, unidade)?;
     let lista = bloco::ler_lista(&filtrada, TipoBloco::Assinatura).map_err(FalhaLeitura::from)?;
-    super::recibo::conferir(
+    let conferido = super::recibo::conferir(
         antes,
         unidade,
         &atual,
         &lista,
         &tela.instalacao,
         &url_filtro,
-    )
+    );
+    let _ = super::filtro::restaurar_se_real(
+        abertura,
+        &tela.instalacao,
+        &url_filtro,
+        &filtrada,
+        unidade,
+    );
+    conferido
 }
 
 fn conferir_unidade_publicada(
