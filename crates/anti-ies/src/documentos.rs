@@ -257,11 +257,10 @@ pub(crate) fn cadastro(
     if id_documento_origem.is_some() {
         return resposta;
     }
-    resposta.corpo = resposta.corpo.replacen(
-        "</form>",
-        &format!("{}</form>", hipotese::campos_form()),
-        1,
-    );
+    resposta.corpo =
+        resposta
+            .corpo
+            .replacen("</form>", &format!("{}</form>", hipotese::campos_form()), 1);
     resposta.corpo = resposta.corpo.replacen(
         "</head>",
         &format!("<script>{}</script></head>", hipotese::script_ajax(hash)),
@@ -453,7 +452,13 @@ pub(crate) fn atender(
                         .as_ref()
                         .map(|(h_id, h_nome)| (h_id.as_str(), *h_nome));
                     if iesei::documento_nivel::gravar(
-                        banco, origem, cenario, 'I', novo.id, nivel, hipotese_ref,
+                        banco,
+                        origem,
+                        cenario,
+                        'I',
+                        novo.id,
+                        nivel,
+                        hipotese_ref,
                     )
                     .is_err()
                     {

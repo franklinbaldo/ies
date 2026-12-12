@@ -69,8 +69,10 @@ fn rodar_juntada_restrita(usar_juntar: bool) {
             let acao = rota
                 .split_once('?')
                 .and_then(|(_, q)| {
-                    q.split('&')
-                        .find_map(|p| p.strip_prefix("acao=").or_else(|| p.strip_prefix("acao_ajax=")))
+                    q.split('&').find_map(|p| {
+                        p.strip_prefix("acao=")
+                            .or_else(|| p.strip_prefix("acao_ajax="))
+                    })
                 })
                 .unwrap_or("desconhecida")
                 .to_owned();
@@ -217,7 +219,11 @@ fn rodar_juntada_restrita(usar_juntar: bool) {
     assert_eq!(gravado.nivel, 1);
     assert_eq!(gravado.hipotese_id.as_deref(), Some("31"));
     assert_eq!(gravado.hipotese_nome.as_deref(), Some("Base B"));
-    assert!(eventos.iter().any(|e| e == "POST documento_receber 302 restrito"));
+    assert!(
+        eventos
+            .iter()
+            .any(|e| e == "POST documento_receber 302 restrito")
+    );
     assert_eq!(
         eventos
             .iter()

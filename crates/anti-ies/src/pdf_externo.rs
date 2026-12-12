@@ -371,7 +371,7 @@ pub fn atender(
                 },
                 (Some("2"), Some(serie)) => {
                     let Some((nivel, hipotese_escolhida)) =
-                        crate::documentos::hipotese::extrair_do_post(texto)
+                        crate::documentos::hipotese::extrair_do_post_com_padrao_publico(texto)
                     else {
                         return Some(erro(Estado::RequisicaoInvalida));
                     };
@@ -387,7 +387,13 @@ pub fn atender(
                                         .as_ref()
                                         .map(|(h_id, h_nome)| (h_id.as_str(), *h_nome));
                                     if iesei::documento_nivel::gravar(
-                                        banco, origem, cenario, 'E', doc.id, nivel, hipotese_ref,
+                                        banco,
+                                        origem,
+                                        cenario,
+                                        'E',
+                                        doc.id,
+                                        nivel,
+                                        hipotese_ref,
                                     )
                                     .is_err()
                                     {

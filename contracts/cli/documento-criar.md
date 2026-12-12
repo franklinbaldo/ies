@@ -2,7 +2,7 @@
 type: CommandContract
 title: Criar documento interno no processo pelo cadastro Web
 operation: documento.criar
-command: ies documento criar --processo NUP --tipo TIPO [--descricao TEXTO] [--nivel NIVEL] [--texto-padrao NOME | --modelo NUMERO] [--confirmar]
+command: ies documento criar --processo NUP --tipo TIPO [--descricao TEXTO] [--nivel NIVEL] [--hipotese-legal ID#NOME] [--texto-padrao NOME | --modelo NUMERO] [--confirmar]
 effect: write
 implementation: partial
 source_commit: 323eb01
@@ -13,12 +13,12 @@ source_commit: 323eb01
 ## Limite
 
 Sintaxe: `ies documento criar --processo NUP --tipo TIPO
-[--descricao TEXTO] [--nivel publico|restrito|sigiloso] [--confirmar]`.
-O valor `--nivel` e eventuais hipóteses legais devem ser conferidos
-contra o cadastro servido; não há autorização para supor uma seleção
-implícita. Não grava texto nem assina.
+[--descricao TEXTO] [--nivel publico|restrito|sigiloso]
+[--hipotese-legal ID#NOME] [--confirmar]`.
+`--nivel` e `--hipotese-legal ID#NOME` conferem contra o cadastro servido
+(saída `2` se `--hipotese-legal` vier sem `--nivel restrito`). Não assina.
 
-Estado `partial`: prévia nas telas com link direto e assinado para o cadastro (`documento_gerar`) **e** nas telas com `escolher(ID)` quando a função servida comprova duas instruções literais: atribuir `hdnIdSerie` e submeter `frmDocumentoEscolherTipo`. Nessa segunda forma, faz um POST **de navegação sem criação** para `documento_escolher_tipo`, valida a Location 302 assinada do mesmo processo e faz um GET do cadastro; não executa JS, não segue redirecionamentos automaticamente e não repete requisições. A confirmação tem um único POST **de escrita** e reconciliação por releitura, somente com `--nivel publico` explícito, controle Salvar e formulário observados. Até CI, replay e ensaio live, tudo permanece WIP, sem validação para uso real. Níveis restrito/sigiloso recusam antes de escrever, pois dependem de hipótese legal não resolvida.
+Estado `partial`: prévia via link assinado (`documento_gerar`) **ou** `escolher(ID)` (POST de navegação em `documento_escolher_tipo`, `Location` 302 e GET do cadastro; sem JS nem retry). Confirmação faz POST único e releitura com `--nivel publico` ou `--nivel restrito --hipotese-legal ID#NOME` (validado em `pen1..4`, `ufrj`, `go`); sigiloso recusa.
 
 ## Prévia
 
@@ -80,8 +80,8 @@ com o contexto `TentativaDeCriacao { requisicoes }`).
 | `ErroCadastroDoDocumento::NivelNaoOferecido` | O nível solicitado não aparece habilitado |
 | `ErroCadastroDoDocumento::CampoObrigatorioNaoAtendido` | O cadastro publica controle HTML obrigatório que a CLI não consegue preencher com valor observado |
 | `ErroDocumentoCriar::TelaRedirecionada` | A tela de leitura devolveu 302 não seguido |
-| `ErroNivelDeConfirmacao::NivelNaoInformado` | Confirmação exige --nivel publico explícito; não presumir nível |
-| `ErroNivelDeConfirmacao::NivelRestritoSemHipotese` | Nível não público exige resolver a hipótese legal antes da escrita |
+| `ErroNivelDeConfirmacao::NivelNaoInformado` | Confirmação exige --nivel publico ou restrito explícito |
+| `ErroNivelDeConfirmacao::NivelRestritoSemHipotese` | Nível restrito exige `--hipotese-legal ID#NOME`; sigiloso recusa |
 | `ErroDocumentoCriar::SubmissaoNaoComprovada` | Cadastro não contém a regra observada de submissão |
 | `ErroDocumentoCriar::ArvoreIncompleta` | Pasta fechada impede comparação de documentos |
 | `ErroDocumentoCriar::Confirmacao(ErroConfirmacaoDaCriacao::FotoInicialInconsistente)` | Antes do POST, a árvore contém IDs de documento repetidos/vazios ou ID de processo ausente; nenhuma escrita é enviada |

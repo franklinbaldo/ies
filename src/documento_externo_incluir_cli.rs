@@ -1,8 +1,6 @@
 //! #332 — inspeção do arquivo local antes de abrir sessão/rede.
 //! Não apresentar este resultado como prévia do formulário do SEI.
-use crate::documento_externo_incluir::{
-    contem_controle_de_apresentacao, inspecionar_pdf,
-};
+use crate::documento_externo_incluir::{contem_controle_de_apresentacao, inspecionar_pdf};
 #[path = "documento_externo_incluir_cli/confirmar.rs"]
 mod confirmar_remoto;
 
@@ -117,10 +115,11 @@ pub(crate) fn tentar_incluir(cli: &Cli) -> Option<anyhow::Result<()>> {
             _ => return None,
         };
     if hipotese_legal.is_some() && acesso != crate::dominio::NivelDeCriacao::Restrito {
-        crate::uso_invalido::recusar(crate::uso_invalido::UsoInvalido::HipoteseLegalSemNivelRestrito);
+        crate::uso_invalido::recusar(
+            crate::uso_invalido::UsoInvalido::HipoteseLegalSemNivelRestrito,
+        );
     }
-    if confirmar && acesso == crate::dominio::NivelDeCriacao::Restrito && hipotese_legal.is_none()
-    {
+    if confirmar && acesso == crate::dominio::NivelDeCriacao::Restrito && hipotese_legal.is_none() {
         return Some(Err(anyhow::anyhow!(
             "NivelRestritoSemHipotese: a confirmação restrita exige --hipotese-legal ID#NOME"
         )));

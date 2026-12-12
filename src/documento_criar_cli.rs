@@ -35,11 +35,14 @@ pub(crate) fn tentar_criar(cli: &Cli) -> Option<anyhow::Result<()>> {
         return None;
     };
     if hipotese_legal.is_some() && *nivel != Some(crate::dominio::NivelDeAcesso::Restrito) {
-        crate::uso_invalido::recusar(crate::uso_invalido::UsoInvalido::HipoteseLegalSemNivelRestrito);
+        crate::uso_invalido::recusar(
+            crate::uso_invalido::UsoInvalido::HipoteseLegalSemNivelRestrito,
+        );
     }
     // O nível de escrita é pré-condição independente da sessão: a recusa
     // vem antes de abrir arquivos privados.
-    if *confirmar && let Err(erro) = validar_nivel_de_confirmacao(*nivel, hipotese_legal.as_deref()) {
+    if *confirmar && let Err(erro) = validar_nivel_de_confirmacao(*nivel, hipotese_legal.as_deref())
+    {
         return Some(Err(erro.into()));
     }
     if let Some(escrita) = if texto_padrao.is_some() {

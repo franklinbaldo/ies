@@ -13,15 +13,17 @@ pub(crate) fn script_ajax(hash: &str) -> String {
     )
 }
 
+fn tem_campo(corpo: &str, nome: &str) -> bool {
+    corpo
+        .split('&')
+        .any(|campo| campo.split('=').next() == Some(nome))
+}
+
 /// Valida `rdoNivelAcesso` e `selHipoteseLegal` no POST criador do documento.
 pub(crate) fn extrair_do_post(corpo: &str) -> Option<(u8, Option<(String, &'static str)>)> {
     let nivel = campo_formulario_unico(corpo, "rdoNivelAcesso")?;
     let hipotese = campo_formulario_unico(corpo, "selHipoteseLegal");
-    if hipotese.is_none()
-        && corpo
-            .split('&')
-            .any(|campo| campo.split('=').next() == Some("selHipoteseLegal"))
-    {
+    if hipotese.is_none() && tem_campo(corpo, "selHipoteseLegal") {
         return None;
     }
     match (nivel.as_str(), hipotese.as_deref()) {
@@ -32,4 +34,21 @@ pub(crate) fn extrair_do_post(corpo: &str) -> Option<(u8, Option<(String, &'stat
         }
         _ => None,
     }
+}
+
+/// Igual a [`extrair_do_post`], mantendo compatibilidade quando `rdoNivelAcesso` é omitido.
+pub(crate) fn extrair_do_post_com_padrao_publico(
+    corpo: &str,
+) -> Option<(u8, Option<(String, &'static str)>)> {
+    if !tem_campo(corpo, "rdoNivelAcesso") {
+        let hipotese = campo_formulario_unico(corpo, "selHipoteseLegal");
+        if hipotese.is_none() && tem_campo(corpo, "selHipoteseLegal") {
+            return None;
+        }
+        return match hipotese.as_deref() {
+            None | Some("null") => Some((0, None)),
+            _ => None,
+        };
+    }
+    extrair_do_post(corpo)
 }
