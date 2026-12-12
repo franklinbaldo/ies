@@ -359,7 +359,7 @@ mod testes {
         let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
         let hash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
         let html = HtmlServido::de_teste(&format!(
-            r#"<html><form id="frmPublicacaoLista" action="controlador.php?acao=publicacao_listar&id_procedimento=10&id_documento=20&infra_hash={hash}"><input type="hidden" name="hdnInfraNroItens" value="1"><table summary="Tabela de Publicações."><tr><th></th><th>Documento</th><th>Tipo</th><th>Veículo</th><th>Data</th><th>Motivo</th><th>Imprensa Nacional</th><th>Resumo</th><th>Ações</th></tr><tr><td><input type="checkbox" value="42"></td><td>0001234</td><td>Portaria 1</td><td>Boletim</td><td>14/12/2026</td><td>Publicação</td><td></td><td>Resumo teste</td><td></td></tr></table></form></html>"#
+            r#"<html><form id="frmPublicacaoLista" action="controlador.php?acao=publicacao_listar&id_procedimento=10&id_documento=20&infra_hash={hash}"><input type="hidden" id="hdnInfraNroItens" name="hdnInfraNroItens" value="1"><table summary="Tabela de Publicações."><caption>Lista de Publicações (1 registro):</caption><tr><th></th><th>Documento</th><th>Tipo</th><th>Veículo</th><th>Data</th><th>Motivo</th><th>Imprensa Nacional</th><th>Resumo</th><th>Ações</th></tr><tr><td><input type="checkbox" value="42"></td><td>0001234</td><td>Portaria 1</td><td>Boletim</td><td>14/12/2026</td><td>Publicação</td><td></td><td>Resumo teste</td><td></td></tr></table></form></html>"#
         ));
         let itens = ler(&instalacao, &html, ("20", "10"), "0001234").unwrap();
         assert_eq!(itens.len(), 1);
