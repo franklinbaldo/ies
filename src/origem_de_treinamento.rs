@@ -83,6 +83,7 @@ pub(crate) enum Escrita {
     BlocoAnotar,
     BlocoRetirar,
     BlocoAlterarDestino,
+    DocumentoCriarRelacionada,
 }
 
 impl Escrita {
@@ -103,15 +104,32 @@ impl Escrita {
     ///   publicação de documento, grupo-bloco, grupo-contato e bloco
     ///   anotar/retirar/alterar --para:
     ///   `docs/validacao-live/2026-12-12-promocao-capacidades.md`
-    ///   (`unb` registrada como `NOT_RUN` por timeout de conexão externo ao IES).
+    ///   (`unb` registrada como `NOT_RUN` por timeout de conexão externo ao IES);
+    /// - agendar/cancelar publicação, liberar/cancelar assinatura externa e
+    ///   revalidação SEI 5.0/RI1225 de grupo-contato e documento enviar-email:
+    ///   `docs/validacao-live/2026-12-12-avanco-capacidades.md` (`unb` registrada
+    ///   como `NOT_RUN` por timeout de conexão externo ao IES).
     fn aprovada_em_treinamento(self) -> bool {
         matches!(
             self,
             Self::BlocoCriar
                 | Self::BlocoIncluirDocumento
+                | Self::BlocoAnotar
+                | Self::BlocoRetirar
+                | Self::BlocoAlterarDestino
                 | Self::DocumentoIncluirExterno
                 | Self::DocumentoIncluirExternoLote
                 | Self::DocumentoSalvar
+                | Self::DocumentoAlterar
+                | Self::DocumentoComentar
+                | Self::DocumentoExcluir
+                | Self::DocumentoIncluir
+                | Self::DocumentoMover
+                | Self::DocumentoEnviarEmail
+                | Self::DocumentoAgendarPublicacao
+                | Self::DocumentoCancelarPublicacao
+                | Self::DocumentoLiberarAssinaturaExterna
+                | Self::DocumentoCancelarAssinaturaExterna
                 | Self::ProcessoPrazo
                 | Self::ProcessoRelacionar
                 | Self::ProcessoAndamento
@@ -123,6 +141,12 @@ impl Escrita {
                 | Self::ProcessoAcompanharDeixar
                 | Self::ProcessoEnviarRemovendoAnotacoes
                 | Self::ProcessoEnviarMultiplos
+                | Self::ProcessoPontoDeControle
+                | Self::ProcessoDuplicar
+                | Self::ProcessoExcluir
+                | Self::ProcessoEnviarEmail
+                | Self::ProcessoLiberarAcessoExterno
+                | Self::ProcessoCancelarAcessoExterno
                 | Self::GrupoEnvioCriar
                 | Self::ProcessoEnviarGrupo
                 | Self::GrupoAcompanhamentoCriar
@@ -134,31 +158,12 @@ impl Escrita {
                 | Self::TextoPadraoCriar
                 | Self::TextoPadraoAlterar
                 | Self::TextoPadraoExcluir
-                | Self::ProcessoPontoDeControle
-                | Self::ProcessoDuplicar
-                | Self::ProcessoExcluir
-                | Self::ProcessoEnviarEmail
-                | Self::ProcessoLiberarAcessoExterno
-                | Self::ProcessoCancelarAcessoExterno
-                | Self::DocumentoAlterar
-                | Self::DocumentoComentar
-                | Self::DocumentoExcluir
-                | Self::DocumentoIncluir
-                | Self::DocumentoMover
-                | Self::DocumentoEnviarEmail
-                | Self::DocumentoLiberarAssinaturaExterna
-                | Self::DocumentoCancelarAssinaturaExterna
-                | Self::DocumentoAgendarPublicacao
-                | Self::DocumentoCancelarPublicacao
                 | Self::GrupoBlocoCriar
                 | Self::GrupoBlocoAlterar
                 | Self::GrupoBlocoExcluir
                 | Self::GrupoContatoCriar
                 | Self::GrupoContatoAlterar
                 | Self::GrupoContatoExcluir
-                | Self::BlocoAnotar
-                | Self::BlocoRetirar
-                | Self::BlocoAlterarDestino
         )
     }
 }
@@ -221,9 +226,22 @@ mod tests {
             for promovida in [
                 Escrita::BlocoCriar,
                 Escrita::BlocoIncluirDocumento,
+                Escrita::BlocoAnotar,
+                Escrita::BlocoRetirar,
+                Escrita::BlocoAlterarDestino,
                 Escrita::DocumentoIncluirExterno,
                 Escrita::DocumentoIncluirExternoLote,
                 Escrita::DocumentoSalvar,
+                Escrita::DocumentoAlterar,
+                Escrita::DocumentoComentar,
+                Escrita::DocumentoExcluir,
+                Escrita::DocumentoIncluir,
+                Escrita::DocumentoMover,
+                Escrita::DocumentoEnviarEmail,
+                Escrita::DocumentoAgendarPublicacao,
+                Escrita::DocumentoCancelarPublicacao,
+                Escrita::DocumentoLiberarAssinaturaExterna,
+                Escrita::DocumentoCancelarAssinaturaExterna,
                 Escrita::ProcessoPrazo,
                 Escrita::ProcessoRelacionar,
                 Escrita::ProcessoAndamento,
@@ -235,6 +253,12 @@ mod tests {
                 Escrita::ProcessoAcompanharDeixar,
                 Escrita::ProcessoEnviarRemovendoAnotacoes,
                 Escrita::ProcessoEnviarMultiplos,
+                Escrita::ProcessoPontoDeControle,
+                Escrita::ProcessoDuplicar,
+                Escrita::ProcessoExcluir,
+                Escrita::ProcessoEnviarEmail,
+                Escrita::ProcessoLiberarAcessoExterno,
+                Escrita::ProcessoCancelarAcessoExterno,
                 Escrita::GrupoEnvioCriar,
                 Escrita::ProcessoEnviarGrupo,
                 Escrita::GrupoAcompanhamentoCriar,
@@ -246,31 +270,12 @@ mod tests {
                 Escrita::TextoPadraoCriar,
                 Escrita::TextoPadraoAlterar,
                 Escrita::TextoPadraoExcluir,
-                Escrita::ProcessoPontoDeControle,
-                Escrita::ProcessoDuplicar,
-                Escrita::ProcessoExcluir,
-                Escrita::ProcessoEnviarEmail,
-                Escrita::ProcessoLiberarAcessoExterno,
-                Escrita::ProcessoCancelarAcessoExterno,
-                Escrita::DocumentoAlterar,
-                Escrita::DocumentoComentar,
-                Escrita::DocumentoExcluir,
-                Escrita::DocumentoIncluir,
-                Escrita::DocumentoMover,
-                Escrita::DocumentoEnviarEmail,
-                Escrita::DocumentoLiberarAssinaturaExterna,
-                Escrita::DocumentoCancelarAssinaturaExterna,
-                Escrita::DocumentoAgendarPublicacao,
-                Escrita::DocumentoCancelarPublicacao,
                 Escrita::GrupoBlocoCriar,
                 Escrita::GrupoBlocoAlterar,
                 Escrita::GrupoBlocoExcluir,
                 Escrita::GrupoContatoCriar,
                 Escrita::GrupoContatoAlterar,
                 Escrita::GrupoContatoExcluir,
-                Escrita::BlocoAnotar,
-                Escrita::BlocoRetirar,
-                Escrita::BlocoAlterarDestino,
             ] {
                 assert!(promovida.aprovada_em_treinamento(), "{promovida:?}");
                 assert!(
@@ -278,6 +283,11 @@ mod tests {
                     "{promovida:?} em {producao}"
                 );
             }
+            assert!(!Escrita::DocumentoCriarRelacionada.aprovada_em_treinamento());
+            assert_eq!(
+                exigir(Escrita::DocumentoCriarRelacionada, producao),
+                Err(CausaDaOrigem::OrigemForaDoTreinamento)
+            );
         }
     }
 }

@@ -18,7 +18,7 @@ A prévia abre os blocos de assinatura da sessão, lê o catálogo completo de
 grupos e carrega o formulário **Novo**. Use um nome de até 100 unidades UTF-16.
 O comando preserva o texto informado no formulário.
 
-Para criar o grupo na bancada sintética, acrescente `--confirmar`. O comando
+Para criar o grupo, acrescente `--confirmar`. O comando
 envia um POST e volta ao Controle para reler o catálogo. A confirmação confere
 se o ID novo do retorno aparece com o nome esperado e se os grupos anteriores
 continuam publicados. Se faltar o aceite, o erro conserva a causa e informa

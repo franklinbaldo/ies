@@ -1,7 +1,7 @@
 ---
 type: Contract
 title: Criar grupo de contatos
-description: Cadastro com um contato existente, confirmação na bancada e releitura pelo ID
+description: Cadastro com um contato existente, confirmação e releitura pelo ID
 ---
 
 # Criar grupo de contatos
@@ -16,7 +16,7 @@ sugestão. Quando a consulta oferece mais de uma correspondência, use o rótulo
 completo para identificar o contato. O nome do grupo aceita 50 unidades UTF-16,
 e a descrição opcional aceita 250.
 
-Na bancada, acrescente `--confirmar`. O IES confere o ID e a âncora do 302,
+Para confirmar, acrescente `--confirmar`. O IES confere o ID e a âncora do 302,
 relê o catálogo e confere o nome, a descrição e o contato na consulta do
 mesmo grupo. O catálogo mantém a sequência de IDs após exclusões.
 

@@ -1,7 +1,7 @@
 ---
 type: Contract
 title: Excluir grupo de blocos
-description: Exclusão individual com prévia, confirmação na bancada e releitura do catálogo
+description: Exclusão individual com prévia, confirmação e releitura do catálogo
 ---
 
 # Excluir grupo de blocos
@@ -14,7 +14,7 @@ ies --unidade UNIDADE grupo-bloco excluir ID
 ```
 
 A prévia confere a oferta individual na linha do grupo e os controles da lista
-integral. Informe `--confirmar` na bancada sintética para excluir o grupo.
+integral. Informe `--confirmar` para excluir o grupo.
 O IES envia um POST, verifica o 302 e abre o catálogo novamente pelo Controle.
 A confirmação exige a ausência do ID pedido e a preservação dos outros grupos.
 Se faltar o aceite, o erro informa a causa e o resultado da releitura.

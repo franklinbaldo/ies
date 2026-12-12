@@ -12,7 +12,8 @@ publicado na barra do documento. Confere os IDs do documento e do
 processo no link e no formulário retornado.
 
 A saída `--json` informa número SEI, processo, total, requisições e
-publicações. A lista contém tipo, veículo, data, motivo, imprensa nacional
+publicações. A lista contém `id` (quando publicado na caixa de seleção da linha),
+tipo, veículo, data, motivo, imprensa nacional
 e resumo. A CLI verifica se o total anunciado corresponde às linhas
 disponíveis e se cada linha pertence ao documento pedido. A interface
 atendida segue o formato observado na UFRJ.

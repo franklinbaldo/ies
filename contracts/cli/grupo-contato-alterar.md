@@ -16,7 +16,7 @@ contato pelo autocomplete. O grupo precisa ter um único contato. Informe uma
 descrição diferente da atual, com até 250 unidades UTF-16, e selecione outro
 contato.
 
-Na bancada, acrescente `--confirmar`. O IES envia o formulário uma vez, confere
+Para confirmar, acrescente `--confirmar`. O IES envia o formulário uma vez, confere
 a âncora do 302 e relê o catálogo e os detalhes do mesmo ID. A releitura confere
 os IDs e os nomes do catálogo, além da nova descrição e do contato do grupo.
 Se a alteração ficar incerta, consulte o grupo antes de repetir.

@@ -116,9 +116,9 @@ legado do Todos faz parte do contrato público por pressuposição.
 - [`ies unidade listar-grupos-acompanhamento`](cli/unidade-listar-grupos-acompanhamento.md)
 - [`ies unidade listar-grupos-bloco`](cli/unidade-listar-grupos-bloco.md)
   (lista a página de grupos publicada pela tela de blocos de assinatura)
-- [`ies grupo-bloco criar`](cli/grupo-bloco-criar.md) cadastra um grupo de blocos na bancada.
-- [`ies grupo-bloco alterar`](cli/grupo-bloco-alterar.md) renomeia o mesmo grupo na bancada.
-- [`ies grupo-bloco excluir`](cli/grupo-bloco-excluir.md) exclui um grupo da unidade na bancada.
+- [`ies grupo-bloco criar`](cli/grupo-bloco-criar.md) cadastra um grupo de blocos.
+- [`ies grupo-bloco alterar`](cli/grupo-bloco-alterar.md) renomeia o mesmo grupo.
+- [`ies grupo-bloco excluir`](cli/grupo-bloco-excluir.md) exclui um grupo da unidade.
 - `ies unidade trocar SIGLA [--confirmar]` (troca a unidade da sessão para
   toda a conta, com prévia e verificação pelo Controle novo;
   [contrato](cli/unidade-trocar.md))
@@ -189,7 +189,7 @@ Veja o [contrato de configuração local](cli/setup.md) para os caminhos exigido
 - [documento.listar_versoes](cli/documento-listar-versoes.md) lê o histórico de versões publicado na barra do documento.
 - [documento.criar_relacionada](cli/documento-criar-relacionada.md) usa a oferta de um documento publicado.
 - [documento.assinaturas_externas](cli/documento-assinaturas-externas.md) lê as liberações publicadas na barra do documento.
-- [documento.liberar_assinatura_externa](cli/documento-liberar-assinatura-externa.md) permite a um usuário externo cadastrado assinar um documento de treinamento.
+- [documento.liberar_assinatura_externa](cli/documento-liberar-assinatura-externa.md) permite a um usuário externo cadastrado assinar um documento.
 - [documento.cancelar_assinatura_externa](cli/documento-cancelar-assinatura-externa.md) cancela a liberação selecionada e relê a lista.
 - [documento.comentarios](cli/documento-comentarios.md) lê a lista publicada na barra do documento.
 - [documento.salvar](cli/documento-salvar.md): prévia local de cópia versionada, sem confirmação remota.
@@ -199,9 +199,9 @@ Veja o [contrato de configuração local](cli/setup.md) para os caminhos exigido
   e [colunas do Nível de detalhe](cli/unidade-colunas.md).
 - [unidade.listar_sobrestados](cli/unidade-sobrestados.md) consulta os sobrestamentos da unidade ativa.
 - [grupo_contato.obter](cli/grupo-contato-obter.md) consulta um grupo e seus contatos pelo ID ou nome.
-- [grupo_contato.excluir](cli/grupo-contato-excluir.md) exclui individualmente pelo ID na bancada.
-- [grupo_contato.criar](cli/grupo-contato-criar.md) cadastra um grupo com um contato existente na bancada.
-- [grupo_contato.alterar](cli/grupo-contato-alterar.md) troca o único contato e a descrição na bancada.
+- [grupo_contato.excluir](cli/grupo-contato-excluir.md) exclui individualmente pelo ID.
+- [grupo_contato.criar](cli/grupo-contato-criar.md) cadastra um grupo com um contato existente.
+- [grupo_contato.alterar](cli/grupo-contato-alterar.md) troca o único contato e a descrição.
 - [grupo_email.obter](cli/grupo-email-obter.md) consulta um grupo e seus endereços pelo ID ou nome.
 - [unidade.listar_grupos_contatos](cli/unidade-listar-grupos-contatos.md) consulta os grupos de contatos publicados no menu da unidade.
 - [unidade.definir_colunas](cli/unidade-definir-colunas.md): escrita do Nível de

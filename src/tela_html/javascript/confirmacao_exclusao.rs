@@ -66,7 +66,6 @@ pub(crate) fn destinos_da_confirmacao_inline(dom: &Documento, nome: &str) -> Opt
 
 pub(crate) fn variaveis_ativas_inline(dom: &Documento, nome: &str) -> Option<Vec<String>> {
     let declaracao = format!("var {nome}");
-    let prefixo = format!("var {nome} = '");
     let mut destinos = Vec::new();
     for script in dom.elementos("script").filter(|script| {
         !script.presente("src")
@@ -83,10 +82,6 @@ pub(crate) fn variaveis_ativas_inline(dom: &Documento, nome: &str) -> Option<Vec
             if atual != 'v' || profundidade != 0 || !trecho.starts_with(&declaracao) {
                 return Some(());
             }
-            let resto_decl = trecho.get(declaracao.len()..)?;
-            if !resto_decl.starts_with([' ', '=']) {
-                return Some(());
-            }
             if !matches!(ultimo, ' ' | ';' | '}')
                 || !codigo
                     .get(..posicao)?
@@ -98,8 +93,17 @@ pub(crate) fn variaveis_ativas_inline(dom: &Documento, nome: &str) -> Option<Vec
                 return None;
             }
             let linha = trecho.lines().next()?.trim_end();
-            let url = linha.strip_prefix(&prefixo)?.strip_suffix("';")?;
-            if url.contains(['\'', '\\']) {
+            let atribuicao = linha.strip_prefix(&declaracao)?;
+            if atribuicao
+                .chars()
+                .next()
+                .is_none_or(|c| !c.is_ascii_whitespace() && c != '=')
+            {
+                return Some(());
+            }
+            let valor = atribuicao.trim_start().strip_prefix('=')?.trim_start();
+            let (url, resto) = valor.strip_prefix('\'')?.split_once('\'')?;
+            if url.contains('\\') || resto.trim() != ";" {
                 return None;
             }
             destinos.push(url.to_owned());

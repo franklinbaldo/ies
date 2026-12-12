@@ -127,7 +127,14 @@ pub(super) fn remetente(tela: &TelaServida<'_>, pedido: Option<&str>) -> anyhow:
     let candidatos: Vec<_> = opcoes
         .iter()
         .filter(|(valor, opcao)| match pedido {
-            Some(pedido) => *valor == pedido || opcao.texto().trim().eq_ignore_ascii_case(pedido),
+            Some(pedido) => {
+                *valor == pedido
+                    || opcao.texto().trim().eq_ignore_ascii_case(pedido)
+                    || valor
+                        .rsplit_once('<')
+                        .and_then(|(_, resto)| resto.strip_suffix('>'))
+                        .is_some_and(|email| email.eq_ignore_ascii_case(pedido))
+            }
             None => opcoes.len() == 1 || opcao.presente("selected"),
         })
         .collect();

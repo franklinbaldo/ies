@@ -15,7 +15,7 @@ Para conferir a retirada de um documento, execute `ies bloco retirar BLOCO
 assinatura **Gerado** e confere a identidade publicada na linha do documento.
 `BLOCO` e `DOC` preservam zeros à esquerda.
 
-Para retirar a associação na bancada sintética, acrescente `--confirmar`. O
+Para retirar a associação, acrescente `--confirmar`. O
 documento continua no processo. O comando envia um POST e confere o retorno
 ao mesmo bloco. Em seguida, consulta novamente a lista e o detalhe para verificar
 que a associação sumiu e os demais itens foram preservados. A CLI usa o link da

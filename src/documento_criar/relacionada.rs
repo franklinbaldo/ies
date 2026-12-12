@@ -174,7 +174,10 @@ pub(crate) fn tentar_criar_relacionada(cli: &Cli) -> Option<anyhow::Result<()>> 
     };
     Some(com_sessao(cli, |sessao, indice| {
         if *confirmar {
-            crate::origem_de_treinamento::exigir_origem(sessao.origem)?;
+            crate::origem_de_treinamento::exigir(
+                crate::origem_de_treinamento::Escrita::DocumentoCriarRelacionada,
+                sessao.origem,
+            )?;
         }
         let instalacao = Instalacao::interpretar(sessao.origem).context("Origem inválida.")?;
         let unidade = cli.unidade.as_deref();
