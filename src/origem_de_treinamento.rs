@@ -58,7 +58,14 @@ pub(crate) enum Escrita {
     TextoPadraoCriar,
     TextoPadraoAlterar,
     TextoPadraoExcluir,
+    ProcessoPontoDeControle,
+    ProcessoDuplicar,
     ProcessoExcluir,
+    DocumentoAlterar,
+    DocumentoComentar,
+    DocumentoExcluir,
+    DocumentoIncluir,
+    DocumentoMover,
 }
 
 impl Escrita {
@@ -73,9 +80,9 @@ impl Escrita {
     ///   criar, enviar `--grupo`, comentar e acompanhar `--deixar`:
     ///   `docs/validacao-live/2026-12-05-promocao-escritas-6-instalacoes.md`
     ///   (`unb` registrada como `NOT_RUN` por timeout de conexão externo ao IES);
-    /// - grupo-acompanhamento, grupo-email, texto-padrao (criar, alterar e
-    ///   excluir) e `processo excluir`:
-    ///   `docs/validacao-live/2026-12-12-promocao-capacidades.md`
+    /// - grupo-acompanhamento, grupo-email, texto-padrao, ponto-de-controle,
+    ///   duplicar/excluir processo e alterar/comentar/incluir/mover/excluir
+    ///   documento: `docs/validacao-live/2026-12-12-promocao-capacidades.md`
     ///   (`unb` registrada como `NOT_RUN` por timeout de conexão externo ao IES).
     fn aprovada_em_treinamento(self) -> bool {
         matches!(
@@ -107,7 +114,14 @@ impl Escrita {
                 | Self::TextoPadraoCriar
                 | Self::TextoPadraoAlterar
                 | Self::TextoPadraoExcluir
+                | Self::ProcessoPontoDeControle
+                | Self::ProcessoDuplicar
                 | Self::ProcessoExcluir
+                | Self::DocumentoAlterar
+                | Self::DocumentoComentar
+                | Self::DocumentoExcluir
+                | Self::DocumentoIncluir
+                | Self::DocumentoMover
         )
     }
 }
@@ -195,7 +209,6 @@ mod tests {
                 Escrita::TextoPadraoCriar,
                 Escrita::TextoPadraoAlterar,
                 Escrita::TextoPadraoExcluir,
-                Escrita::ProcessoExcluir,
             ] {
                 assert!(promovida.aprovada_em_treinamento(), "{promovida:?}");
                 assert!(

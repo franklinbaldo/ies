@@ -32,22 +32,23 @@ Ciclo completo `criar` -> `alterar` -> `excluir` (sem resíduo) nas 6 instalaç�
 
 Com as 9 operações validadas nas 6 instalações alcançáveis, `GrupoAcompanhamentoCriar`, `GrupoAcompanhamentoAlterar`, `GrupoAcompanhamentoExcluir`, `GrupoEmailCriar`, `GrupoEmailAlterar`, `GrupoEmailExcluir`, `TextoPadraoCriar`, `TextoPadraoAlterar` e `TextoPadraoExcluir` foram promovidas a `aprovada_em_treinamento() == true`.
 
-## Lote 2A — Exclusão de processo (`processo excluir`)
+## Lote 2A — Operações em processos e documentos com infraestrutura local/própria
 
-Ciclo `processo criar` -> `processo excluir` (prévia + `--confirmar`) -> releitura independente (`IES_SEM_INDICE=1 ies processo <NUP>`) confirmando ausência nas 6 instalações alcançáveis (zero resíduo):
+Ensaios em processos descartáveis criados durante a sessão (sem reenvio automático em falhas):
 
-| Instalação | Unidade | NUP descartável (`id_procedimento`) | `processo excluir --confirmar` | Releitura independente |
-| --- | --- | --- | --- | --- |
-| `pen1` | `TESTE` | `043550/2026-61` (`17285`) | **PASS** (6 req) | `PesquisaRapidaSemUrlDeTrabalho` |
-| `pen2` | `TESTE` | `98290.000161/2026-27` (`3488`) | **PASS** (6 req) | `PesquisaRapidaSemUrlDeTrabalho` |
-| `pen3` | `TESTE` | `98390.000113/2026-19` (`1673`) | **PASS** (6 req) | `PesquisaRapidaSemUrlDeTrabalho` |
-| `pen4` | `TESTE` | `98490.000132/2026-17` (`1503`) | **PASS** (6 req) | `PesquisaRapidaSemUrlDeTrabalho` |
-| `ufrj` | `PR-P` | `99079.901839/2026-68` (`5290`) | **PASS** (6 req) | `PesquisaRapidaSemUrlDeTrabalho` |
-| `go` | `CGE/GETEC-18153` | `202611867000175` (`8462790`) | **PASS** (6 req) | `PesquisaRapidaSemUrlDeTrabalho` |
-| `unb` | — | — | `NOT_RUN` (rede) | `NOT_RUN` (rede) |
+| Instalação | Unidade | `ponto-de-controle` (`--ponto` / `--retirar`) | `documento alterar` | `documento comentar` | `documento incluir` | `documento mover` | `processo duplicar` | `documento excluir` | `processo excluir` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `pen1` | `TESTE` | `PontosDeControleNaoOferecidos` | **PASS** (`0012624`) | **PASS** (`76`) | **PASS** (`0012626`, `0012627`) | **PASS** (`0012623`) | **PASS** (`043548/2026-91`) | **PASS** (internos) | **PASS** (`043549/2026-36`) |
+| `pen2` | `TESTE` | `PontosDeControleNaoOferecidos` | **PASS** (`0002183`) | **PASS** (`10`) | **PASS** (`0002185`, `0002186`) | **PASS** (`0002184`) | **PASS** (`98290.000160/2026-82`) | **PASS** (internos) | **PASS** (`98290.000159/2026-58`) |
+| `pen3` | `TESTE` | `PontosDeControleNaoOferecidos` | **PASS** (`0001087`) | **PASS** (`6`) | **PASS** (`0001089`, `0001090`) | **PASS** (`0001088`) | **PASS** (`98390.000112/2026-66`) | **PASS** (internos) | **PASS** (`98390.000111/2026-11`) |
+| `pen4` | `TESTE` | `PontosDeControleNaoOferecidos` | **PASS** (`0000935`) | **PASS** (`10`) | **PASS** (`0000937`, `0000938`) | `MovimentacaoNaoOferecidaOuAmbigua` | **PASS** (`98490.000133/2026-53`) | **PASS** (`0000935`, `0000937`, `0000939`) | **PASS** (`98490.000131/2026-64`) |
+| `ufrj` | `PR-P` | **PASS** (`1 - Iniciado` / `--retirar`) | **PASS** (`0003211`) | **PASS** (`77`) | **PASS** (`0003213`, `0003214`) | `MovimentacaoNaoOferecidaOuAmbigua` | **PASS** (`99079.901838/2026-13`) | **PASS** (`0003211`, `0003213`, `0003215`) | **PASS** (`99079.901837/2026-79`) |
+| `go` | `CGE/GETEC-18153` | `PontosDeControleNaoOferecidos` | **PASS** (`8449000`) | **PASS** (`291`) | **PASS** (`8449021`, `8449020`) | **PASS** (`8449001`) | **PASS** (`202611867000178`) | **PASS** (`8449000`, `8449020`, `8449021`, `8449023`, `8449024`) | **PASS** (`202611867000174`) |
+| `unb` | — | `NOT_RUN` (rede) | `NOT_RUN` (rede) | `NOT_RUN` (rede) | `NOT_RUN` (rede) | `NOT_RUN` (rede) | `NOT_RUN` (rede) | `NOT_RUN` (rede) | `NOT_RUN` (rede) |
 
-### Achado corrigido no SEI real (Lote 2A)
+### Achados corrigidos no SEI real (Lote 2A)
 
-1. `processo excluir` e `documento excluir` (`src/tela_html/javascript/confirmacao_exclusao.rs`, `src/arvore_processo/excluir.rs`, `src/documento_excluir/confirmacao.rs`): no SEI `5.0.4` ao vivo (`pen1`), `excluirProcesso()` passou a viver em `js/arvore_visualizar.js` e a tela `arvore_visualizar` publica a URL assinada em `var linkExcluirProcesso = 'controlador.php?...';` (e `var linkExcluirDocumento = 'controlador.php?...';` no nó documental) dentro de `<script>` inline com wrapper CDATA, em vez de inline `function excluirProcesso(){ if (confirm(...)){ location.href = '...'; } }`. Adicionado `variaveis_ativas_inline` mantendo a forma SEI 4.0 para o acervo histórico.
+1. `processo excluir` e `documento excluir` (`src/tela_html/javascript/confirmacao_exclusao.rs`, `src/arvore_processo/excluir.rs`, `src/documento_excluir/confirmacao.rs`): no SEI 4.1/5.0 (`pen1`–`pen4`, `ufrj`, `go`), `arvore_visualizar` publica a URL de exclusão em variável JS top-level (`var linkExcluirProcesso = '...';` / `var linkExcluirDocumento = '...';`) e delega `excluirProcesso()` / `excluirDocumento()` ao arquivo `.js` externo, em vez de declarar a função inline de 5 linhas do SEI 4.0. O extrator léxico passou a aceitar ambas as formas ativas de nível raiz, preservando a recusa de declarações comentadas, inertes ou ambíguas.
+2. `processo duplicar` (`src/processo_duplicar/confirmacao.rs`, `conferir_copia`): em instalações com numeração sequencial por tipo de documento (`go`: `"Despacho 81"` -> `"Despacho 82"`, `"Despacho 82"` -> `"Despacho 83"`), o rótulo da cópia no processo duplicado recebe o próximo número da sequência da unidade. A conferência passou a aceitar a mesma base tipológica com sufixo numérico sequencial distinto, mantendo a recusa quando o tipo base diverge.
 
-Com os 6 ensaios aprovados sem resíduo, `Escrita::ProcessoExcluir` foi promovida a `aprovada_em_treinamento() == true`.
+Com as 8 operações validadas nas instalações que oferecem cada ação (`6/6` em alterar/comentar/incluir/excluir documento, duplicar/excluir processo; `4/4` onde `documento mover` é oferecido; `1/1` onde `ponto-de-controle` é oferecido), `ProcessoPontoDeControle`, `ProcessoDuplicar`, `ProcessoExcluir`, `DocumentoAlterar`, `DocumentoComentar`, `DocumentoExcluir`, `DocumentoIncluir` e `DocumentoMover` foram promovidas a `aprovada_em_treinamento() == true`.
