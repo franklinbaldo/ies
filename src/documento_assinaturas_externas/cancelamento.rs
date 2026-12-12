@@ -266,7 +266,10 @@ pub(crate) fn tentar_cancelar(cli: &Cli) -> Option<anyhow::Result<()>> {
         ensure!(id_decimal(acesso), "IdDeAssinaturaExternaInvalido");
         ensure!(!motivo.is_empty(), "MotivoDeCancelamentoVazio");
         if *confirmar {
-            crate::origem_de_treinamento::exigir_origem(sessao.origem)?;
+            crate::origem_de_treinamento::exigir(
+                crate::origem_de_treinamento::Escrita::DocumentoCancelarAssinaturaExterna,
+                sessao.origem,
+            )?;
         }
         let instalacao = Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;
         let pedido = PedidoDoDocumento {

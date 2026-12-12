@@ -357,7 +357,10 @@ pub(super) fn tentar_agendar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
     };
     Some(com_sessao(cli, |sessao, indice| {
         if *confirmar {
-            crate::origem_de_treinamento::exigir_origem(sessao.origem)?;
+            crate::origem_de_treinamento::exigir(
+                crate::origem_de_treinamento::Escrita::DocumentoAgendarPublicacao,
+                sessao.origem,
+            )?;
         }
         let instalacao = Instalacao::interpretar(sessao.origem).context("Instalação inválida")?;
         let leitura = PedidoDoDocumento {

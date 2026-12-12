@@ -379,3 +379,84 @@ fn escritas_promovidas_batch_2b_nao_recusam_por_origem_fora_do_treinamento() {
         );
     }
 }
+
+#[test]
+fn escritas_promovidas_batch_3_nao_recusam_por_origem_fora_do_treinamento() {
+    for args in [
+        &[
+            "--json",
+            "documento",
+            "--processo",
+            NUP,
+            "enviar-email",
+            "0000001",
+            "--de",
+            "a@b.test",
+            "--para",
+            "c@d.test",
+            "--assunto",
+            "x",
+            "--mensagem",
+            "y",
+            "--confirmar",
+        ][..],
+        &[
+            "--json",
+            "documento",
+            "--processo",
+            NUP,
+            "liberar-assinatura-externa",
+            "0000001",
+            "--usuario",
+            "ext@b.test",
+            "--dias",
+            "1",
+            "--confirmar",
+        ][..],
+        &[
+            "--json",
+            "documento",
+            "--processo",
+            NUP,
+            "cancelar-assinatura-externa",
+            "0000001",
+            "--acesso",
+            "1",
+            "--motivo",
+            "x",
+            "--confirmar",
+        ][..],
+        &[
+            "--json",
+            "documento",
+            "--processo",
+            NUP,
+            "agendar-publicacao",
+            "0000001",
+            "--data",
+            "15/12/2026",
+            "--resumo",
+            "x",
+            "--confirmar",
+        ][..],
+        &[
+            "--json",
+            "documento",
+            "--processo",
+            NUP,
+            "cancelar-publicacao",
+            "0000001",
+            "--publicacao",
+            "1",
+            "--confirmar",
+        ][..],
+    ] {
+        let saida = executar(args);
+        assert_eq!(saida.status.code(), Some(1));
+        let erro = String::from_utf8_lossy(&saida.stderr);
+        assert!(
+            !erro.contains("OrigemForaDoTreinamento"),
+            "{args:?}: {erro}"
+        );
+    }
+}

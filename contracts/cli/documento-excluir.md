@@ -4,7 +4,7 @@ title: Exclusão irreversível de documento
 operation: documento.excluir
 command: ies documento --processo NUP excluir DOC [--confirmar]
 effect: write
-implementation: partial
+implementation: complete
 ---
 
 # Excluir documento
