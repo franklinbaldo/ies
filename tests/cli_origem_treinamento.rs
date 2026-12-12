@@ -79,18 +79,14 @@ fn executar(args: &[&str]) -> Output {
 }
 
 #[test]
-fn documento_criar_humano_recusa_fora_do_treinamento_antes_de_qualquer_requisicao() {
+fn documento_criar_relacionada_humano_recusa_fora_do_treinamento_antes_de_qualquer_requisicao() {
     let saida = executar(&[
         "documento",
-        "criar",
+        "criar-relacionada",
+        "0000001",
         "--processo",
         NUP,
-        "--tipo",
-        "Ofício",
-        "--nivel",
-        "publico",
-        "--texto-padrao",
-        "Ofício",
+        "--confirmar",
     ]);
     assert_eq!(saida.status.code(), Some(1));
     assert_eq!(saida.stdout, Vec::<u8>::new());
@@ -99,19 +95,15 @@ fn documento_criar_humano_recusa_fora_do_treinamento_antes_de_qualquer_requisica
 }
 
 #[test]
-fn documento_criar_json_recusa_fora_do_treinamento_antes_de_qualquer_requisicao() {
+fn documento_criar_relacionada_json_recusa_fora_do_treinamento_antes_de_qualquer_requisicao() {
     let saida = executar(&[
         "--json",
         "documento",
-        "criar",
+        "criar-relacionada",
+        "0000001",
         "--processo",
         NUP,
-        "--tipo",
-        "Ofício",
-        "--nivel",
-        "publico",
-        "--texto-padrao",
-        "Ofício",
+        "--confirmar",
     ]);
     assert_eq!(saida.status.code(), Some(1));
     assert_eq!(saida.stdout, b"");
@@ -410,6 +402,32 @@ fn escritas_promovidas_nao_recusam_por_origem_fora_do_treinamento() {
         vec!["bloco", "reabrir", "1", "--confirmar"],
         vec!["bloco", "excluir", "1", "--confirmar"],
         vec!["bloco", "devolver", "1", "--confirmar"],
+        vec![
+            "documento",
+            "criar",
+            "--processo",
+            NUP,
+            "--tipo",
+            "Despacho",
+            "--nivel",
+            "publico",
+            "--texto-padrao",
+            "TP",
+            "--confirmar",
+        ],
+        vec![
+            "documento",
+            "criar",
+            "--processo",
+            NUP,
+            "--tipo",
+            "Despacho",
+            "--nivel",
+            "publico",
+            "--modelo",
+            "0000001",
+            "--confirmar",
+        ],
     ] {
         let saida = executar(&args);
         assert_eq!(saida.status.code(), Some(1), "{args:?}");

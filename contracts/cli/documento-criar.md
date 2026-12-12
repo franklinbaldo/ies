@@ -31,11 +31,9 @@ campos e nível solicitado. A prévia não envia POST de criação. Uma
 eventual leitura por POST (`hdnFiltroSerie=T`) exige declaração de
 efeito separada e contagem; `documento_gerar_multiplo` não é leitura.
 
-WIP #872: `--texto-padrao NOME` só na prévia; JSON `texto_padrao` com `id` e `nome` exatos e únicos. Confirmação T/D indisponível.
+`--texto-padrao NOME` resolve o ID exato em `texto_padrao_auto_completar` (com fallback por trecho ASCII para termos acentuados mantendo igualdade exata) e confirma com `rdoTextoInicial=T`, `txtTextoPadrao` e `hdnIdTextoPadrao`.
 
-`--modelo NUMERO` (WIP, só treinamento/bancada, incompatível com T e confirmação): confere controles/limite, não abre a fonte. JSON `modelo_solicitado` preserva zeros, sem atestar existência, identidade ou conteúdo. Anti-IES sintético; seleção D não capturada.
-
-Autocomplete lexical (inline/`inicializar`), não execução JS: retorno antecipado ou redefinição podem gerar falso reconhecimento. POST inferido; corpo, XML, charset e efeito externo não comprovados. Bancada CLI/anti-IES/SQLite sintética; replay GO prova controles e declarações, não a consulta efetiva. R270 autoriza a hipótese só em treinamento e sei.test; outras origens recusadas antes da sessão/rede. Não altera a regra de produção nem autoriza POST criador.
+`--modelo NUMERO` confere os controles e o limite `maxlength` quando declarado e confirma com `rdoTextoInicial=D` e `txtProtocoloDocumentoTextoBase` (incompatível com `--texto-padrao`). Ambas as opções foram validadas em treinamento e promovidas para produção.
 
 ## Confirmação
 

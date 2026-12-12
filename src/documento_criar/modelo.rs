@@ -81,14 +81,18 @@ pub(super) fn conferir(html: &HtmlServido, numero: &NumeroDocumento) -> Result<S
         {
             return Err(ErroModelo::ControlesNaoOferecidos);
         }
-        if nome == "txtProtocoloDocumentoTextoBase" {
-            limite = campo
-                .atributo("maxlength")
-                .and_then(|v| v.parse::<usize>().ok());
+        if nome == "txtProtocoloDocumentoTextoBase"
+            && let Some(raw) = campo.atributo("maxlength")
+        {
+            let valor = raw
+                .parse::<usize>()
+                .map_err(|_| ErroModelo::ControlesNaoOferecidos)?;
+            limite = Some(valor);
         }
     }
-    let limite = limite.ok_or(ErroModelo::ControlesNaoOferecidos)?;
-    if numero.as_str().len() > limite {
+    if let Some(limite) = limite
+        && numero.as_str().len() > limite
+    {
         return Err(ErroModelo::NumeroExcedeLimite);
     }
     Ok(numero.as_str().to_owned())

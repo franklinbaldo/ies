@@ -66,10 +66,10 @@ fn texto_padrao_nao_oferecido_recusa_previa_sem_criar() {
 }
 
 #[test]
-fn texto_padrao_com_confirmacao_recusa_antes_da_sessao() {
-    let mut confirmacao = criar(true);
-    confirmacao.extend(["--texto-padrao", "Ofício"]);
-    let (saidas, trilha, quantidade) = executar(&[&confirmacao], false);
+fn texto_padrao_e_modelo_conflitam_antes_da_sessao() {
+    let mut previa = criar(false);
+    previa.extend(["--texto-padrao", "Ofício", "--modelo", "0011526"]);
+    let (saidas, trilha, quantidade) = executar(&[&previa], false);
     assert_eq!(saidas[0].status.code(), Some(2));
     assert_eq!(trilha, [] as [String; 0]);
     assert_eq!(quantidade, 1);
@@ -104,31 +104,6 @@ fn previa_texto_padrao_cli_usa_catalogo_da_unidade_sem_escrita() {
 }
 
 #[test]
-fn texto_padrao_fora_do_treinamento_recusa_antes_de_ler_sessao() {
-    for origem in [
-        "https://sei.exemplo.gov.br/sei",
-        "https://sei.test.exemplo/sei",
-    ] {
-        let pasta = super::Pasta::nova();
-        let arquivo = pasta.privado("origem", origem);
-        let mut previa = criar(false);
-        previa.extend(["--texto-padrao", "Ofício"]);
-        let saida = std::process::Command::new(env!("CARGO_BIN_EXE_ies"))
-            .args(&previa)
-            .current_dir(&pasta.0)
-            .env("IES_ORIGEM_FILE", arquivo)
-            .env("IES_URL_CONTROLE_FILE", pasta.0.join("url-ausente"))
-            .env("IES_COOKIE_FILE", pasta.0.join("cookie-ausente"))
-            .env("HOME", &pasta.0)
-            .env_remove("IES_CONFIG_FILE")
-            .env_remove("IES_CREDENCIAIS_FILE")
-            .output()
-            .unwrap();
-        super::falha_cli::falha(&saida, "OrigemForaDoTreinamento");
-    }
-}
-
-#[test]
 fn previa_modelo_manual_confere_oferta_sem_abrir_fonte_ou_criar() {
     let mut previa = criar(false);
     previa.extend(["--modelo", "0011526"]);
@@ -143,11 +118,12 @@ fn previa_modelo_manual_confere_oferta_sem_abrir_fonte_ou_criar() {
 }
 
 #[test]
-fn modelo_com_confirmacao_recusa_antes_da_sessao() {
+fn modelo_com_confirmacao_sem_nivel_recusa_antes_da_sessao() {
     let mut confirmacao = criar(true);
+    confirmacao.retain(|arg| *arg != "--nivel" && *arg != "publico");
     confirmacao.extend(["--modelo", "0011526"]);
     let (saidas, trilha, quantidade) = executar(&[&confirmacao], false);
-    assert_eq!(saidas[0].status.code(), Some(2));
+    assert_eq!(saidas[0].status.code(), Some(1));
     assert_eq!(trilha, [] as [std::string::String; 0]);
     assert_eq!(quantidade, 1);
 }

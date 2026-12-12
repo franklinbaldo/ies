@@ -73,7 +73,21 @@ Ciclo completo validado ao vivo (`prévia` + `--confirmar` único + releitura + 
 | `go` (`CGE/GETEC-18153` / `UEG/CDH-16442`) | `275420` | OK / OK | OK (`UEG/CDH-16442` -> `CGE/GETEC-18153`) | OK / OK | OK |
 | `unb` | — | `NOT_RUN` | `NOT_RUN` | `NOT_RUN` | `NOT_RUN` |
 
-### Próximos lotes
+### Lote 4 — `ies documento criar --texto-padrao | --modelo` (promovido)
 
-1. **`ies documento criar --texto-padrao` / `--modelo` e `ies documento criar-relacionada`**: avaliar e validar confirmação de criação com texto inicial e criação relacionada em documento publicado.
+Habilitada a confirmação `--confirmar` no envio de `frmDocumentoCadastro` com `rdoTextoInicial=T` (`txtTextoPadrao` + `hdnIdTextoPadrao`) e `rdoTextoInicial=D` (`txtProtocoloDocumentoTextoBase`), tolerando ausência de `maxlength` no SEI 5.0 (`modelo.rs`) e incluindo fallback único pelo maior trecho ASCII alfanumérico em `texto_padrao_auto_completar` quando termos acentuados retornam `<itens></itens>` mantendo igualdade exata na seleção (`Comunicação` PEN4, `APARECIDA DE GOIÂNIA - maiusculo` GO). Promovidos `Escrita::DocumentoCriarTextoPadrao` e `Escrita::DocumentoCriarModelo` em [src/origem_de_treinamento.rs](../../src/origem_de_treinamento.rs).
+
+| Instalação | Processo descartável | Texto padrão (`--texto-padrao --confirmar`) | Modelo (`--modelo --confirmar`) | Limpeza |
+| --- | --- | --- | --- | --- |
+| `pen1` (`TESTE`) | `043583/2026-19` | `CARTA DE AGRADECIMENTO` -> `0012666` | `0012667` | doc/proc excluídos |
+| `pen2` (`TESTE`) | `98290.000177/2026-30` | `TESTES` -> `0002202` | `0002203` | doc/proc excluídos |
+| `pen3` (`TESTE`) | `98390.000126/2026-80` | `123` -> `0001104` | `0001105` | doc/proc excluídos |
+| `pen4` (`TESTE`) | `98490.000145/2026-88` | `Comunicação` -> `0000954` | `0000955` | doc/proc excluídos |
+| `ufrj` (`PR-P`) | `99079.901851/2026-72` | `solicitar afastamento de servidor` -> `0003230` | `0003231` | doc/proc excluídos |
+| `go` (`CGE/GETEC-18153`) | `202611867000193` | `EDSON SOARES` -> `8449009` | `8449010` | doc/proc excluídos |
+| `unb` | — | `NOT_RUN` | `NOT_RUN` | — |
+
+### Restante mantido em treinamento (`NOT_RUN` em publicação efetivada)
+
+- `ies documento criar-relacionada`: busca por `Portaria` nas instalações de treinamento (`pen1..4`, `ufrj`) não encontrou documentos com publicação já efetivada oferecendo `publicacao_gerar_relacionada` (`O documento não oferece criação relacionada`); mantido restrito a treinamento em [src/origem_de_treinamento.rs](../../src/origem_de_treinamento.rs).
 

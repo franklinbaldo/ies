@@ -97,6 +97,8 @@ pub(crate) enum Escrita {
     BlocoReabrir,
     BlocoExcluir,
     BlocoDevolver,
+    DocumentoCriarTextoPadrao,
+    DocumentoCriarModelo,
 }
 
 impl Escrita {
@@ -190,6 +192,8 @@ impl Escrita {
                 | Self::BlocoReabrir
                 | Self::BlocoExcluir
                 | Self::BlocoDevolver
+                | Self::DocumentoCriarTextoPadrao
+                | Self::DocumentoCriarModelo
         )
     }
 }

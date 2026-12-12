@@ -75,6 +75,44 @@ pub(super) const CADASTRAR: OperacaoDeFormulario = OperacaoDeFormulario {
     },
 };
 
+pub(super) const CADASTRAR_TEXTO_PADRAO: OperacaoDeFormulario = OperacaoDeFormulario {
+    acao: AcaoDoSei::DocumentoGerar,
+    formulario: "frmDocumentoCadastro",
+    envio: EnvioDoFormulario::SubmitPorScript,
+    campos_ocultos_exigidos: &["hdnFlagDocumentoCadastro", "hdnIdSerie", "hdnIdTextoPadrao"],
+    campos_ocultos_reescritos: &["hdnFlagDocumentoCadastro", "hdnIdTextoPadrao"],
+    campos_usuario: &[
+        "txtDescricao",
+        "rdoNivelAcesso",
+        "rdoTextoInicial",
+        "txtTextoPadrao",
+    ],
+    resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
+    unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
+    efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
+        o_que: EstadoDoProcesso::DocumentoCriadoNoProcesso,
+    },
+};
+
+pub(super) const CADASTRAR_MODELO: OperacaoDeFormulario = OperacaoDeFormulario {
+    acao: AcaoDoSei::DocumentoGerar,
+    formulario: "frmDocumentoCadastro",
+    envio: EnvioDoFormulario::SubmitPorScript,
+    campos_ocultos_exigidos: &["hdnFlagDocumentoCadastro", "hdnIdSerie"],
+    campos_ocultos_reescritos: &["hdnFlagDocumentoCadastro"],
+    campos_usuario: &[
+        "txtDescricao",
+        "rdoNivelAcesso",
+        "rdoTextoInicial",
+        "txtProtocoloDocumentoTextoBase",
+    ],
+    resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
+    unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
+    efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
+        o_que: EstadoDoProcesso::DocumentoCriadoNoProcesso,
+    },
+};
+
 pub(crate) struct PedidoCriacao<'a> {
     pub(crate) nup: &'a NumeroProcesso,
     pub(crate) unidade: Option<&'a str>,
@@ -128,8 +166,6 @@ pub(crate) enum ErroDocumentoCriar {
     ArvoreIncompleta,
     Confirmacao(#[from] ErroConfirmacaoDaCriacao),
     TextoPadrao(#[from] super::texto_padrao::ErroTextoPadrao),
-    ConfirmacaoDeTextoPadraoAindaNaoDisponivel,
-    ConfirmacaoDeModeloAindaNaoDisponivel,
     TextosIniciaisIncompativeis,
     Modelo(#[from] super::modelo::ErroModelo),
 }
@@ -187,16 +223,16 @@ pub(crate) fn executar_criacao<V: EnvioDoProcesso>(
         return Err(ErroDocumentoCriar::TextosIniciaisIncompativeis);
     }
     if confirmar {
-        if pedido.modelo.is_some() {
-            return Err(ErroDocumentoCriar::ConfirmacaoDeModeloAindaNaoDisponivel);
-        }
-        if pedido.texto_padrao.is_some() {
-            return Err(ErroDocumentoCriar::ConfirmacaoDeTextoPadraoAindaNaoDisponivel);
-        }
         validar_nivel_de_confirmacao(pedido.nivel)?;
     }
-    if pedido.texto_padrao.is_some() || pedido.modelo.is_some() {
-        crate::origem_de_treinamento::exigir_origem(sessao.origem)
+    if let Some(escrita) = if pedido.texto_padrao.is_some() {
+        Some(crate::origem_de_treinamento::Escrita::DocumentoCriarTextoPadrao)
+    } else if pedido.modelo.is_some() {
+        Some(crate::origem_de_treinamento::Escrita::DocumentoCriarModelo)
+    } else {
+        None
+    } {
+        crate::origem_de_treinamento::exigir(escrita, sessao.origem)
             .map_err(|_| ErroDocumentoCriar::OrigemNaoAutorizada)?;
     }
     let instalacao =
@@ -348,8 +384,20 @@ pub(crate) fn executar_criacao<V: EnvioDoProcesso>(
     if let Some(descricao) = pedido.descricao {
         campos.push(("txtDescricao", descricao));
     }
+    let operacao = if let Some(ref texto) = previa.texto_padrao {
+        campos.push(("rdoTextoInicial", "T"));
+        campos.push(("txtTextoPadrao", texto.nome.as_str()));
+        campos.push(("hdnIdTextoPadrao", texto.id.as_str()));
+        &CADASTRAR_TEXTO_PADRAO
+    } else if let Some(ref modelo) = previa.modelo {
+        campos.push(("rdoTextoInicial", "D"));
+        campos.push(("txtProtocoloDocumentoTextoBase", modelo.as_str()));
+        &CADASTRAR_MODELO
+    } else {
+        &CADASTRAR
+    };
     let submissao = derivar_submissao(
-        &CADASTRAR,
+        operacao,
         &instalacao,
         &servida,
         Some(previa.unidade.as_str()),
