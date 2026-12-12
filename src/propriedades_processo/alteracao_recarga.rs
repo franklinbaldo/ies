@@ -8,7 +8,7 @@ pub(super) fn recarregar_tipo<V: EnvioDoProcesso>(
     instalacao: &Instalacao,
     (nup, id): (&str, &str),
     unidade: Option<&str>,
-    (esperado, especificacao): (&PropriedadesLidas, &str),
+    (esperado, especificacao): (&mut PropriedadesLidas, &str),
 ) -> Result<SubmissaoDerivada, ErroAlterar> {
     let url = submissao.url().to_owned();
     let mut mime = String::new();
@@ -36,8 +36,31 @@ pub(super) fn recarregar_tipo<V: EnvioDoProcesso>(
         especificacao,
         unidade,
     )?;
-    if &recarregado != esperado {
+    if !recarregado_compativel(&recarregado, esperado) {
         return Err(ErroAlterar::RecargaDoTipoDivergente);
     }
+    esperado.assuntos.clone_from(&recarregado.assuntos);
     Ok(salvar)
+}
+
+pub(super) fn recarregado_compativel(
+    recarregado: &PropriedadesLidas,
+    esperado: &PropriedadesLidas,
+) -> bool {
+    let assuntos_preservados = !recarregado.assuntos.is_empty()
+        && esperado
+            .assuntos
+            .iter()
+            .all(|assunto| recarregado.assuntos.contains(assunto));
+    assuntos_preservados
+        && recarregado.id_tipo == esperado.id_tipo
+        && recarregado.tipo == esperado.tipo
+        && recarregado.especificacao == esperado.especificacao
+        && recarregado.interessados == esperado.interessados
+        && recarregado.observacoes == esperado.observacoes
+        && recarregado.nivel_de_acesso == esperado.nivel_de_acesso
+        && recarregado.id_hipotese_legal == esperado.id_hipotese_legal
+        && recarregado.hipotese_legal == esperado.hipotese_legal
+        && recarregado.data_de_geracao == esperado.data_de_geracao
+        && recarregado.fonte == esperado.fonte
 }
