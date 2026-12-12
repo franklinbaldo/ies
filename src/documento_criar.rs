@@ -17,7 +17,8 @@ mod texto_padrao;
 pub(crate) use cadastro::conferir_cadastro;
 mod link_do_tipo;
 pub(crate) use fluxo::{
-    EstadoCriacao, PedidoCriacao, ResultadoCriacao, executar_criacao, validar_nivel_de_confirmacao,
+    ErroNivelDeConfirmacao, EstadoCriacao, PedidoCriacao, ResultadoCriacao, executar_criacao,
+    validar_nivel_de_confirmacao,
 };
 
 use crate::acao_do_sei::AcaoDoSei;

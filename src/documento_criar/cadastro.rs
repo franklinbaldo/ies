@@ -121,6 +121,7 @@ fn conferir_controles_obrigatorios(
         let atendido = match nome {
             Some("txtDescricao") => descricao.is_some_and(|s| !s.trim().is_empty()),
             Some("rdoNivelAcesso") => nivel.is_some(),
+            Some("selHipoteseLegal") => nivel == Some(crate::dominio::NivelDeAcesso::Restrito),
             _ => false,
         };
         if !atendido {

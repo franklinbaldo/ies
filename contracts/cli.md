@@ -60,7 +60,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 - `ies processo ponto-de-controle NUP --ponto ID_OU_ROTULO` ([alteração de ponto de controle](cli/processo-ponto-de-controle.md))
 - `ies processo acessos-externos NUP` ([consulta de acesso externo](cli/processo-acessos-externos.md))
 - `ies processo liberar-acesso-externo NUP` ([liberação de acesso externo](cli/processo-liberar-acesso-externo.md))
-- `ies processo juntar NUP --arquivo PDF --tipo TIPO` ([juntar documentos externos](cli/processo-juntar.md))
+- `ies processo juntar NUP --arquivo PDF --tipo TIPO [--acesso publico|restrito] [--hipotese-legal ID#NOME]` ([juntar documentos externos](cli/processo-juntar.md))
 - `ies processo cancelar-acesso-externo` ([cancelamento](cli/processo-cancelar-acesso-externo.md))
 - [Comandos de blocos](cli/blocos.md)
 - [Alterar a descrição cadastrada de um documento](cli/documento-alterar.md)
@@ -143,7 +143,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 - `ies documento assinar NUMERO [--cargo TEXTO] [--confirmar]` (assinatura
   com a senha do login, prévia e verificação pela caneta da árvore;
   [contrato](cli/documento-assinar.md))
-- `ies documento salvar NUMERO [--versao N]` (prévia local, sem escrita remota)
+- `ies documento salvar NUMERO [--versao N] [--vincular-referencias] [--confirmar]` (prévia local e salvamento Web com reconciliação; [contrato](cli/documento-salvar.md))
 - `ies documento referencias --arquivo HTML [--proprio DOC] [--nup NUP]`
   (inventário local de candidatos, [contrato experimental](cli/documento-referencias.md); #856)
 - `ies indice caminho` (caminho do SQLite local, sem abrir banco ou consultar SEI)
@@ -259,7 +259,7 @@ mensagem do SEI nas recusas HTTP estão em
 
 ## Registro de andamento
 
-[Contrato experimental do comando processo andamento](cli/processo-andamento.md): prévia Web, POST único e confirmação por histórico relido. Não é capacidade aprovada até CI, replay e live.
+[Contrato do comando processo andamento](cli/processo-andamento.md).
 
 ## Partes do contrato
 

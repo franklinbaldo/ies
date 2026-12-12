@@ -101,6 +101,7 @@ fn replay_processo_juntar_unb_aceita_recibo_e_rele_documento() {
         &cadastro,
         &FotoProcesso::da_arvore(&antes),
         "Anexo",
+        None,
         |_| interpretar_resposta(200, recibo, nome, tamanho),
         |_, post| {
             let destino_original = envio.interacao["response"]["url"].as_str().unwrap();

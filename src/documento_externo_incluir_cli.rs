@@ -70,38 +70,77 @@ fn apresentar_inspecao_local(
     }
 }
 
+#[derive(Debug, clap::Args)]
+pub(crate) struct JuntarArgs {
+    #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
+    pub(crate) numero: crate::processo::NumeroProcesso,
+    #[arg(long, required = true, value_name = "ARQUIVO.pdf")]
+    pub(crate) arquivo: Vec<std::path::PathBuf>,
+    #[arg(long, required = true, value_parser = tipo_externo)]
+    pub(crate) tipo: String,
+    #[arg(long, value_enum, default_value = "publico")]
+    pub(crate) acesso: crate::dominio::NivelDeCriacao,
+    /// Hipótese legal exatamente como publicada pelo SEI (`ID#NOME`), apenas com `--acesso restrito`.
+    #[arg(long, value_name = "ID#NOME", value_parser = crate::processo_criar_cli::hipotese_legal)]
+    pub(crate) hipotese_legal: Option<String>,
+    /// Envia os arquivos depois de conferir a oferta do cadastro.
+    #[arg(long)]
+    pub(crate) confirmar: bool,
+}
+
 pub(crate) fn tentar_incluir(cli: &Cli) -> Option<anyhow::Result<()>> {
-    let (processo, arquivo, tipo, confirmar, consultar_sei) = match &cli.command {
-        Domain::Documento(Documento {
-            acao:
-                Some(DocumentoAcao::IncluirExterno {
-                    processo,
-                    arquivo,
-                    tipo,
-                    confirmar,
-                    consultar_sei,
-                }),
-            ..
-        }) => (processo, arquivo, tipo, *confirmar, *consultar_sei),
-        Domain::Processo(Processo {
-            acao:
-                Some(ProcessoAcao::Juntar {
-                    numero,
-                    arquivo,
-                    tipo,
-                    acesso,
-                    confirmar,
-                }),
-            ..
-        }) => {
-            if *acesso != crate::dominio::NivelDeCriacao::Publico {
-                return Some(Err(anyhow::anyhow!(
-                    "AcessoRestritoNaJuntadaIndisponivel: o cadastro atual cobre o nível público"
-                )));
-            }
-            (numero, arquivo, tipo, *confirmar, true)
-        }
-        _ => return None,
+    let (processo, arquivo, tipo, nivel, hipotese_legal, confirmar, consultar_sei) =
+        match &cli.command {
+            Domain::Documento(Documento {
+                acao:
+                    Some(DocumentoAcao::IncluirExterno {
+                        processo,
+                        arquivo,
+                        tipo,
+                        nivel,
+                        hipotese_legal,
+                        confirmar,
+                        consultar_sei,
+                    }),
+                ..
+            }) => (
+                processo,
+                arquivo,
+                tipo,
+                *nivel,
+                hipotese_legal.as_deref(),
+                *confirmar,
+                *consultar_sei,
+            ),
+            Domain::Processo(Processo {
+                acao: Some(ProcessoAcao::Juntar(juntar)),
+                ..
+            }) => (
+                &juntar.numero,
+                &juntar.arquivo,
+                &juntar.tipo,
+                juntar.acesso,
+                juntar.hipotese_legal.as_deref(),
+                juntar.confirmar,
+                true,
+            ),
+            _ => return None,
+        };
+    if hipotese_legal.is_some() && nivel != crate::dominio::NivelDeCriacao::Restrito {
+        return Some(Err(
+            crate::documento_externo_incluir::fluxo::ErroIncluirExterno::HipoteseExigeNivelRestrito
+                .into(),
+        ));
+    }
+    if confirmar && nivel == crate::dominio::NivelDeCriacao::Restrito && hipotese_legal.is_none() {
+        return Some(Err(
+            crate::documento_externo_incluir::fluxo::ErroIncluirExterno::NivelRestritoSemHipotese
+                .into(),
+        ));
+    }
+    let acesso = crate::documento_externo_incluir::fluxo::NivelAcessoExterno {
+        nivel,
+        hipotese_legal,
     };
     let processo = processo.clone();
     let [arquivo] = arquivo.as_slice() else {
@@ -110,6 +149,7 @@ pub(crate) fn tentar_incluir(cli: &Cli) -> Option<anyhow::Result<()>> {
             &processo,
             tipo,
             arquivo,
+            acesso,
             consultar_sei,
             confirmar,
         ));
@@ -126,6 +166,7 @@ pub(crate) fn tentar_incluir(cli: &Cli) -> Option<anyhow::Result<()>> {
             tipo,
             &pdf,
             Path::new(arquivo),
+            acesso,
         ));
     }
     if consultar_sei {
@@ -138,6 +179,7 @@ pub(crate) fn tentar_incluir(cli: &Cli) -> Option<anyhow::Result<()>> {
                 cli.unidade.as_deref(),
                 tipo,
                 &pdf,
+                acesso,
                 indice,
                 &mut contagem,
             )?;
@@ -148,6 +190,8 @@ pub(crate) fn tentar_incluir(cli: &Cli) -> Option<anyhow::Result<()>> {
                     "tipo_solicitado": tipo,
                     "id_tipo": previa.id_tipo,
                     "unidade": previa.unidade,
+                    "nivel": previa.nivel,
+                    "hipotese_legal": previa.hipotese_legal,
                     "arquivo": {
                         "nome": pdf.nome,
                         "tamanho_bytes": pdf.tamanho_bytes,
@@ -165,15 +209,19 @@ pub(crate) fn tentar_incluir(cli: &Cli) -> Option<anyhow::Result<()>> {
                 println!("{valor}");
             } else {
                 println!(
-                    "Prévia Web: incluir PDF {} ({} bytes, SHA-256 {}) como {} no processo {} (unidade {}). Limite do SEI: {} bytes. Nenhum arquivo foi enviado e nenhum documento foi cadastrado.",
+                    "Prévia Web: incluir PDF {} ({} bytes, SHA-256 {}) como {} (nível {}) no processo {} (unidade {}). Limite do SEI: {} bytes. Nenhum arquivo foi enviado e nenhum documento foi cadastrado.",
                     pdf.nome,
                     pdf.tamanho_bytes,
                     pdf.sha256,
                     tipo,
+                    previa.nivel.como_texto(),
                     processo.as_str(),
                     previa.unidade,
                     previa.limite_pdf_bytes,
                 );
+                if let Some(hipotese) = &previa.hipotese_legal {
+                    println!("Hipótese legal (ID): {hipotese}");
+                }
                 println!(
                     "Campos oferecidos no cadastro: {}",
                     if previa.campos_oferecidos.is_empty() {
@@ -196,6 +244,7 @@ fn incluir_lote(
     processo: &crate::processo::NumeroProcesso,
     tipo: &str,
     caminhos: &[PathBuf],
+    acesso: crate::documento_externo_incluir::fluxo::NivelAcessoExterno<'_>,
     consultar_sei: bool,
     confirmar: bool,
 ) -> anyhow::Result<()> {
@@ -204,7 +253,7 @@ fn incluir_lote(
         .map(|caminho| inspecionar_pdf(caminho, None))
         .collect::<Result<Vec<_>, _>>()?;
     if confirmar {
-        return confirmar_remoto::executar_lote(cli, processo, tipo, &pdfs, caminhos);
+        return confirmar_remoto::executar_lote(cli, processo, tipo, &pdfs, caminhos, acesso);
     }
     if consultar_sei {
         return com_sessao(cli, |sessao, indice| {
@@ -218,6 +267,7 @@ fn incluir_lote(
                     cli.unidade.as_deref(),
                     tipo,
                     pdf,
+                    acesso,
                     indice,
                     &mut contagem,
                 )?;
@@ -225,6 +275,8 @@ fn incluir_lote(
                     "arquivo": arquivo_json(pdf),
                     "id_tipo": previa.id_tipo,
                     "unidade": previa.unidade,
+                    "nivel": previa.nivel,
+                    "hipotese_legal": previa.hipotese_legal,
                     "limite_pdf_bytes": previa.limite_pdf_bytes,
                     "campos_oferecidos": previa.campos_oferecidos,
                     "requisicoes": contagem.feitas()

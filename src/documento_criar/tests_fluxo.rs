@@ -221,6 +221,7 @@ fn confirmar_nivel_ausente_ou_sem_hipotese_recusa_antes_de_toda_rede() {
                     tipo: "Despacho",
                     descricao: None,
                     nivel,
+                    hipotese_legal: None,
                     texto_padrao: None,
                     modelo: None,
                 };
@@ -252,4 +253,56 @@ fn resultado_tipado_distingue_previa_de_criacao_com_numero_observado() {
         panic!("uma criação confirmada exige número SEI");
     };
     assert_eq!(numero_sei, "0000102");
+}
+
+#[test]
+fn cadastro_restrito_aceita_hipotese_legal_na_confirmacao_e_deriva_sel_hipotese_legal() {
+    assert_eq!(
+        validar_nivel_de_confirmacao(
+            Some(crate::dominio::NivelDeAcesso::Restrito),
+            Some("4#Informação Pessoal")
+        ),
+        Ok(())
+    );
+    assert_eq!(
+        validar_nivel_de_confirmacao(
+            Some(crate::dominio::NivelDeAcesso::Publico),
+            Some("4#Informação Pessoal")
+        ),
+        Err(ErroNivelDeConfirmacao::HipoteseExigeNivelRestrito)
+    );
+    let html_str = cadastro().replace(
+        "<input type=\"radio\" name=\"rdoNivelAcesso\" id=\"optPublico\" value=\"0\">",
+        "<input type=\"radio\" name=\"rdoNivelAcesso\" id=\"optPublico\" value=\"0\">\
+         <input type=\"radio\" name=\"rdoNivelAcesso\" id=\"optRestrito\" value=\"1\">\
+         <select id=\"selHipoteseLegal\" name=\"selHipoteseLegal\"><option value=\"null\"> </option></select>",
+    );
+    let url = format!(
+        "https://sei.exemplo.gov.br/sei/controlador.php?acao=documento_gerar&infra_hash={}",
+        "b".repeat(64)
+    );
+    let html = HtmlServido::de_teste(&html_str);
+    let tela = TelaServida {
+        url: &url,
+        html: &html,
+        codificacao: CodificacaoDaTela::Iso88591,
+    };
+    let instalacao = Instalacao::interpretar("https://sei.exemplo.gov.br/sei").unwrap();
+    let envio = derivar_submissao(
+        &CADASTRAR,
+        &instalacao,
+        &tela,
+        Some("UNIDADE TESTE"),
+        &[
+            ("hdnFlagDocumentoCadastro", "2"),
+            ("rdoNivelAcesso", "1"),
+            ("selHipoteseLegal", "4"),
+            ("txtDescricao", "Restrito"),
+        ],
+    )
+    .expect("derivação restrita");
+    assert_eq!(
+        envio.corpo(),
+        b"hdnIdSerie=291&hdnFlagDocumentoCadastro=2&rdoNivelAcesso=1&selHipoteseLegal=4&txtDescricao=Restrito"
+    );
 }

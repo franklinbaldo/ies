@@ -62,11 +62,29 @@ const RECARREGAR_TIPO: OperacaoDeFormulario = OperacaoDeFormulario {
     },
 };
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct NivelAcessoExterno<'a> {
+    pub(crate) nivel: crate::dominio::NivelDeCriacao,
+    pub(crate) hipotese_legal: Option<&'a str>,
+}
+
+impl NivelAcessoExterno<'_> {
+    #[cfg(test)]
+    pub(crate) fn publico() -> Self {
+        Self {
+            nivel: crate::dominio::NivelDeCriacao::Publico,
+            hipotese_legal: None,
+        }
+    }
+}
+
 pub(crate) struct PreviaExterna {
     pub(crate) unidade: String,
     pub(crate) id_tipo: String,
     pub(crate) limite_pdf_bytes: u64,
     pub(crate) campos_oferecidos: Vec<String>,
+    pub(crate) nivel: crate::dominio::NivelDeCriacao,
+    pub(crate) hipotese_legal: Option<String>,
 }
 
 /// Material exato da mesma navegação que ofereceu a prévia ao usuário.
@@ -79,6 +97,7 @@ pub(crate) struct CadastroPreparado {
     pub(crate) codificacao: CodificacaoDaTela,
     pub(crate) foto_antes: FotoProcesso,
     pub(crate) endereco_da_arvore: Option<crate::arvore_processo::EnderecoDaArvore>,
+    pub(crate) id_hipotese_legal: Option<String>,
 }
 
 /// Erro de `ies documento incluir-externo`: cada variante é o fato que a
@@ -116,6 +135,10 @@ pub(crate) enum ErroIncluirExterno {
         #[source] crate::consulta_do_controlador::ErroConsultaDoControlador,
     ),
     CampoDoCadastroNaoOferecido(CampoExigidoDoCadastro),
+    NivelRestritoNaoOferecido,
+    HipoteseExigeNivelRestrito,
+    NivelRestritoSemHipotese,
+    Hipotese(#[from] crate::processo_criar_hipotese::ErroHipotese),
     Confirmacao(#[from] FalhaConfirmacao),
 }
 
@@ -138,17 +161,53 @@ pub(crate) fn conferir_destino(
 
 /// Lê a árvore, escolhe Externo, recarrega o tipo e confere o cadastro do PDF.
 /// Em nenhuma condição envia upload ou cadastro definitivo.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn executar_previa<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
     nup: &NumeroProcesso,
     unidade_pedida: Option<&str>,
     tipo: &str,
     pdf: &PdfLocal,
+    acesso: NivelAcessoExterno<'_>,
     indice: &IndiceLocal,
     envio: &mut V,
 ) -> Result<PreviaExterna, ErroIncluirExterno> {
-    preparar_previa(sessao, nup, unidade_pedida, tipo, pdf, indice, envio)
-        .map(|preparo| preparo.previa)
+    preparar_previa(
+        sessao,
+        nup,
+        unidade_pedida,
+        tipo,
+        pdf,
+        acesso,
+        indice,
+        envio,
+    )
+    .map(|preparo| preparo.previa)
+}
+
+fn conferir_restrito_oferecido(
+    html: &crate::tela_html::HtmlServido,
+) -> Result<(), ErroIncluirExterno> {
+    let dom = crate::tela_html::arvore(html);
+    let formularios = dom.com_id("frmDocumentoCadastro").collect::<Vec<_>>();
+    let [formulario] = formularios.as_slice() else {
+        return Err(ErroIncluirExterno::NivelRestritoNaoOferecido);
+    };
+    let controles = dom.com_id("optRestrito").collect::<Vec<_>>();
+    let [controle] = controles.as_slice() else {
+        return Err(ErroIncluirExterno::NivelRestritoNaoOferecido);
+    };
+    if !formulario
+        .descendentes()
+        .any(|elemento| elemento == *controle)
+        || !controle.nome().eq_ignore_ascii_case("input")
+        || controle.atributo("name") != Some("rdoNivelAcesso")
+        || controle.atributo("value") != Some("1")
+        || controle.presente("disabled")
+    {
+        return Err(ErroIncluirExterno::NivelRestritoNaoOferecido);
+    }
+    Ok(())
 }
 
 /// POST de recarga do tipo: consulta de cadastro, nunca upload ou gravação definitiva.
@@ -176,15 +235,20 @@ fn recarregar_tipo<V: EnvioDoProcesso>(
     Ok(recarregado)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn preparar_previa<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
     nup: &NumeroProcesso,
     unidade_pedida: Option<&str>,
     tipo: &str,
     pdf: &PdfLocal,
+    acesso: NivelAcessoExterno<'_>,
     indice: &IndiceLocal,
     envio: &mut V,
 ) -> Result<CadastroPreparado, ErroIncluirExterno> {
+    if acesso.hipotese_legal.is_some() && acesso.nivel != crate::dominio::NivelDeCriacao::Restrito {
+        return Err(ErroIncluirExterno::HipoteseExigeNivelRestrito);
+    }
     let instalacao =
         Instalacao::interpretar(sessao.origem).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
     let mut rede = Contador::novo(envio);
@@ -255,12 +319,33 @@ pub(crate) fn preparar_previa<V: EnvioDoProcesso>(
     if observado.id_tipo != id_tipo {
         return Err(ErroIncluirExterno::TipoNaoRecarregado);
     }
+    let id_hipotese_legal = if acesso.nivel == crate::dominio::NivelDeCriacao::Restrito {
+        conferir_restrito_oferecido(&recarregado)?;
+        let tela_recarregada = TelaServida {
+            url: &destino,
+            html: &recarregado,
+            codificacao,
+        };
+        let mut requisicoes_ajax = 0u32;
+        Some(crate::processo_criar_hipotese::resolver(
+            &mut rede,
+            &instalacao,
+            &tela_recarregada,
+            &cookie,
+            &mut requisicoes_ajax,
+            acesso.hipotese_legal,
+        )?)
+    } else {
+        None
+    };
     let foto_antes = FotoProcesso::da_arvore(&aberto.arvore);
     let previa = PreviaExterna {
         unidade,
         id_tipo: observado.id_tipo.clone(),
         limite_pdf_bytes: observado.limite_pdf_bytes,
         campos_oferecidos: observado.campos_oferecidos.clone(),
+        nivel: acesso.nivel,
+        hipotese_legal: id_hipotese_legal.clone(),
     };
     Ok(CadastroPreparado {
         previa,
@@ -270,6 +355,7 @@ pub(crate) fn preparar_previa<V: EnvioDoProcesso>(
         codificacao,
         foto_antes,
         endereco_da_arvore: acoes.endereco_da_arvore,
+        id_hipotese_legal,
     })
 }
 

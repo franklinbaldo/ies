@@ -4,12 +4,12 @@ title: Cancelar documento pela barra Web, com prévia e verificação da árvore
 operation: documento.cancelar
 command: ies documento cancelar DOC --motivo TEXTO [--confirmar]
 effect: write-document-cancellation
-implementation: partial
+implementation: complete
 ---
 
 # `ies documento cancelar DOC --motivo TEXTO [--confirmar]` (Refs #273)
 
-Cancela irreversivelmente um documento por sua ação **publicada na barra do nó** `DOCUMENTO`. Só a interface Web do SEI, sem inventar URL, sem executar JavaScript e sem REST. A CLI nunca altera o estado sem `--confirmar`. Escrita ao vivo é permitida **somente em instalações de treinamento**, mediante prévia e verificação por leitura; nunca produção.
+Cancela irreversivelmente um documento por sua ação **publicada na barra do nó** `DOCUMENTO`. Só a interface Web do SEI, sem inventar URL, sem executar JavaScript e sem REST. A CLI nunca altera o estado sem `--confirmar`. Validado ao vivo em 12/12/2026 nas seis instalações de treinamento acessíveis (`pen1`, `pen2`, `pen3`, `pen4`, `ufrj`, `go`; `unb` em `NOT_RUN` por timeout externo) e liberado também para uso em produção mediante prévia e verificação por leitura.
 
 ## Contrato de entrada
 
@@ -68,4 +68,5 @@ O pedido recebe `&str`. A ausência do argumento é erro de uso; o conteúdo for
 
 - Observações de referência: Todos @323eb01 `src/todos/cancelamento.py` e `tests/test_documento_mover_cancelar_010.py`; acervo de GO (SEI 5.0, 2026-10-19), UFRJ 4.1.5 e PEN3. UnB 4.0.9 não publicou a ação com o usuário de treinamento observado.
 - Testes sintéticos da barra em `src/documento_cancelar.rs` e sequências de requisição em `src/documento_cancelar/tests_fluxo.rs`.
-- [Replay do acervo de Goiás e UFRJ](../../src/documento_cancelar/acervo.rs) para o formulário e o redirecionamento. Ensaio live do fluxo completo em treinamento: **NOT_RUN**.
+- [Replay do acervo de Goiás e UFRJ](../../src/documento_cancelar/acervo.rs) para o formulário e o redirecionamento.
+- Ensaio live completo (prévia, `--confirmar`, `reconciliado_por_leitura: true` e releitura independente): **PASS** em 12/12/2026 nas seis instalações alcançáveis (`pen1`, `pen2`, `pen3`, `pen4`, `ufrj`, `go`; `unb` em `NOT_RUN` por timeout externo; [relatório](../../docs/validacao-live/2026-12-12-avanco-treinamento-capacidades.md)).

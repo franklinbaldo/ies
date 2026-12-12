@@ -4,7 +4,7 @@ use super::arquivo_json;
 use crate::Cli;
 use crate::documento_externo_incluir::{
     PdfLocal,
-    fluxo::ErroIncluirExterno,
+    fluxo::{ErroIncluirExterno, NivelAcessoExterno},
     fluxo_confirmar::{InclusaoComprovada, executar_confirmacao_https, prevalidar_confirmacao},
 };
 use crate::processo::NumeroProcesso;
@@ -22,6 +22,7 @@ pub(super) fn executar(
     tipo: &str,
     pdf: &PdfLocal,
     caminho_pdf: &Path,
+    acesso: NivelAcessoExterno<'_>,
 ) -> anyhow::Result<()> {
     com_sessao(cli, |sessao, indice| {
         // Aprovada em treinamento (09/11/2026): grava também em produção.
@@ -41,6 +42,7 @@ pub(super) fn executar(
             tipo,
             pdf,
             caminho_pdf,
+            acesso,
             indice,
             &mut contagem,
             &mut upload_tentado,
@@ -68,6 +70,8 @@ pub(super) fn executar(
                     "tipo_solicitado": tipo,
                     "numero_sei": feito.numero_sei,
                     "unidade": feito.unidade,
+                    "nivel": feito.nivel,
+                    "hipotese_legal": feito.hipotese_legal,
                     "confirmado": true,
                     "escrita_remota": true,
                     "upload_tentado": true,
@@ -79,12 +83,16 @@ pub(super) fn executar(
                 println!("{valor}");
             } else {
                 println!(
-                    "Inclusão confirmada · processo {} · unidade {}\nDocumento SEI {} localizado na releitura da árvore.\nRequisições: {}",
+                    "Inclusão confirmada · processo {} · unidade {} · nível {}\nDocumento SEI {} localizado na releitura da árvore.\nRequisições: {}",
                     processo.as_str(),
                     feito.unidade,
+                    feito.nivel.como_texto(),
                     feito.numero_sei,
                     requisicoes
                 );
+                if let Some(hipotese) = &feito.hipotese_legal {
+                    println!("Hipótese legal (ID): {hipotese}");
+                }
                 if let Some(comando) =
                     crate::saida::comando_do_documento(processo.as_str(), &feito.numero_sei)
                 {
@@ -114,6 +122,7 @@ pub(super) fn executar_lote(
     tipo: &str,
     pdfs: &[PdfLocal],
     caminhos: &[PathBuf],
+    acesso: NivelAcessoExterno<'_>,
 ) -> anyhow::Result<()> {
     com_sessao(cli, |sessao, indice| {
         crate::origem_de_treinamento::exigir(
@@ -128,6 +137,7 @@ pub(super) fn executar_lote(
                 cli.unidade.as_deref(),
                 tipo,
                 pdf,
+                acesso,
                 indice,
                 &mut envio,
             )?;
@@ -150,6 +160,7 @@ pub(super) fn executar_lote(
                 tipo,
                 pdf,
                 caminho,
+                acesso,
                 indice,
                 &mut contagem,
                 &mut upload_tentado,
@@ -222,6 +233,8 @@ impl Confirmado<'_> {
             "estado": "confirmado",
             "numero_sei": self.feito.numero_sei,
             "unidade": self.feito.unidade,
+            "nivel": self.feito.nivel,
+            "hipotese_legal": self.feito.hipotese_legal,
             "requisicoes": self.requisicoes
         })
     }
