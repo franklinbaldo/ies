@@ -95,8 +95,9 @@ fn seta_oferecida(html: &crate::tela_html::HtmlServido, sinal: char, indice_atua
         "lnkInfraPaginaAnterior"
     };
     ["Superior", "Inferior"].into_iter().any(|sufixo| {
-        form.com_id(&format!("{prefixo}{sufixo}"))
-            .any(|no| no.nome() == "a" && script_corresponde(no.atributo("onclick"), sinal, indice_atual))
+        form.com_id(&format!("{prefixo}{sufixo}")).any(|no| {
+            no.nome() == "a" && script_corresponde(no.atributo("onclick"), sinal, indice_atual)
+        })
     })
 }
 
@@ -116,7 +117,10 @@ pub(super) fn conferir_indice_da_pagina(
                 continue;
             }
             achados += 1;
-            let valores: Vec<_> = no.elementos("option").map(|o| o.atributo("value")).collect();
+            let valores: Vec<_> = no
+                .elementos("option")
+                .map(|o| o.atributo("value"))
+                .collect();
             if valores.iter().filter(|v| **v == Some(indice)).count() != 1 {
                 return Err(FalhaLeitura::Bloco(ErroBloco::PaginaDeBlocosNaoOferecida));
             }
@@ -270,7 +274,13 @@ pub(super) fn ler_pagina_solicitada<V: EnvioDoControle>(
         campos.push((*nome, valor.as_str()));
     }
     let operacao = operacao_paginar(tipo);
-    let submissao = derivar_submissao(&operacao, &tela.instalacao, &servida, Some(unidade), &campos)?;
+    let submissao = derivar_submissao(
+        &operacao,
+        &tela.instalacao,
+        &servida,
+        Some(unidade),
+        &campos,
+    )?;
 
     *requisicoes += 1;
     let resposta = enviar_submissao_via(submissao, sessao.cookie(), |post, cookie| {

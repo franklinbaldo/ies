@@ -22,7 +22,10 @@ fn rodar_cli(
         .env("SSL_CERT_FILE", cert)
         .env("https_proxy", format!("http://127.0.0.1:{porta}"))
         .env("HOME", &pasta.0)
-        .env("IES_INDICE_FILE", pasta.0.join("indice").join("ies.sqlite3"))
+        .env(
+            "IES_INDICE_FILE",
+            pasta.0.join("indice").join("ies.sqlite3"),
+        )
         .env_remove("HTTPS_PROXY")
         .env_remove("all_proxy")
         .env_remove("ALL_PROXY")
@@ -160,7 +163,11 @@ fn cli_pagina_tres_assinatura_dois_reuniao_e_recusa_inexistente() {
         &cert,
         porta,
     );
-    assert!(s1.status.success(), "{}", String::from_utf8_lossy(&s1.stderr));
+    assert!(
+        s1.status.success(),
+        "{}",
+        String::from_utf8_lossy(&s1.stderr)
+    );
     let v1 = json(&s1);
     assert_eq!(v1["requisicoes"], 3);
     assert_eq!(v1["lista"]["faixa_observada"]["inicio"], 5);
@@ -186,7 +193,11 @@ fn cli_pagina_tres_assinatura_dois_reuniao_e_recusa_inexistente() {
         &cert,
         porta,
     );
-    assert!(s2.status.success(), "{}", String::from_utf8_lossy(&s2.stderr));
+    assert!(
+        s2.status.success(),
+        "{}",
+        String::from_utf8_lossy(&s2.stderr)
+    );
     let v2 = json(&s2);
     assert_eq!(v2["requisicoes"], 2);
     assert_eq!(v2["lista"]["faixa_observada"]["inicio"], 3);

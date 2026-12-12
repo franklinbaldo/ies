@@ -8,6 +8,8 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+#[path = "tests_paginacao.rs"]
+mod tests_paginacao;
 #[path = "tests_reuso.rs"]
 mod tests_reuso;
 

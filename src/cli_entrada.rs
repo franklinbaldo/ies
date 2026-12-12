@@ -44,7 +44,7 @@ pub(crate) enum Domain {
     Bloco(Bloco),
     /// Consulta grupos de envio da unidade ativa
     GrupoEnvio(grupo_envio_cli::GrupoEnvio),
-    /// Cadastra grupos de blocos na bancada sintética
+    /// Consulta e gerencia grupos de blocos da unidade
     GrupoBloco(grupos_bloco_cli::GrupoBloco),
     /// Consulta um grupo de e-mail da unidade ativa
     GrupoEmail(cli_unidade_aux::GrupoEmail),

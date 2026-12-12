@@ -100,16 +100,16 @@ pub(crate) enum ProcessoAcao {
         /// Retira o ID lexical exato do assunto, preservando ao menos um.
         #[arg(long, value_name = "ID", value_parser = clap::builder::NonEmptyStringValueParser::new())]
         retirar_assunto: Option<String>,
-        /// Nome exato do tipo oferecido na tela (confirmação apenas na bancada).
+        /// Nome exato do tipo oferecido na tela (confirmação com --confirmar).
         #[arg(long, value_name = "TIPO", conflicts_with = "campo_cadastral_singular", value_parser = clap::builder::NonEmptyStringValueParser::new())]
         tipo: Option<String>,
-        /// Nível de acesso (público ou restrito; confirmação apenas na bancada).
+        /// Nível de acesso (público ou restrito; confirmação com --confirmar).
         #[arg(long, value_enum)]
         nivel: Option<crate::dominio::NivelDeCriacao>,
         /// Hipótese exata ID#NOME, obrigatória para nível restrito.
         #[arg(long, requires = "nivel", value_parser = crate::processo_criar_cli::hipotese_legal)]
         hipotese_legal: Option<String>,
-        /// Confirma na bancada e, para assuntos, no cadastro público compatível do PEN3 de treinamento.
+        /// Confirma a alteração cadastral por POST único e releitura.
         #[arg(long)]
         confirmar: bool,
     },
