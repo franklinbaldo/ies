@@ -195,13 +195,20 @@ pub(crate) fn extrair_retornos(
         }
         lista.extend(ler_tabela(no, situacao)?);
     }
-    // A lista mensal completa observada em todas as sete instalacoes pode
-    // omitir "Para Devolver", mas so dentro da area mensal reconhecida.
+    // A lista mensal completa observada nas instalacoes SEI renderiza uma unica
+    // area mensal (divAguardandoAreaTabela) e omite a tabela sem registros,
+    // inclusive quando ha somente "Para Devolver" (observado em GO 2026-11).
     // Tabela solta sem essa moldura nao comprova completude.
+    let valor_oculto = |nome: &str| {
+        dom.elementos("input")
+            .find(|no| no.atributo("name") == Some(nome))
+            .and_then(|no| no.atributo("value"))
+            .map(str::trim)
+    };
     let mut vazios = HashSet::new();
     let mut areas_aguardando = 0usize;
     let mut areas_observadas = HashSet::new();
-    let mut area_aguardando_com_tabela = false;
+    let mut situacao_unica_mensal: Option<&'static str> = None;
     for no in dom.elementos("div") {
         let situacao = match no.atributo("id") {
             Some("divAguardandoAreaTabela") => "aguardando",
@@ -223,7 +230,9 @@ pub(crate) fn extrair_retornos(
                     reconhecidas.push(tipo);
                 }
             }
-            area_aguardando_com_tabela = reconhecidas == ["aguardando"];
+            if let [unica] = reconhecidas.as_slice() {
+                situacao_unica_mensal = Some(*unica);
+            }
         }
         if identificador(&texto(no)) == "nenhum registro encontrado." && !vazios.insert(situacao) {
             return Err(ErroRetornos::TelaDeRetornosDesconhecida);
@@ -239,10 +248,20 @@ pub(crate) fn extrair_retornos(
         let duas_situacoes = ["aguardando", "devolver"]
             .iter()
             .all(|situacao| situacoes.contains(situacao) || vazios.contains(situacao));
+        let oculto_omitido_zerado = match situacao_unica_mensal {
+            Some("aguardando") => {
+                valor_oculto("hdnDevolverNroItens").is_none_or(|v| v.is_empty() || v == "0")
+            }
+            Some("devolver") => {
+                valor_oculto("hdnAguardandoNroItens").is_none_or(|v| v.is_empty() || v == "0")
+            }
+            _ => false,
+        };
         let area_mensal_observada = areas_aguardando == 1
-            && area_aguardando_com_tabela
+            && !areas_observadas.contains("devolver")
             && situacoes.len() == 1
-            && situacoes.contains("aguardando");
+            && situacao_unica_mensal.is_some_and(|unica| situacoes.contains(unica))
+            && oculto_omitido_zerado;
         if duas_situacoes || area_mensal_observada {
             Ok(lista)
         } else {
@@ -354,6 +373,34 @@ mod tests {
         let itens = extrair_retornos(&html).unwrap();
         assert_eq!(itens.len(), 1);
         assert_eq!(itens[0].situacao, "aguardando");
+    }
+    #[test]
+    fn area_mensal_observada_com_devolver_nao_inventa_aguardando() {
+        // Observado em GO 2026-11: com Aguardando=0, o SEI renderiza somente
+        // "Tabela de processos para devolver" dentro de divAguardandoAreaTabela.
+        let html = crate::tela_html::HtmlServido::de_teste(&format!(
+            "<input type='hidden' name='hdnAguardandoNroItens' value='0'>\
+             <input type='hidden' name='hdnDevolverNroItens' value='1'>\
+             <div id='divAguardandoAreaTabela'>{}</div>",
+            tabela("Tabela de processos para devolver", "NUP-B", "U2")
+        ));
+        let itens = extrair_retornos(&html).unwrap();
+        assert_eq!(itens.len(), 1);
+        assert_eq!(itens[0].situacao, "devolver");
+        assert_eq!(itens[0].numero, "NUP-B");
+    }
+    #[test]
+    fn area_mensal_com_contador_oculto_na_situacao_omitida_e_incompleta() {
+        let html = crate::tela_html::HtmlServido::de_teste(&format!(
+            "<input type='hidden' name='hdnAguardandoNroItens' value='1'>\
+             <input type='hidden' name='hdnDevolverNroItens' value='1'>\
+             <div id='divAguardandoAreaTabela'>{}</div>",
+            tabela("Tabela de processos para devolver", "NUP-B", "U2")
+        ));
+        assert_eq!(
+            extrair_retornos(&html),
+            Err(ErroRetornos::ListaDeRetornosIncompleta)
+        );
     }
     #[test]
     fn tabela_unica_com_outra_area_explicitamente_vazia_pode_ser_lida() {
