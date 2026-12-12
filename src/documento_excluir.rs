@@ -274,6 +274,11 @@ fn funcao_exclusao_confere_as_duas_identidades_e_hash() {
     assert!(deriva(&html, "10", "021").is_ok());
     assert!(deriva(&html, "10", "21").is_err());
     assert!(deriva(&html, "11", "021").is_err());
+    let html_var = format!(
+        "<script>\n<!--//--><![CDATA[//><!--\nvar linkExcluirDocumento = '{url}';\n//--><!]]>\n</script>"
+    );
+    assert!(deriva(&html_var, "10", "021").is_ok());
+    assert!(deriva(&html_var, "10", "21").is_err());
     for mutante in [
         html.replace("if (confirm(", "//if (confirm("),
         html.replace("documento_excluir", "procedimento_excluir"),
@@ -286,6 +291,7 @@ fn funcao_exclusao_confere_as_duas_identidades_e_hash() {
         html.replace("controlador.php?", "https://outro.test/controlador.php?"),
         html.replace("infra_unidade_atual=2", "infra_unidade_atual=20"),
         format!("{html}\n{html}"),
+        format!("{html}\n{html_var}"),
     ] {
         assert!(deriva(&mutante, "10", "021").is_err());
     }

@@ -4,7 +4,10 @@ use super::endereco::{EnderecoRecusado, conferir_endereco_relativo};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::instalacao::Instalacao;
-use crate::tela_html::{HtmlServido, arvore, javascript::destinos_da_confirmacao_inline};
+use crate::tela_html::{
+    HtmlServido, arvore,
+    javascript::{destinos_da_confirmacao_inline, variaveis_ativas_inline},
+};
 
 #[derive(Debug, thiserror::Error)]
 #[error("{self:?}")]
@@ -24,11 +27,14 @@ pub(crate) fn ler_funcao_de_excluir(
 ) -> Result<EnderecoDeEscrita, ErroFuncaoDeExcluir> {
     use ErroFuncaoDeExcluir::*;
     let html = HtmlServido::novo(html.to_owned()).map_err(|_| FuncaoDeExclusaoForaDaForma)?;
-    let achados = destinos_da_confirmacao_inline(&arvore(&html), "excluirProcesso")
+    let dom = arvore(&html);
+    let funcoes = destinos_da_confirmacao_inline(&dom, "excluirProcesso")
         .ok_or(FuncaoDeExclusaoForaDaForma)?;
-    let url = match achados.as_slice() {
-        [unica] => unica,
-        [] => return Err(FuncaoDeExclusaoAusente),
+    let variaveis =
+        variaveis_ativas_inline(&dom, "linkExcluirProcesso").ok_or(FuncaoDeExclusaoForaDaForma)?;
+    let url = match (funcoes.as_slice(), variaveis.as_slice()) {
+        ([unica], []) | ([], [unica]) => unica,
+        ([], []) => return Err(FuncaoDeExclusaoAusente),
         _ => return Err(FuncoesDeExclusaoRepetidas),
     };
     let endereco = conferir_endereco_relativo(instalacao, url, AcaoDoSei::ProcedimentoExcluir, id)

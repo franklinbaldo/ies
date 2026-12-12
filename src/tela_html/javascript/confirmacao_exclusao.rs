@@ -64,9 +64,54 @@ pub(crate) fn destinos_da_confirmacao_inline(dom: &Documento, nome: &str) -> Opt
     Some(destinos)
 }
 
+pub(crate) fn variaveis_ativas_inline(dom: &Documento, nome: &str) -> Option<Vec<String>> {
+    let declaracao = format!("var {nome}");
+    let prefixo = format!("var {nome} = '");
+    let mut destinos = Vec::new();
+    for script in dom.elementos("script").filter(|script| {
+        !script.presente("src")
+            && script
+                .atributo("type")
+                .is_none_or(|tipo| tipo.trim().eq_ignore_ascii_case("text/javascript"))
+    }) {
+        let codigo = script.texto();
+        if !codigo.contains(&declaracao) {
+            continue;
+        }
+        visitar_codigo(&codigo, |posicao, atual, profundidade, ultimo| {
+            let trecho = codigo.get(posicao..)?;
+            if atual != 'v' || profundidade != 0 || !trecho.starts_with(&declaracao) {
+                return Some(());
+            }
+            let resto_decl = trecho.get(declaracao.len()..)?;
+            if !resto_decl.starts_with([' ', '=']) {
+                return Some(());
+            }
+            if !matches!(ultimo, ' ' | ';' | '}')
+                || !codigo
+                    .get(..posicao)?
+                    .rsplit('\n')
+                    .next()?
+                    .trim()
+                    .is_empty()
+            {
+                return None;
+            }
+            let linha = trecho.lines().next()?.trim_end();
+            let url = linha.strip_prefix(&prefixo)?.strip_suffix("';")?;
+            if url.contains(['\'', '\\']) {
+                return None;
+            }
+            destinos.push(url.to_owned());
+            Some(())
+        })?;
+    }
+    Some(destinos)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::destinos_da_confirmacao_inline;
+    use super::{destinos_da_confirmacao_inline, variaveis_ativas_inline};
     use crate::tela_html::{HtmlServido, arvore};
 
     #[test]
@@ -90,6 +135,33 @@ mod tests {
             ativa.replace("if (confirm(", "//if (confirm("),
             ativa.replace("')){", "') || true){"),
             ativa.replace("')){", "') === false){"),
+        ] {
+            assert!(selecionar(&fora_da_forma).is_none());
+        }
+    }
+
+    #[test]
+    fn exige_variavel_ativa_e_literal_simples() {
+        let var_decl = "var linkExcluirProcesso = 'destino';";
+        let selecionar = |html: &str| {
+            let html = HtmlServido::novo(html.to_owned()).unwrap();
+            variaveis_ativas_inline(&arvore(&html), "linkExcluirProcesso")
+        };
+        let ativa = format!(
+            "<script type=\"text/javascript\">\n<!--//--><![CDATA[//><!--\nvar linkExcluirProcessoOutro = 'outro';\n{var_decl}\n//--><!]]>\n</script>"
+        );
+        assert_eq!(selecionar(&ativa).unwrap(), ["destino"]);
+        for inativa in [
+            format!("<pre>\n{var_decl}\n</pre>"),
+            format!("<script>\n/*\n{var_decl}\n*/\n</script>"),
+            format!("<script src='externo.js'>\n{var_decl}\n</script>"),
+            format!("<script>\nfunction f(){{\n{var_decl}\n}}\n</script>"),
+        ] {
+            assert!(selecionar(&inativa).unwrap().is_empty());
+        }
+        for fora_da_forma in [
+            ativa.replace("= 'destino';", "= outraVar;"),
+            ativa.replace("= 'destino';", "= 'des\\'tino';"),
         ] {
             assert!(selecionar(&fora_da_forma).is_none());
         }

@@ -13,7 +13,10 @@ use crate::processo_obter::{
     DocumentoNaArvoreAberto, EnvioDoProcesso, SessaoDoProcesso, abrir_arvore_pelo_trabalho,
     reler_arvore_apos_escrita, reler_arvore_publicada, reler_arvore_publicada_com_unidade,
 };
-use crate::tela_html::{HtmlServido, arvore, javascript::destinos_da_confirmacao_inline};
+use crate::tela_html::{
+    HtmlServido, arvore,
+    javascript::{destinos_da_confirmacao_inline, variaveis_ativas_inline},
+};
 use anyhow::{Context, ensure};
 
 pub(super) fn destino(
@@ -23,10 +26,14 @@ pub(super) fn destino(
     processo: &str,
     documento: &str,
 ) -> anyhow::Result<String> {
-    let destinos = destinos_da_confirmacao_inline(&arvore(html), "excluirDocumento")
+    let dom = arvore(html);
+    let funcoes = destinos_da_confirmacao_inline(&dom, "excluirDocumento")
         .context("FuncaoDeExclusaoDocumentalForaDaForma")?;
-    let [href] = destinos.as_slice() else {
-        anyhow::bail!("FuncaoDeExclusaoDocumentalAusenteOuAmbigua");
+    let variaveis = variaveis_ativas_inline(&dom, "linkExcluirDocumento")
+        .context("FuncaoDeExclusaoDocumentalForaDaForma")?;
+    let href = match (funcoes.as_slice(), variaveis.as_slice()) {
+        ([unica], []) | ([], [unica]) => unica,
+        _ => anyhow::bail!("FuncaoDeExclusaoDocumentalAusenteOuAmbigua"),
     };
     let acao = AcaoDoSei::DocumentoExcluir;
     conferir_endereco_relativo_por(instalacao, href, acao, "id_procedimento", processo)?;

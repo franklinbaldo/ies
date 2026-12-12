@@ -31,3 +31,23 @@ Ciclo completo `criar` -> `alterar` -> `excluir` (sem resíduo) nas 6 instalaç�
 1. `texto-padrao criar` / `alterar` (`src/unidade_textos_padrao/criacao.rs`, `conferir_releitura`): ao enviar arquivo HTML com `\n` final (`<p>Modelo de ensaio IES</p>\n`), o SEI real (`pen1`, `id: 8`) gravou e devolveu `<p>Modelo de ensaio IES</p>` (removendo espaços/quebras nas extremidades). A comparação passou a normalizar `\r\n`/`\r` e comparar com `.trim()` nos dois lados.
 
 Com as 9 operações validadas nas 6 instalações alcançáveis, `GrupoAcompanhamentoCriar`, `GrupoAcompanhamentoAlterar`, `GrupoAcompanhamentoExcluir`, `GrupoEmailCriar`, `GrupoEmailAlterar`, `GrupoEmailExcluir`, `TextoPadraoCriar`, `TextoPadraoAlterar` e `TextoPadraoExcluir` foram promovidas a `aprovada_em_treinamento() == true`.
+
+## Lote 2A — Exclusão de processo (`processo excluir`)
+
+Ciclo `processo criar` -> `processo excluir` (prévia + `--confirmar`) -> releitura independente (`IES_SEM_INDICE=1 ies processo <NUP>`) confirmando ausência nas 6 instalações alcançáveis (zero resíduo):
+
+| Instalação | Unidade | NUP descartável (`id_procedimento`) | `processo excluir --confirmar` | Releitura independente |
+| --- | --- | --- | --- | --- |
+| `pen1` | `TESTE` | `043550/2026-61` (`17285`) | **PASS** (6 req) | `PesquisaRapidaSemUrlDeTrabalho` |
+| `pen2` | `TESTE` | `98290.000161/2026-27` (`3488`) | **PASS** (6 req) | `PesquisaRapidaSemUrlDeTrabalho` |
+| `pen3` | `TESTE` | `98390.000113/2026-19` (`1673`) | **PASS** (6 req) | `PesquisaRapidaSemUrlDeTrabalho` |
+| `pen4` | `TESTE` | `98490.000132/2026-17` (`1503`) | **PASS** (6 req) | `PesquisaRapidaSemUrlDeTrabalho` |
+| `ufrj` | `PR-P` | `99079.901839/2026-68` (`5290`) | **PASS** (6 req) | `PesquisaRapidaSemUrlDeTrabalho` |
+| `go` | `CGE/GETEC-18153` | `202611867000175` (`8462790`) | **PASS** (6 req) | `PesquisaRapidaSemUrlDeTrabalho` |
+| `unb` | — | — | `NOT_RUN` (rede) | `NOT_RUN` (rede) |
+
+### Achado corrigido no SEI real (Lote 2A)
+
+1. `processo excluir` e `documento excluir` (`src/tela_html/javascript/confirmacao_exclusao.rs`, `src/arvore_processo/excluir.rs`, `src/documento_excluir/confirmacao.rs`): no SEI `5.0.4` ao vivo (`pen1`), `excluirProcesso()` passou a viver em `js/arvore_visualizar.js` e a tela `arvore_visualizar` publica a URL assinada em `var linkExcluirProcesso = 'controlador.php?...';` (e `var linkExcluirDocumento = 'controlador.php?...';` no nó documental) dentro de `<script>` inline com wrapper CDATA, em vez de inline `function excluirProcesso(){ if (confirm(...)){ location.href = '...'; } }`. Adicionado `variaveis_ativas_inline` mantendo a forma SEI 4.0 para o acervo histórico.
+
+Com os 6 ensaios aprovados sem resíduo, `Escrita::ProcessoExcluir` foi promovida a `aprovada_em_treinamento() == true`.
