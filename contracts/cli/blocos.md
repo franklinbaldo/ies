@@ -24,22 +24,21 @@ Parte do [contrato da CLI](../cli.md).
   releituras após o 302 falharem, o erro conserva as causas de cadastro
   e detalhe. Cada POST ocorre uma vez.
 - `ies [--unidade ORIGEM] bloco disponibilizar BLOCO [--confirmar]`
-  (prévia e confirmação exclusivamente sintéticas; [contrato](bloco-disponibilizar.md), #876).
+  (prévia e confirmação em produção e bancada; [contrato](bloco-disponibilizar.md), #876).
 - `ies [--unidade GERADORA] bloco cancelar-disponibilizacao BLOCO [--confirmar]`
-  (prévia e confirmação exclusivamente sintéticas; [contrato](bloco-cancelar-disponibilizacao.md), #876).
+  (prévia e confirmação em produção e bancada; [contrato](bloco-cancelar-disponibilizacao.md), #876).
 - `ies [--unidade RECEPTORA] bloco devolver BLOCO [--confirmar]`
-  (prévia e confirmação exclusivamente sintéticas; [contrato](bloco-devolver.md), #876).
+  (prévia e confirmação em produção e bancada; [contrato](bloco-devolver.md), #876).
 - `ies [--unidade GERADORA] bloco concluir BLOCO [--confirmar]`
-  (prévia e confirmação exclusivamente sintéticas; [contrato](bloco-concluir.md), #876).
+  (prévia e confirmação em produção e bancada; [contrato](bloco-concluir.md), #876).
 - `ies [--unidade GERADORA] bloco reabrir BLOCO [--confirmar]`
-  (prévia pode consultar filtro da sessão; confirmação exclusivamente sintética; [contrato](bloco-reabrir.md), #876).
+  (prévia e confirmação em produção e bancada com consulta ao filtro da sessão quando necessário; [contrato](bloco-reabrir.md), #876).
 - `ies [--unidade GERADORA] bloco excluir BLOCO [--confirmar]`
-  (bloco de assinatura vazio, exclusivamente sintético; [contrato](bloco-excluir.md), #876).
+  (bloco de assinatura vazio, prévia e confirmação em produção e bancada; [contrato](bloco-excluir.md), #876).
 - `ies bloco anotar BLOCO --documento DOC --texto TEXTO [--confirmar]`
   (prévia e confirmação sintética para anotação em bloco de assinatura gerado. [Contrato](bloco-anotar.md)).
 - `ies bloco retirar BLOCO --documento DOC [--confirmar]` ([retirada documental](bloco-retirar.md))
 - `ies bloco incluir BLOCO --processo NUP | --documento DOC [--confirmar]`
   (contrato unificado de inclusão em bloco interno/reunião ou assinatura,
-  [bloco.incluir](bloco-incluir.md), #381 e #343; confirmação documental
-  parcial executável, prévia processual e confirmação idempotente; inclusão
-  de processo ausente restrita à bancada sintética).
+  [bloco.incluir](bloco-incluir.md), #381 e #343; confirmação documental e processual
+  disponíveis em produção e bancada).

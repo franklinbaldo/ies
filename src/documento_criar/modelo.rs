@@ -193,4 +193,14 @@ mod tests {
             "0011526"
         );
     }
+
+    #[test]
+    fn perfil_manual_aceita_campo_sem_maxlength() {
+        let numero = NumeroDocumento::novo("0011526").unwrap();
+        let html = PERFIL.replace(" maxlength=\"7\"", "");
+        assert_eq!(
+            conferir(&HtmlServido::de_teste(&html), &numero).unwrap(),
+            "0011526"
+        );
+    }
 }

@@ -184,13 +184,8 @@ fn incluir_processo(
     let mut desfecho = desfecho_sem_escrita(&detalhe, &nup, false)?;
     if desfecho.presente_antes() {
         desfecho = desfecho_sem_escrita(&detalhe, &nup, confirmar)?;
-    } else if confirmar {
-        if !processo_sintetico::origem_sintetica(referencias.origem()) {
-            return Err(ErroInclusaoProcessual::InclusaoDeProcessoIndisponivel.into());
-        }
-        if detalhe.estado != crate::bloco_estado::EstadoDoBloco::Gerado {
-            return Err(ErroInclusaoProcessual::BlocoNaoGerado.into());
-        }
+    } else if confirmar && detalhe.estado != crate::bloco_estado::EstadoDoBloco::Gerado {
+        return Err(ErroInclusaoProcessual::BlocoNaoGerado.into());
     }
     if !desfecho.presente_antes() {
         let (aberto, acoes) = abrir_para_escrever_com_controle(
@@ -251,15 +246,7 @@ fn incluir_processo(
         println!("{valor}");
         return Ok(());
     }
-    publicar_processo_texto(
-        bloco,
-        &detalhe,
-        &nup,
-        &desfecho,
-        &indice,
-        processo_sintetico::origem_sintetica(referencias.origem()),
-        rede.feitas(),
-    );
+    publicar_processo_texto(bloco, &detalhe, &nup, &desfecho, &indice, rede.feitas());
     Ok(())
 }
 
@@ -269,7 +256,6 @@ fn publicar_processo_texto(
     nup: &NumeroProcesso,
     desfecho: &DesfechoDaInclusao,
     indice: &IndiceLocal,
-    origem_sintetica: bool,
     requisicoes: u8,
 ) {
     indice_local::avisar_no_texto(indice);
@@ -290,12 +276,11 @@ fn publicar_processo_texto(
             requisicoes
         );
     } else {
-        let instrucao =
-            if origem_sintetica && detalhe.estado == crate::bloco_estado::EstadoDoBloco::Gerado {
-                "Na bancada sintética, repita com --confirmar para incluir."
-            } else {
-                "Inclusão efetiva indisponível nesta origem ou estado do bloco."
-            };
+        let instrucao = if detalhe.estado == crate::bloco_estado::EstadoDoBloco::Gerado {
+            "Repita com --confirmar para incluir."
+        } else {
+            "Inclusão efetiva indisponível neste estado do bloco."
+        };
         println!(
             "Prévia: processo {} ausente do bloco {} ({}). {instrucao} Requisições: {}",
             nup.as_str(),

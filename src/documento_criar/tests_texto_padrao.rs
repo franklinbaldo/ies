@@ -153,3 +153,48 @@ fn texto_padrao_acentuado_faz_fallback_para_trecho_ascii_exigindo_nome_exato() {
             .any(|p| p.corpo.as_deref() == Some("palavras_pesquisa=Comunica"))
     );
 }
+
+#[test]
+fn texto_padrao_curto_com_diacriticos_faz_busca_sem_acentos_quando_vazio() {
+    let ajax = format!(
+        "controlador_ajax.php?acao_ajax=texto_padrao_auto_completar&infra_hash={}",
+        "7".repeat(64)
+    );
+    let html = cadastro_com_script(&format!(
+        "objAutoCompletarTextoPadrao = new infraAjaxAutoCompletar('hdnIdTextoPadrao','txtTextoPadrao','{ajax}');"
+    ))
+    .replace(
+        "</form>",
+        r#"<input type="radio" name="rdoTextoInicial" value="T">
+        <input type="text" name="txtTextoPadrao">
+        <input type="hidden" name="hdnIdTextoPadrao"></form>"#,
+    );
+    let amb = a::ambiente();
+    let mut respostas = a::abertura(arvore_inicial());
+    respostas.push(a::ok(lista_de_tipos()));
+    respostas.push(a::ok(html));
+    respostas.push(a::ok("<?xml version='1.0'?><itens></itens>".to_owned()));
+    respostas.push(a::ok(
+        "<?xml version='1.0'?><itens><item id='42' descricao='Ação'/></itens>".to_owned(),
+    ));
+    let (resultado, pedidos) = a::rodar_com(&amb, respostas, |sessao, nup, indice, rede| {
+        let pedido = PedidoCriacao {
+            nup,
+            unidade: None,
+            tipo: "Despacho",
+            descricao: None,
+            nivel: None,
+            texto_padrao: Some("Ação"),
+            modelo: None,
+        };
+        executar_criacao(sessao, &pedido, indice, rede, false)
+    });
+    let texto = resultado.unwrap().texto_padrao.unwrap();
+    assert_eq!(texto.id, "42");
+    assert_eq!(texto.nome, "Ação");
+    assert!(
+        pedidos
+            .iter()
+            .any(|p| p.corpo.as_deref() == Some("palavras_pesquisa=Acao"))
+    );
+}

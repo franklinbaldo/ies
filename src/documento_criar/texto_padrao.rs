@@ -100,6 +100,29 @@ fn trecho_ascii_pesquisa(nome: &str) -> Option<&str> {
         .max_by_key(|s| s.len())
 }
 
+fn sem_diacriticos(texto: &str) -> String {
+    texto
+        .chars()
+        .map(|c| match c {
+            'á' | 'à' | 'â' | 'ã' | 'ä' => 'a',
+            'Á' | 'À' | 'Â' | 'Ã' | 'Ä' => 'A',
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'É' | 'È' | 'Ê' | 'Ë' => 'E',
+            'í' | 'ì' | 'î' | 'ï' => 'i',
+            'Í' | 'Ì' | 'Î' | 'Ï' => 'I',
+            'ó' | 'ò' | 'ô' | 'õ' | 'ö' => 'o',
+            'Ó' | 'Ò' | 'Ô' | 'Õ' | 'Ö' => 'O',
+            'ú' | 'ù' | 'û' | 'ü' => 'u',
+            'Ú' | 'Ù' | 'Û' | 'Ü' => 'U',
+            'ç' => 'c',
+            'Ç' => 'C',
+            'ñ' => 'n',
+            'Ñ' => 'N',
+            outro => outro,
+        })
+        .collect()
+}
+
 fn consultar_nome<V: EnvioDoControle>(
     envio: &mut V,
     instalacao: &Instalacao,
@@ -139,13 +162,20 @@ pub(super) fn resolver<V: EnvioDoControle>(
     nome: &str,
 ) -> Result<TextoPadrao, ErroTextoPadrao> {
     let url = url_publicada(tela.html)?;
-    match consultar_nome(envio, instalacao, tela, cookie, &url, nome, nome) {
-        Err(ErroTextoPadrao::NaoOferecido) if trecho_ascii_pesquisa(nome).is_some() => {
-            let trecho = trecho_ascii_pesquisa(nome).unwrap_or(nome);
-            consultar_nome(envio, instalacao, tela, cookie, &url, trecho, nome)
-        }
-        outro => outro,
+    let mut tentativa = consultar_nome(envio, instalacao, tela, cookie, &url, nome, nome);
+    let trecho = trecho_ascii_pesquisa(nome);
+    if matches!(tentativa, Err(ErroTextoPadrao::NaoOferecido))
+        && let Some(t) = trecho
+    {
+        tentativa = consultar_nome(envio, instalacao, tela, cookie, &url, t, nome);
     }
+    if matches!(tentativa, Err(ErroTextoPadrao::NaoOferecido)) {
+        let ascii = sem_diacriticos(nome);
+        if ascii != nome && Some(ascii.as_str()) != trecho {
+            tentativa = consultar_nome(envio, instalacao, tela, cookie, &url, &ascii, nome);
+        }
+    }
+    tentativa
 }
 
 #[cfg(test)]
