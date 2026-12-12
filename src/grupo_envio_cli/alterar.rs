@@ -33,6 +33,11 @@ const ALTERAR: OperacaoDeFormulario = OperacaoDeFormulario {
     },
 };
 
+const ALTERAR_REAL: OperacaoDeFormulario = OperacaoDeFormulario {
+    campos_ocultos_exigidos: &["hdnInfraTipoPagina", "hdnIdGrupoUnidade", "hdnUnidades"],
+    ..ALTERAR
+};
+
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Plano {
@@ -144,15 +149,18 @@ fn preparar(
     tela: &TelaServida<'_>,
     plano: &Plano,
 ) -> anyhow::Result<SubmissaoDerivada> {
+    let sintetico = instalacao.url_base() == "https://sei.test/sei";
     anyhow::ensure!(
         alterar_leitura::ler_literal(tela.html, &plano.antes.id)? == plano.antes,
         "Fotografia da tela divergente"
     );
     alterar_leitura::validar_submissao(tela.html, &plano.depois.nome)?;
-    anyhow::ensure!(
-        alterar_leitura::foto_servida(tela.html)? == foto(plano),
-        "Comparador sintético diverge da fotografia literal"
-    );
+    if sintetico {
+        anyhow::ensure!(
+            alterar_leitura::foto_servida(tela.html)? == foto(plano),
+            "Comparador sintético diverge da fotografia literal"
+        );
+    }
     anyhow::ensure!(
         !plano.depois.nome.contains('\0') && !plano.depois.descricao.contains(['\0', '\r']),
         "Texto não representável"
@@ -165,8 +173,9 @@ fn preparar(
             .iter()
             .map(|m| (m.id.as_str(), m.nome.as_str())),
     );
+    let operacao = if sintetico { &ALTERAR } else { &ALTERAR_REAL };
     let post = derivar_submissao(
-        &ALTERAR,
+        operacao,
         instalacao,
         tela,
         Some(&plano.unidade),
@@ -186,10 +195,12 @@ fn preparar(
         ids.is_empty() || ids == [plano.antes.id.as_str()],
         "Identidade divergente na action"
     );
-    anyhow::ensure!(
-        post.corpo().len() <= 8192,
-        "Corpo excede transporte sintético"
-    );
+    if sintetico {
+        anyhow::ensure!(
+            post.corpo().len() <= 8192,
+            "Corpo excede transporte sintético"
+        );
+    }
     Ok(post)
 }
 
@@ -242,9 +253,7 @@ pub(super) enum Resultado {
 }
 
 /// Resolução de adições é leitura AJAX separada na mesma tela observada.
-/// Confirmar deve receber o Plano aprovado
-/// (origem/unidade/antes/depois), não simplesmente um booleano de autorização.
-/// CLI e anti-IES ligados pelo comparador sintético; execução ainda pendente.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn alterar_via<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     unidade_esperada: Option<&str>,
@@ -252,13 +261,16 @@ pub(super) fn alterar_via<V: EnvioDoControle>(
     id: &str,
     pedido: &Pedido<'_>,
     aprovado: Option<&Plano>,
+    confirmar: bool,
     envio: &mut V,
 ) -> anyhow::Result<Resultado> {
-    // Esta fatia inteira é sintética; nenhum campo CAS é atribuído ao SEI.
-    anyhow::ensure!(
-        sessao.origem() == "https://sei.test/sei",
-        "Alteração restrita à bancada sintética"
-    );
+    let confirmar_escrita = confirmar || aprovado.is_some();
+    if confirmar_escrita {
+        crate::origem_de_treinamento::exigir(
+            crate::origem_de_treinamento::Escrita::GrupoEnvioAlterar,
+            sessao.origem(),
+        )?;
+    }
     let (unidade, instalacao, lista) =
         abrir_lista_com_colheita(sessao, unidade_esperada, colheita, envio)?;
     conferir_unidade_publicada(&lista.html, &unidade)?;
@@ -309,7 +321,7 @@ pub(super) fn alterar_via<V: EnvioDoControle>(
         return Ok(Resultado::NadaAFazer { plano });
     }
     let post = preparar(&instalacao, &tela, &plano)?;
-    if aprovado.is_none() {
+    if !confirmar_escrita {
         return Ok(Resultado::Previa { plano });
     }
     // Consumir uma única vez; o Location nunca é navegado.
@@ -320,11 +332,16 @@ pub(super) fn alterar_via<V: EnvioDoControle>(
         anyhow::bail!(incerto);
     };
     let local = redir.localizacao().context(incerto)?;
+    let (sem_frag, frag) = local
+        .split_once('#')
+        .map_or((local, None), |(u, f)| (u, Some(f)));
     anyhow::ensure!(
-        !local.contains(['#', '\\']) && local.bytes().all(|b| (33..=126).contains(&b)),
+        !sem_frag.contains('\\')
+            && local.bytes().all(|b| (33..=126).contains(&b))
+            && frag.is_none_or(|f| f == format!("ID-{}", plano.antes.id)),
         "{incerto}"
     );
-    let query = consulta_do_controlador(local, redir.url_do_envio()).context(incerto)?;
+    let query = consulta_do_controlador(sem_frag, redir.url_do_envio()).context(incerto)?;
     let consulta = ConsultaDoControlador::ler(query).context(incerto)?;
     anyhow::ensure!(
         consulta.acao().ok() == Some("grupo_unidade_listar"),

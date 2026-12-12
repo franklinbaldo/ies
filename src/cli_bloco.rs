@@ -25,23 +25,23 @@ pub(crate) enum BlocoAcao {
         /// Sigla, nome ou rótulo completo exato da unidade a acrescentar; exige correspondência única
         #[arg(long, value_parser = crate::processo_enviar_cli::sigla_de_destino)]
         para: String,
-        /// Confirma a escrita (um POST) e confere o resultado
+        /// Solicita confirmação na bancada sintética
         #[arg(long)]
         confirmar: bool,
     },
-    /// Disponibiliza bloco de assinatura para as unidades de destino; sem --confirmar, só prévia
+    /// Disponibiliza bloco de assinatura; sem --confirmar, só prévia
     Disponibilizar {
         /// Número do bloco de assinatura publicado pela lista da unidade
         bloco: u64,
-        /// Confirma a disponibilização (um POST) e confere por releitura
+        /// Executa a disponibilização após conferir estado e destinos
         #[arg(long)]
         confirmar: bool,
     },
-    /// Cancela disponibilização de bloco na unidade geradora; sem --confirmar, só prévia
+    /// Cancela disponibilização de bloco de assinatura; sem --confirmar, só prévia
     CancelarDisponibilizacao {
         /// Identidade lexical do bloco disponibilizado na geradora
         bloco: String,
-        /// Confirma o cancelamento (um POST) e confere por releitura
+        /// Executa o cancelamento após conferir a oferta na linha
         #[arg(long)]
         confirmar: bool,
     },
@@ -49,35 +49,35 @@ pub(crate) enum BlocoAcao {
     Devolver {
         /// Identidade lexical do bloco recebido
         bloco: String,
-        /// Confirma a devolução (um POST) e confere ausência por releitura
+        /// Executa a devolução após conferir a oferta na linha
         #[arg(long)]
         confirmar: bool,
     },
-    /// Conclui bloco gerado na unidade; sem --confirmar, só prévia
+    /// Conclui bloco de assinatura; sem --confirmar, só prévia
     Concluir {
-        /// Identidade lexical do bloco gerado
+        /// Identidade lexical do bloco gerado ou retornado
         bloco: String,
-        /// Confirma a conclusão (um POST) e confere por releitura
+        /// Executa a conclusão após conferir a oferta na linha
         #[arg(long)]
         confirmar: bool,
     },
-    /// Reabre bloco concluído na unidade; sem --confirmar, só prévia
+    /// Reabre bloco concluído; sem --confirmar, só prévia
     Reabrir {
         /// Identidade lexical do bloco concluído
         bloco: String,
-        /// Confirma a reabertura e confere por releitura
+        /// Executa a reabertura após conferir a oferta na linha
         #[arg(long)]
         confirmar: bool,
     },
-    /// Exclui bloco de assinatura vazio na unidade; sem --confirmar, só prévia
+    /// Exclui bloco de assinatura vazio; sem --confirmar, só prévia
     Excluir {
         /// Identidade lexical do bloco vazio
         bloco: String,
-        /// Confirma a exclusão (um POST) e confere ausência por releitura
+        /// Executa a exclusão após confirmar ausência de documentos
         #[arg(long)]
         confirmar: bool,
     },
-    /// Anota um documento no bloco de assinatura; sem --confirmar, só prévia
+    /// Anota um documento no bloco de assinatura, com confirmação na bancada sintética
     Anotar {
         /// Identidade lexical do bloco gerado
         bloco: String,
@@ -87,18 +87,18 @@ pub(crate) enum BlocoAcao {
         /// Novo texto da anotação, inclusive vazio para limpar
         #[arg(long)]
         texto: String,
-        /// Envia uma vez e confere por releitura
+        /// Envia uma vez na bancada sintética e confere por releitura
         #[arg(long)]
         confirmar: bool,
     },
-    /// Retira um documento do bloco de assinatura; sem --confirmar, só prévia
+    /// Retira um documento do bloco de assinatura na bancada, após prévia
     Retirar {
         /// Identidade lexical do bloco gerado
         bloco: String,
         /// Número SEI do documento na lista do bloco
         #[arg(long, value_parser = crate::documento::NumeroDocumento::novo)]
         documento: crate::documento::NumeroDocumento,
-        /// Envia uma vez e confere por releitura
+        /// Envia uma vez na bancada sintética e confere por releitura
         #[arg(long)]
         confirmar: bool,
     },

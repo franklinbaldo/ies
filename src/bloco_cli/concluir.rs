@@ -1,4 +1,4 @@
-//! Conclusão individual de bloco de assinatura via `frmBlocoLista`.
+//! Conclusão individual de bloco de assinatura, exclusivamente na bancada.
 use super::{EnvioDoControle, EnvioHttps, FalhaLeitura, ReferenciasDaSessao, abertura::Abertura};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::bloco::{self, BlocoLido, ListaComLinks, TipoBloco};
@@ -7,7 +7,7 @@ use crate::colheita_do_controle::Colheita;
 use crate::formulario_web::TelaServida;
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
-use crate::tela_html::HtmlServido;
+use crate::tela_html::{HtmlServido, arvore};
 use crate::{Cli, configuracao};
 
 mod confirmacao;
@@ -30,13 +30,12 @@ struct Previa {
     alterado: bool,
 }
 
-fn projetar(
-    html: &HtmlServido,
+fn validar_item_concluir(
     lido: &ListaComLinks,
     instalacao: &Instalacao,
     url: &str,
     numero: &str,
-) -> Result<(BlocoLido, AcaoDoSei, String), ErroConclusao> {
+) -> Result<(BlocoLido, String), ErroConclusao> {
     let item = lido
         .lista
         .itens
@@ -60,20 +59,56 @@ fn projetar(
         Some(numero),
     )
     .map_err(FalhaLeitura::from)?;
-    let (acao, action) = super::acao_lista::resolver_acao_linha(
-        html,
-        lido,
+    Ok((item.clone(), href.to_owned()))
+}
+
+fn projetar(
+    html: &HtmlServido,
+    lido: &ListaComLinks,
+    instalacao: &Instalacao,
+    url: &str,
+    numero: &str,
+) -> Result<(BlocoLido, String), ErroConclusao> {
+    let (item, href) = validar_item_concluir(lido, instalacao, url, numero)?;
+    let dom = arvore(html);
+    let tabela = dom
+        .com_id("tblBlocos")
+        .next()
+        .ok_or(ErroConclusao::OfertaDeConclusaoAusenteOuAmbigua)?;
+    let mut linhas = tabela.elementos("tr").filter(|linha| {
+        linha
+            .elementos("a")
+            .any(|a| a.atributo("href") == Some(href.as_str()))
+    });
+    let linha = linhas
+        .next()
+        .ok_or(ErroConclusao::OfertaDeConclusaoAusenteOuAmbigua)?;
+    if linhas.next().is_some() {
+        return Err(ErroConclusao::OfertaDeConclusaoAusenteOuAmbigua);
+    }
+    let esperado = format!("acaoConcluir('{numero}');");
+    let mut ofertas = linha.elementos("a").filter(|a| {
+        a.atributo("onclick")
+            .is_some_and(|v| v.contains("acaoConcluir"))
+    });
+    let oferta = ofertas
+        .next()
+        .ok_or(ErroConclusao::OfertaDeConclusaoAusenteOuAmbigua)?;
+    if oferta.atributo("onclick") != Some(esperado.as_str()) || ofertas.next().is_some() {
+        return Err(ErroConclusao::OfertaDeConclusaoAusenteOuAmbigua);
+    }
+    let action = oferta
+        .atributo("href")
+        .ok_or(ErroConclusao::OfertaDeConclusaoAusenteOuAmbigua)?;
+    bloco::resolver_link(
         instalacao,
         url,
-        numero,
-        super::acao_lista::AcaoLinhaSpec {
-            funcao_js: "acaoConcluir",
-            real: AcaoDoSei::BlocoConcluir,
-            sintetica: AcaoDoSei::BlocoAssinaturaConcluirSintetico,
-        },
+        action,
+        AcaoDoSei::BlocoAssinaturaConcluirSintetico,
+        None,
     )
-    .ok_or(ErroConclusao::OfertaDeConclusaoAusenteOuAmbigua)?;
-    Ok((item.clone(), acao, action))
+    .map_err(FalhaLeitura::from)?;
+    Ok((item, action.to_owned()))
 }
 
 fn executar_via<V: EnvioDoControle>(
@@ -82,31 +117,52 @@ fn executar_via<V: EnvioDoControle>(
     numero: &str,
     confirmar: bool,
 ) -> anyhow::Result<Previa> {
+    if confirmar {
+        crate::origem_de_treinamento::exigir(
+            crate::origem_de_treinamento::Escrita::BlocoConcluir,
+            abertura.sessao.origem(),
+        )?;
+    }
     let (unidade, aberta) = abertura.lista(TipoBloco::Assinatura, unidade_esperada)?;
     let tela = aberta.tela;
     let codificacao = crate::pagina_do_controle::codificacao_da_tela(&tela.mime)
         .ok_or(FalhaLeitura::NaoConfirmado)?;
-    let (mut bloco, acao_usada, action) = projetar(
-        &tela.html,
-        &aberta.lista,
-        &tela.instalacao,
-        &tela.url,
-        numero,
-    )?;
-    let submissao = derivacao::derivar(
-        acao_usada,
-        &tela.instalacao,
-        &TelaServida {
-            url: &tela.url,
-            html: &tela.html,
-            codificacao,
-        },
-        &unidade,
-        numero,
-        &action,
-    )?;
+    let (mut bloco, submissao) = if super::acao_inline::sintetico(&tela.instalacao) {
+        let (bloco, action) = projetar(
+            &tela.html,
+            &aberta.lista,
+            &tela.instalacao,
+            &tela.url,
+            numero,
+        )?;
+        let submissao = derivacao::derivar(
+            &tela.instalacao,
+            &TelaServida {
+                url: &tela.url,
+                html: &tela.html,
+                codificacao,
+            },
+            &unidade,
+            numero,
+            &action,
+        )?;
+        (bloco, submissao)
+    } else {
+        let (bloco, _) = validar_item_concluir(&aberta.lista, &tela.instalacao, &tela.url, numero)?;
+        let submissao = super::acao_inline::derivar(
+            &tela.instalacao,
+            &tela.html,
+            &tela.mime,
+            &tela.url,
+            &unidade,
+            numero,
+            AcaoDoSei::BlocoConcluir,
+        )
+        .map_err(|_| ErroConclusao::OfertaDeConclusaoAusenteOuAmbigua)?;
+        (bloco, submissao)
+    };
     if confirmar {
-        confirmacao::executar(abertura, &unidade, &bloco, acao_usada, submissao)?;
+        confirmacao::executar(abertura, &unidade, &bloco, submissao)?;
         bloco.estado = EstadoDoBloco::Concluido;
     }
     Ok(Previa {

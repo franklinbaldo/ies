@@ -73,12 +73,10 @@ fn efeito_incerto() -> anyhow::Error {
 }
 
 pub(super) fn executar<V: EnvioDoControle>(
-    mut abertura: Abertura<'_, '_, V>,
+    abertura: Abertura<'_, '_, V>,
     unidade: &str,
     mut esperada: ListaDeBlocos,
-    filtrada: bool,
     numero: &str,
-    acao_usada: AcaoDoSei,
     submissao: SubmissaoDerivada,
 ) -> anyhow::Result<()> {
     esperada.itens.retain(|b| b.numero != numero);
@@ -94,34 +92,77 @@ pub(super) fn executar<V: EnvioDoControle>(
     let RespostaDoEnvio::Redirecionamento(r) = resposta else {
         return Err(efeito_incerto());
     };
-    let aceite = super::super::acao_lista::location_lista_assinatura_ok(
-        r.localizacao(),
-        r.url_do_envio(),
-        acao_usada,
-    );
-    let (unidade_depois, lista) = if filtrada {
-        let (u, _, tela) = super::super::acao_lista::abrir_lista_assinatura_para_alvo(
-            &mut abertura,
-            Some(unidade),
-            numero,
+    let aceite = r.localizacao().is_some_and(|l| {
+        l == format!(
+            "controlador.php?acao=bloco_assinatura_listar&acao_origem={}",
+            ACAO.como_na_url()
         )
-        .map_err(|erro| erro.context(AVISO))?;
-        (u, tela.lista.lista)
-    } else {
-        let depois = super::super::ler_tipado(
-            abertura,
-            Some(unidade),
-            TipoBloco::Assinatura,
-            None,
-            Some(1),
-        )
-        .map_err(|erro| anyhow::Error::new(erro).context(AVISO))?;
-        let super::super::Leitura::Lista(lista) = depois.leitura else {
-            return Err(efeito_incerto());
-        };
-        (depois.unidade, lista)
+    });
+    let depois = super::super::ler_tipado(
+        abertura,
+        Some(unidade),
+        TipoBloco::Assinatura,
+        None,
+        Some(1),
+    )
+    .map_err(|erro| anyhow::Error::new(erro).context(AVISO))?;
+    let super::super::Leitura::Lista(lista) = depois.leitura else {
+        return Err(efeito_incerto());
     };
-    if !aceite || unidade_depois != unidade || lista != esperada {
+    if !aceite || depois.unidade != unidade || lista != esperada {
+        return Err(efeito_incerto());
+    }
+    Ok(())
+}
+
+pub(super) fn executar_real<V: EnvioDoControle>(
+    abertura: Abertura<'_, '_, V>,
+    instalacao: &Instalacao,
+    unidade: &str,
+    antes: ListaDeBlocos,
+    numero: &str,
+    submissao: SubmissaoDerivada,
+) -> anyhow::Result<()> {
+    let sem_paginacao = antes.itens.len() == antes.total_declarado;
+    let total_antes = antes.total_declarado;
+    let mut esperada = antes;
+    esperada.itens.retain(|b| b.numero != numero);
+    esperada.total_declarado = esperada.itens.len();
+    esperada.faixa_observada = (esperada.total_declarado > 0).then_some(crate::legenda::Faixa {
+        inicio: 1,
+        fim: esperada.total_declarado,
+    });
+    let url_envio = submissao.url().to_owned();
+    let resposta = enviar_submissao_via(submissao, abertura.sessao.cookie(), |s, c| {
+        abertura.envio.post(s, c)
+    })
+    .map_err(|erro| anyhow::Error::new(erro).context(AVISO))?;
+    let RespostaDoEnvio::Redirecionamento(r) = resposta else {
+        return Err(efeito_incerto());
+    };
+    let aceite = super::super::acao_inline::aceite_lista(
+        r.localizacao(),
+        &url_envio,
+        instalacao,
+        AcaoDoSei::BlocoRetornar,
+    );
+    let depois = super::super::ler_tipado(
+        abertura,
+        Some(unidade),
+        TipoBloco::Assinatura,
+        None,
+        Some(1),
+    )
+    .map_err(|erro| anyhow::Error::new(erro).context(AVISO))?;
+    let super::super::Leitura::Lista(lista) = depois.leitura else {
+        return Err(efeito_incerto());
+    };
+    let lista_conferida = if sem_paginacao {
+        lista == esperada
+    } else {
+        !lista.itens.iter().any(|b| b.numero == numero) && lista.total_declarado + 1 == total_antes
+    };
+    if !aceite || depois.unidade != unidade || !lista_conferida {
         return Err(efeito_incerto());
     }
     Ok(())

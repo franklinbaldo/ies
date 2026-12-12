@@ -66,12 +66,44 @@ pub(super) const CADASTRAR: OperacaoDeFormulario = OperacaoDeFormulario {
     formulario: "frmDocumentoCadastro",
     envio: EnvioDoFormulario::SubmitPorScript,
     campos_ocultos_exigidos: &["hdnFlagDocumentoCadastro", "hdnIdSerie"],
+    campos_ocultos_reescritos: &["hdnFlagDocumentoCadastro"],
+    campos_usuario: &["txtDescricao", "rdoNivelAcesso"],
+    resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
+    unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
+    efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
+        o_que: EstadoDoProcesso::DocumentoCriadoNoProcesso,
+    },
+};
+
+pub(super) const CADASTRAR_TEXTO_PADRAO: OperacaoDeFormulario = OperacaoDeFormulario {
+    acao: AcaoDoSei::DocumentoGerar,
+    formulario: "frmDocumentoCadastro",
+    envio: EnvioDoFormulario::SubmitPorScript,
+    campos_ocultos_exigidos: &["hdnFlagDocumentoCadastro", "hdnIdSerie", "hdnIdTextoPadrao"],
     campos_ocultos_reescritos: &["hdnFlagDocumentoCadastro", "hdnIdTextoPadrao"],
     campos_usuario: &[
         "txtDescricao",
         "rdoNivelAcesso",
         "rdoTextoInicial",
         "txtTextoPadrao",
+    ],
+    resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
+    unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
+    efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
+        o_que: EstadoDoProcesso::DocumentoCriadoNoProcesso,
+    },
+};
+
+pub(super) const CADASTRAR_MODELO: OperacaoDeFormulario = OperacaoDeFormulario {
+    acao: AcaoDoSei::DocumentoGerar,
+    formulario: "frmDocumentoCadastro",
+    envio: EnvioDoFormulario::SubmitPorScript,
+    campos_ocultos_exigidos: &["hdnFlagDocumentoCadastro", "hdnIdSerie"],
+    campos_ocultos_reescritos: &["hdnFlagDocumentoCadastro"],
+    campos_usuario: &[
+        "txtDescricao",
+        "rdoNivelAcesso",
+        "rdoTextoInicial",
         "txtProtocoloDocumentoTextoBase",
     ],
     resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
@@ -192,6 +224,16 @@ pub(crate) fn executar_criacao<V: EnvioDoProcesso>(
     }
     if confirmar {
         validar_nivel_de_confirmacao(pedido.nivel)?;
+    }
+    if let Some(escrita) = if pedido.texto_padrao.is_some() {
+        Some(crate::origem_de_treinamento::Escrita::DocumentoCriarTextoPadrao)
+    } else if pedido.modelo.is_some() {
+        Some(crate::origem_de_treinamento::Escrita::DocumentoCriarModelo)
+    } else {
+        None
+    } {
+        crate::origem_de_treinamento::exigir(escrita, sessao.origem)
+            .map_err(|_| ErroDocumentoCriar::OrigemNaoAutorizada)?;
     }
     let instalacao =
         Instalacao::interpretar(sessao.origem).ok_or(ErroDocumentoCriar::OrigemNaoAutorizada)?;
@@ -342,16 +384,20 @@ pub(crate) fn executar_criacao<V: EnvioDoProcesso>(
     if let Some(descricao) = pedido.descricao {
         campos.push(("txtDescricao", descricao));
     }
-    if let Some(texto) = &previa.texto_padrao {
+    let operacao = if let Some(ref texto) = previa.texto_padrao {
         campos.push(("rdoTextoInicial", "T"));
         campos.push(("txtTextoPadrao", texto.nome.as_str()));
         campos.push(("hdnIdTextoPadrao", texto.id.as_str()));
-    } else if let Some(modelo) = &previa.modelo {
+        &CADASTRAR_TEXTO_PADRAO
+    } else if let Some(ref modelo) = previa.modelo {
         campos.push(("rdoTextoInicial", "D"));
         campos.push(("txtProtocoloDocumentoTextoBase", modelo.as_str()));
-    }
+        &CADASTRAR_MODELO
+    } else {
+        &CADASTRAR
+    };
     let submissao = derivar_submissao(
-        &CADASTRAR,
+        operacao,
         &instalacao,
         &servida,
         Some(previa.unidade.as_str()),

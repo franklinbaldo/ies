@@ -361,7 +361,7 @@ fn previa_criar_marcador_texto_nao_promete_escrita() {
     assert!(texto.contains("Prévia: criar marcador Novo na unidade TESTE"));
     assert!(texto.contains("cor Preto (código 0)"));
     assert!(texto.contains("Descrição: Conferência"));
-    assert!(texto.contains("Nenhum marcador criado; confirmação restrita à bancada sintética."));
+    assert!(texto.contains("Nenhum marcador criado; use --confirmar para gravar."));
 }
 
 // Hipótese sintética: filtro S/N já na vista solicitada. Nenhum POST.

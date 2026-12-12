@@ -184,10 +184,10 @@ pub(crate) enum DocumentoAcao {
         descricao: Option<String>,
         #[arg(long, value_enum)]
         nivel: Option<crate::dominio::NivelDeAcesso>,
-        /// Resolve o nome exato de um texto padrão cadastrado na unidade ativa
+        /// Resolve o nome exato de um texto padrão e aplica na criação.
         #[arg(long, value_name = "NOME")]
         texto_padrao: Option<String>,
-        /// Informa um número SEI de documento-base/modelo manualmente
+        /// Confere a oferta de modelo manual e aplica o número-base na criação.
         #[arg(
             long,
             conflicts_with = "texto_padrao",

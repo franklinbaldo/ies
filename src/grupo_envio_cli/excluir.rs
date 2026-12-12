@@ -1,18 +1,21 @@
-//! Exclusão de grupo apenas na bancada sintética.
+//! Exclusão de grupo de envio por prévia e releitura independente.
 use super::{
     Grupo, Linha, abrir_lista_com_colheita, alterar_leitura, conferir_unidade_publicada,
-    ler_pagina, reuso::reler_lista_publicada,
+    ler_pagina, obter_da_lista, reuso::reler_lista_publicada,
 };
 use crate::acao_do_sei::AcaoDoSei;
 use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
-    OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, TelaServida, consulta_do_controlador,
-    derivar_submissao, enviar_submissao_via,
+    OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, SubmissaoDerivada, TelaServida,
+    consulta_do_controlador, decodificar_atributo, derivar_submissao, derivar_submissao_com_action,
+    enviar_submissao_via, localizar_formulario,
 };
+use crate::instalacao::Instalacao;
+use crate::tela_html::arvore;
 use crate::transporte::{decodificar_resposta, sessao::ReferenciasDaSessao};
-use crate::visao_do_controle::EnvioDoControle;
+use crate::visao_do_controle::{EnvioDoControle, TelaAtual};
 use anyhow::Context;
 use serde::{Deserialize, Serialize};
 
@@ -22,6 +25,24 @@ const EXCLUIR: OperacaoDeFormulario = OperacaoDeFormulario {
     envio: EnvioDoFormulario::BotaoDeEnvio("aiesExcluirGrupo"),
     campos_ocultos_exigidos: &["hdnIdGrupoUnidade", "aiesFotoGrupoExclusao"],
     campos_ocultos_reescritos: &[],
+    campos_usuario: &[],
+    resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
+    unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
+    efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
+        o_que: EstadoDoProcesso::GrupoEnvioExcluidoNaUnidade,
+    },
+};
+
+const EXCLUIR_LISTA: OperacaoDeFormulario = OperacaoDeFormulario {
+    acao: AcaoDoSei::GrupoUnidadeExcluir,
+    formulario: "frmGrupoUnidadeLista",
+    envio: EnvioDoFormulario::SubmitPorScript,
+    campos_ocultos_exigidos: &[
+        "hdnInfraTipoPagina",
+        "hdnInfraItemId",
+        "hdnInfraItensSelecionados",
+    ],
+    campos_ocultos_reescritos: &["hdnInfraItemId"],
     campos_usuario: &[],
     resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
     unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
@@ -157,18 +178,82 @@ pub(super) enum Resultado {
     Excluido { plano: Plano },
 }
 
+fn preparar_lista(
+    instalacao: &Instalacao,
+    lista: &TelaAtual,
+    unidade: &str,
+    linha: &Linha,
+) -> anyhow::Result<SubmissaoDerivada> {
+    let [(ancora, chamada)] = linha.exclusao_inline.as_slice() else {
+        anyhow::bail!("Exclusão individual não oferecida na linha");
+    };
+    let prefixo = format!("acaoExcluir('{}',", linha.item.id);
+    anyhow::ensure!(
+        ancora.strip_prefix("#ID-") == Some(linha.item.id.as_str())
+            && chamada
+                .strip_prefix(&prefixo)
+                .is_some_and(|resto| resto.starts_with('\'') && resto.ends_with("');")),
+        "Oferta de exclusão aponta outro grupo"
+    );
+    let dom = arvore(&lista.html);
+    let form = localizar_formulario(&dom, EXCLUIR_LISTA.formulario)?;
+    for nome in ["hdnInfraItemId", "hdnInfraItensSelecionados"] {
+        let mut controles = form
+            .descendentes()
+            .filter(|n| n.atributo("name") == Some(nome));
+        anyhow::ensure!(
+            controles.next().is_some_and(|c| c.nome() == "input"
+                && c.atributo("type") == Some("hidden")
+                && c.atributo("value") == Some(""))
+                && controles.next().is_none(),
+            "Seleção de exclusão ausente, ambígua ou não vazia"
+        );
+    }
+    let acao = crate::tela_html::javascript::url_de_exclusao_inline(&dom, EXCLUIR_LISTA.formulario)
+        .context("Ação de exclusão individual ausente ou ambígua")?;
+    let acao = decodificar_atributo(&acao);
+    let (_, query) = acao
+        .split_once('?')
+        .context("Action de exclusão sem query")?;
+    let consulta = ConsultaDoControlador::ler(query)?;
+    anyhow::ensure!(
+        consulta.acao() == Ok(AcaoDoSei::GrupoUnidadeExcluir.como_na_url())
+            && consulta.acao_de_origem() == Ok(AcaoDoSei::GrupoUnidadeListar.como_na_url()),
+        "Action de exclusão fora do catálogo"
+    );
+    let codificacao = crate::pagina_do_controle::codificacao_da_tela(&lista.mime)
+        .context("Charset não suportado")?;
+    Ok(derivar_submissao_com_action(
+        &EXCLUIR_LISTA,
+        instalacao,
+        &TelaServida {
+            url: &lista.url,
+            html: &lista.html,
+            codificacao,
+        },
+        Some(unidade),
+        &[("hdnInfraItemId", &linha.item.id)],
+        Some(&acao),
+    )?)
+}
+
 pub(super) fn excluir_via<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     unidade_esperada: Option<&str>,
     colheita: &Colheita<'_>,
     id: &str,
     aprovado: Option<&Plano>,
+    confirmar: bool,
     envio: &mut V,
 ) -> anyhow::Result<Resultado> {
-    anyhow::ensure!(
-        sessao.origem() == "https://sei.test/sei",
-        "Exclusão restrita à bancada sintética"
-    );
+    let confirmar_escrita = confirmar || aprovado.is_some();
+    if confirmar_escrita {
+        crate::origem_de_treinamento::exigir(
+            crate::origem_de_treinamento::Escrita::GrupoEnvioExcluir,
+            sessao.origem(),
+        )?;
+    }
+    let sintetico = sessao.origem() == "https://sei.test/sei";
     let (unidade, instalacao, lista) =
         abrir_lista_com_colheita(sessao, unidade_esperada, colheita, envio)?;
     conferir_unidade_publicada(&lista.html, &unidade)?;
@@ -177,51 +262,68 @@ pub(super) fn excluir_via<V: EnvioDoControle>(
         .iter()
         .find(|l| l.item.id == id)
         .context("Grupo ausente")?;
-    let url = destino(linha, &lista.url, sessao.origem())?;
-    let resposta = envio.get(&url, sessao.cookie().valor()?)?;
-    let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime)
-        .context("Charset não suportado")?;
-    let html = decodificar_resposta(resposta)?;
-    conferir_unidade_publicada(&html, &unidade)?;
-    let antes = alterar_leitura::ler_literal(&html, id)?;
-    let plano = Plano {
-        origem: instalacao.url_base().clone(),
-        unidade,
-        antes,
-        ids,
-        foto: foto_servida(&html)?,
+    let (plano, post) = if sintetico {
+        let url = destino(linha, &lista.url, sessao.origem())?;
+        let resposta = envio.get(&url, sessao.cookie().valor()?)?;
+        let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime)
+            .context("Charset não suportado")?;
+        let html = decodificar_resposta(resposta)?;
+        conferir_unidade_publicada(&html, &unidade)?;
+        let antes = alterar_leitura::ler_literal(&html, id)?;
+        let plano = Plano {
+            origem: instalacao.url_base().clone(),
+            unidade,
+            antes,
+            ids,
+            foto: foto_servida(&html)?,
+        };
+        anyhow::ensure!(foto_confere(&plano), "Foto diverge do DOM literal");
+        if let Some(esperado) = aprovado {
+            anyhow::ensure!(esperado == &plano, "Prévia obsoleta; nenhum envio");
+        }
+        let tela = TelaServida {
+            url: &url,
+            html: &html,
+            codificacao,
+        };
+        let post = derivar_submissao(&EXCLUIR, &instalacao, &tela, Some(&plano.unidade), &[])?;
+        anyhow::ensure!(
+            post.nomes_dos_campos()
+                == [
+                    "hdnIdGrupoUnidade",
+                    "aiesFotoGrupoExclusao",
+                    "aiesExcluirGrupo"
+                ],
+            "Corpo inesperado"
+        );
+        let (_, query) = post.url().split_once('?').context("Action sem consulta")?;
+        let consulta = ConsultaDoControlador::ler(query)?;
+        let ids_action: Vec<_> = consulta.valores("id_grupo_unidade").collect();
+        anyhow::ensure!(
+            ids_action.is_empty() || ids_action == [id],
+            "Action aponta outro grupo"
+        );
+        anyhow::ensure!(
+            post.corpo().len() <= 8192,
+            "Corpo excede transporte sintético"
+        );
+        (plano, post)
+    } else {
+        let post = preparar_lista(&instalacao, &lista, &unidade, linha)?;
+        let antes = obter_da_lista(sessao, &unidade, &lista.url, &linhas, id, envio)?;
+        let plano = Plano {
+            origem: instalacao.url_base().clone(),
+            unidade,
+            antes,
+            ids,
+            foto: String::new(),
+        };
+        if let Some(esperado) = aprovado {
+            anyhow::ensure!(esperado == &plano, "Prévia obsoleta; nenhum envio");
+        }
+        (plano, post)
     };
-    anyhow::ensure!(foto_confere(&plano), "Foto diverge do DOM literal");
-    if let Some(esperado) = aprovado {
-        anyhow::ensure!(esperado == &plano, "Prévia obsoleta; nenhum envio");
-    }
-    let tela = TelaServida {
-        url: &url,
-        html: &html,
-        codificacao,
-    };
-    let post = derivar_submissao(&EXCLUIR, &instalacao, &tela, Some(&plano.unidade), &[])?;
-    anyhow::ensure!(
-        post.nomes_dos_campos()
-            == [
-                "hdnIdGrupoUnidade",
-                "aiesFotoGrupoExclusao",
-                "aiesExcluirGrupo"
-            ],
-        "Corpo inesperado"
-    );
-    let (_, query) = post.url().split_once('?').context("Action sem consulta")?;
-    let consulta = ConsultaDoControlador::ler(query)?;
-    let ids_action: Vec<_> = consulta.valores("id_grupo_unidade").collect();
-    anyhow::ensure!(
-        ids_action.is_empty() || ids_action == [id],
-        "Action aponta outro grupo"
-    );
-    anyhow::ensure!(
-        post.corpo().len() <= 8192,
-        "Corpo excede transporte sintético"
-    );
-    if aprovado.is_none() {
+    if !confirmar_escrita {
         return Ok(Resultado::Previa { plano });
     }
     let incerto = "Exclusão não confirmada; confira antes de repetir";
@@ -231,11 +333,12 @@ pub(super) fn excluir_via<V: EnvioDoControle>(
         anyhow::bail!(incerto)
     };
     let local = redir.localizacao().context(incerto)?;
+    let sem_frag = local.split_once('#').map_or(local, |(u, _)| u);
     anyhow::ensure!(
-        !local.contains(['#', '\\']) && local.bytes().all(|b| (33..=126).contains(&b)),
+        !sem_frag.contains('\\') && local.bytes().all(|b| (33..=126).contains(&b)),
         "{incerto}"
     );
-    let query = consulta_do_controlador(local, redir.url_do_envio()).context(incerto)?;
+    let query = consulta_do_controlador(sem_frag, redir.url_do_envio()).context(incerto)?;
     anyhow::ensure!(
         ConsultaDoControlador::ler(query)
             .context(incerto)?

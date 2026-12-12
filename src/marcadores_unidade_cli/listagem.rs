@@ -52,7 +52,7 @@ fn ler_web(
     if let Some((atual, (html, mime, anterior))) = guardada {
         let url = url_guardada.as_deref().ok_or(FalhaLeitura::LinkAusente)?;
         if anterior == estado {
-            let selecao = marcadores_unidade::ler_para_listagem(&html, estado)?;
+            let selecao = super::confirmacao::ler_selecao_ou_vazia_sn(&html, estado)?;
             return Ok(LeituraWeb {
                 unidade: atual,
                 selecao,
@@ -103,7 +103,7 @@ fn ler_web(
             requisicoes: base.saturating_add(5),
         });
     }
-    let selecao = marcadores_unidade::ler_para_listagem(&html, estado)?;
+    let selecao = super::confirmacao::ler_selecao_ou_vazia_sn(&html, estado)?;
     Ok(LeituraWeb {
         unidade: atual,
         selecao,

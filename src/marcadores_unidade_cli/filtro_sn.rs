@@ -236,6 +236,22 @@ pub(super) fn consultar(
     leitura
 }
 
+pub(super) fn mudar(
+    sessao: &ReferenciasDaSessao,
+    instalacao: &Instalacao,
+    unidade: &str,
+    url: &str,
+    html: &HtmlServido,
+    mime: &str,
+    estado: Estado,
+) -> anyhow::Result<(HtmlServido, String, u8)> {
+    let aplicar = derivar(instalacao, &tela(url, html, mime)?, unidade, estado)?;
+    let _post = enviar(aplicar, sessao)?;
+    let (atual, mime_atual) = reler(sessao, url, unidade)?;
+    conferir(&atual, unidade, estado)?;
+    Ok((atual, mime_atual, 2))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

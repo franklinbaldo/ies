@@ -12,10 +12,10 @@ Com a trava ocupada, a CLI devolve `ControleEmUsoPorOutroComando` antes
 de qualquer pedido ao SEI. Aguarde o outro comando e repita a operação.
 [Concorrência no Controle](../../docs/decisoes/sessao-login/leitura-coerente-da-sessao.md#concorrência-no-controle)
 
-Use o comando na bancada `sei.test` ou no SEI de treinamento de Goiás.
-A identidade vem do catálogo da visão por marcadores da caixa. A consulta
-expõe totais, faixas e itens de recebidos e gerados na visão R. Zero exige
-prova estrutural ou tabela com total zero.
+Use o comando em produção ou treinamento (`pen1`..`pen4`, `ufrj`, `go` e
+bancada `sei.test`). A identidade vem do catálogo da visão por marcadores
+da caixa. A consulta expõe totais, faixas e itens de recebidos e gerados
+na visão R. Zero exige prova estrutural ou tabela com total zero.
 
 Para pedir uma página, acrescente `--categoria recebidos|gerados --pagina N`,
 com numeração a partir de um. A CLI usa o paginador da categoria na tela

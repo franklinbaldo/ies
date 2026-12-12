@@ -40,7 +40,7 @@ fn projetar(
     instalacao: &Instalacao,
     url: &str,
     numero: &str,
-) -> anyhow::Result<(BlocoLido, AcaoDoSei, String)> {
+) -> anyhow::Result<(BlocoLido, String)> {
     let item = lista
         .lista
         .itens
@@ -71,27 +71,33 @@ fn projetar(
     });
     let linha = linhas.next().ok_or(FalhaLeitura::NaoConfirmado)?;
     anyhow::ensure!(linhas.next().is_none(), FalhaLeitura::NaoConfirmado);
-    let mut ofertas = linha.elementos("a").filter_map(|a| {
-        let href = a.atributo("href")?;
-        if menciona_acao(href, AcaoDoSei::BlocoReabrir) {
-            Some((AcaoDoSei::BlocoReabrir, href))
-        } else if menciona_acao(href, ACAO) {
-            Some((ACAO, href))
-        } else {
-            None
-        }
-    });
-    let (acao_usada, href) = ofertas.next().ok_or(FalhaLeitura::NaoConfirmado)?;
+    let sintetico = super::acao_inline::sintetico(instalacao);
+    let acao = if sintetico {
+        ACAO
+    } else {
+        AcaoDoSei::BlocoReabrir
+    };
+    let mut ofertas = linha
+        .elementos("a")
+        .filter_map(|a| a.atributo("href"))
+        .filter(|href| menciona_acao(href, acao));
+    let href = ofertas.next().ok_or(FalhaLeitura::NaoConfirmado)?;
     anyhow::ensure!(ofertas.next().is_none(), FalhaLeitura::NaoConfirmado);
-    let destino = bloco::resolver_link(instalacao, url, href, acao_usada, Some(numero))?;
+    let destino = bloco::resolver_link(instalacao, url, href, acao, Some(numero))?;
     let (_, consulta) = href.split_once('?').ok_or(FalhaLeitura::NaoConfirmado)?;
     let pares = ConsultaDoControlador::ler(consulta)?;
+    let formato_valido = if sintetico {
+        consulta.split('&').count() == 4
+    } else {
+        pares.unico("acao_retorno").is_ok()
+    };
     anyhow::ensure!(
-        pares.sem_chaves_repetidas()
+        formato_valido
+            && pares.sem_chaves_repetidas()
             && pares.acao_de_origem()? == AcaoDoSei::BlocoAssinaturaListar.como_na_url(),
         FalhaLeitura::NaoConfirmado
     );
-    Ok((item.clone(), acao_usada, destino))
+    Ok((item.clone(), destino))
 }
 
 fn reler<V: EnvioDoControle>(
@@ -99,13 +105,11 @@ fn reler<V: EnvioDoControle>(
     unidade: &str,
     antes: &BlocoLido,
 ) -> anyhow::Result<()> {
-    let (_, instalacao, tela) = super::acao_lista::abrir_lista_assinatura_para_alvo(
-        abertura,
-        Some(unidade),
-        &antes.numero,
-    )?;
-    let depois = tela
-        .lista
+    let (_, aberta) = abertura.lista(TipoBloco::Assinatura, Some(unidade))?;
+    let tela = aberta.tela;
+    conferir_unidade(&tela.html, unidade)?;
+    let lista = aberta.lista;
+    let depois = lista
         .lista
         .itens
         .iter()
@@ -118,9 +122,9 @@ fn reler<V: EnvioDoControle>(
         FalhaLeitura::NaoConfirmado
     );
     bloco::resolver_link(
-        &instalacao,
+        &tela.instalacao,
         &tela.url,
-        tela.lista.href_do_bloco(&antes.numero)?,
+        lista.href_do_bloco(&antes.numero)?,
         AcaoDoSei::RelBlocoProtocoloListar,
         Some(&antes.numero),
     )?;
@@ -134,20 +138,27 @@ fn executar_via<V: EnvioDoControle>(
     confirmar: bool,
 ) -> anyhow::Result<Previa> {
     let sessao = abertura.sessao;
+    if confirmar {
+        crate::origem_de_treinamento::exigir(
+            crate::origem_de_treinamento::Escrita::BlocoReabrir,
+            sessao.origem(),
+        )?;
+    }
     let (unidade, aberta) = abertura.lista(TipoBloco::Assinatura, unidade_esperada)?;
     let tela = aberta.tela;
     let cookie = sessao.cookie().valor()?;
     conferir_unidade(&tela.html, &unidade)?;
     let lista = aberta.lista;
     let filtro_consultado = !lista.lista.itens.iter().any(|b| b.numero == numero);
-    let (mut bloco, acao_usada, destino) = if filtro_consultado {
+    let (mut bloco, destino) = if filtro_consultado {
+        let codificacao = crate::pagina_do_controle::codificacao_da_tela(&tela.mime)
+            .ok_or(FalhaLeitura::NaoConfirmado)?;
         let filtro = super::concluir::filtro::derivar_filtro(
             &tela.instalacao,
             &TelaServida {
                 url: &tela.url,
                 html: &tela.html,
-                codificacao: crate::pagina_do_controle::codificacao_da_tela(&tela.mime)
-                    .ok_or(FalhaLeitura::NaoConfirmado)?,
+                codificacao,
             },
             &unidade,
         )?;
@@ -159,13 +170,29 @@ fn executar_via<V: EnvioDoControle>(
         };
         conferir_unidade(&filtrada, &unidade)?;
         let lista_filtrada = bloco::ler_lista(&filtrada, TipoBloco::Assinatura)?;
-        projetar(
+        let res = projetar(
             &filtrada,
             &lista_filtrada,
             &tela.instalacao,
             &url_filtro,
             numero,
-        )?
+        )?;
+        if !confirmar
+            && !super::acao_inline::sintetico(&tela.instalacao)
+            && let Ok(restaurar) = super::concluir::filtro::derivar_restauracao_padrao(
+                &tela.instalacao,
+                &TelaServida {
+                    url: &url_filtro,
+                    html: &filtrada,
+                    codificacao,
+                },
+                &unidade,
+            )
+        {
+            let _ =
+                enviar_submissao_via(restaurar, sessao.cookie(), |s, c| abertura.envio.post(s, c));
+        }
+        res
     } else {
         projetar(&tela.html, &lista, &tela.instalacao, &tela.url, numero)?
     };
@@ -175,17 +202,45 @@ fn executar_via<V: EnvioDoControle>(
             .envio
             .get(&destino, cookie)
             .map_err(|e| anyhow::Error::new(e).context(AVISO))?;
-        if resposta.status_code != 302
-            || !super::acao_lista::location_lista_assinatura_ok(
-                resposta.localizacao.as_deref(),
-                &destino,
-                acao_usada,
-            )
-        {
+        let aceite = if super::acao_inline::sintetico(&tela.instalacao) {
+            let esperado = format!(
+                "controlador.php?acao=bloco_assinatura_listar&acao_origem={}",
+                ACAO.como_na_url()
+            );
+            resposta.status_code == 302
+                && resposta.localizacao.as_deref() == Some(esperado.as_str())
+        } else {
+            resposta.status_code == 302
+                && super::acao_inline::aceite_lista(
+                    resposta.localizacao.as_deref(),
+                    &destino,
+                    &tela.instalacao,
+                    AcaoDoSei::BlocoReabrir,
+                )
+        };
+        if !aceite {
             return Err(anyhow::Error::new(FalhaLeitura::NaoConfirmado).context(AVISO));
         }
         reler(&mut abertura, &unidade, &bloco).map_err(|e| e.context(AVISO))?;
         bloco.estado = EstadoDoBloco::Gerado;
+        if filtro_consultado
+            && !super::acao_inline::sintetico(&tela.instalacao)
+            && let Ok((_, atualizada)) = abertura.lista(TipoBloco::Assinatura, Some(&unidade))
+            && let Some(codificacao) =
+                crate::pagina_do_controle::codificacao_da_tela(&atualizada.tela.mime)
+            && let Ok(restaurar) = super::concluir::filtro::derivar_restauracao_padrao(
+                &atualizada.tela.instalacao,
+                &TelaServida {
+                    url: &atualizada.tela.url,
+                    html: &atualizada.tela.html,
+                    codificacao,
+                },
+                &unidade,
+            )
+        {
+            let _ =
+                enviar_submissao_via(restaurar, sessao.cookie(), |s, c| abertura.envio.post(s, c));
+        }
     }
     Ok(Previa {
         unidade,
@@ -238,7 +293,7 @@ mod testes {
             "<tr><td><a href='controlador.php?acao=rel_bloco_protocolo_listar&amp;id_bloco={id}&amp;infra_hash={HASH}'>{id}</a></td><td>{estado}</td><td>Teste</td><td>{oferta}</td></tr>"
         )
     }
-    fn testar(linhas: &str, total: usize) -> anyhow::Result<(BlocoLido, AcaoDoSei, String)> {
+    fn testar(linhas: &str, total: usize) -> anyhow::Result<(BlocoLido, String)> {
         let html = HtmlServido::de_teste(&format!(
             "<table id='tblBlocos'><caption>Lista de Blocos ({total} registros):</caption><tr><th>Número</th><th>Estado</th><th>Descrição</th><th>Ações</th></tr>{linhas}</table>"
         ));
@@ -257,7 +312,7 @@ mod testes {
     fn oferta_lexical_na_mesma_linha() {
         let linhas =
             linha("007", "Concluído", &oferta("007")) + &linha("7", "Concluído", &oferta("7"));
-        let (b, _, destino) = testar(&linhas, 2).unwrap();
+        let (b, destino) = testar(&linhas, 2).unwrap();
         assert_eq!(b.numero, "007");
         assert!(destino.contains("id_bloco=007&"));
     }

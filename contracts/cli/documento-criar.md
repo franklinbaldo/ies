@@ -31,9 +31,9 @@ campos e nível solicitado. A prévia não envia POST de criação. Uma
 eventual leitura por POST (`hdnFiltroSerie=T`) exige declaração de
 efeito separada e contagem; `documento_gerar_multiplo` não é leitura.
 
-`--texto-padrao NOME` resolve `id` e `nome` únicos via `texto_padrao_auto_completar` (com segunda consulta sem diacríticos se a busca acentuada retornar vazia) e envia `rdoTextoInicial=T`, `txtTextoPadrao` e `hdnIdTextoPadrao` na confirmação.
+`--texto-padrao NOME` resolve o ID exato em `texto_padrao_auto_completar` (com fallback por trecho ASCII para termos acentuados mantendo igualdade exata) e confirma com `rdoTextoInicial=T`, `txtTextoPadrao` e `hdnIdTextoPadrao`.
 
-`--modelo NUMERO` (incompatível com `--texto-padrao`) confere controles (com `maxlength` opcional) e na confirmação envia `rdoTextoInicial=D` e `txtProtocoloDocumentoTextoBase`, sem abrir a fonte (`modelo_solicitado` preserva zeros). Validados em treinamento e promovidos para produção (12/12/2026).
+`--modelo NUMERO` confere os controles e o limite `maxlength` quando declarado e confirma com `rdoTextoInicial=D` e `txtProtocoloDocumentoTextoBase` (incompatível com `--texto-padrao`). Ambas as opções foram validadas em treinamento e promovidas para produção.
 
 ## Confirmação
 

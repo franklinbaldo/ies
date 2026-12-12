@@ -4,24 +4,22 @@ title: Cancelar a disponibilização de bloco de assinatura
 operation: bloco.cancelar_disponibilizacao
 command: ies bloco cancelar-disponibilizacao BLOCO [--confirmar]
 effect: write
-implementation: partial
+implementation: implemented
 ---
 
 # Cancelar a disponibilização de bloco de assinatura
 
-Execute `ies bloco cancelar-disponibilizacao BLOCO [--confirmar]` na unidade
-geradora (SEI real e bancada sintética). A CLI preserva o identificador literal
-e exige um bloco **Disponibilizado**, com documentos e oferta de cancelamento na
-própria linha da lista (`acaoCancelarDisponibilizacao` /
-`bloco_cancelar_disponibilizacao` no SEI real ou formulário sintético).
+Execute `ies bloco cancelar-disponibilizacao BLOCO` na unidade geradora (no SEI real via ação inline `acaoCancelarDisponibilizacao` para `bloco_cancelar_disponibilizacao`, ou na bancada sintética `https://sei.test/sei`). A CLI preserva o identificador literal e exige um bloco **Disponibilizado**, com documentos e oferta de cancelamento na própria linha da lista (e destinos na bancada sintética quando aplicável).
 
-Use `--confirmar` para enviar um único POST derivado da lista ou do formulário
-publicado. A CLI consulta novamente a lista, o cadastro de destinos e o detalhe
-do bloco para comprovar o estado **Gerado**, a oferta de redistribuição e a
-preservação dos destinos e documentos na geradora. Se a resposta for incerta,
-consulte o bloco antes de repetir.
+Use `--confirmar` para enviar um único POST derivado do formulário publicado.
+A CLI consulta novamente a lista, o cadastro de destinos e o detalhe do bloco
+para comprovar o estado **Gerado**, a oferta de redistribuição e a preservação
+dos destinos e documentos na geradora. Se a resposta for incerta, consulte o
+bloco antes de repetir. A bancada confere o estado das receptoras no SQLite.
+
+Sem índice, a prévia faz quatro GETs e a confirmação faz oito GETs e um POST.
+Com a oferta da lista guardada e confirmada na mesma sessão e unidade, a
+prévia faz três GETs e a confirmação faz seis GETs e um POST.
 
 A saída JSON inclui `bloco`, `unidade`, `antes`, `pretendido` e `cancelado`.
 O campo `cancelado` só é verdadeiro depois da releitura positiva.
-Validado ao vivo nas instalações de treinamento
-(`docs/validacao-live/2026-12-12-avanco-blocos-documentos.md`).

@@ -38,6 +38,16 @@ pub(crate) fn tentar_criar(cli: &Cli) -> Option<anyhow::Result<()>> {
     if *confirmar && let Err(erro) = validar_nivel_de_confirmacao(*nivel) {
         return Some(Err(erro.into()));
     }
+    if let Some(escrita) = if texto_padrao.is_some() {
+        Some(crate::origem_de_treinamento::Escrita::DocumentoCriarTextoPadrao)
+    } else if modelo.is_some() {
+        Some(crate::origem_de_treinamento::Escrita::DocumentoCriarModelo)
+    } else {
+        None
+    } && let Err(erro) = conferir_origem_da_previa(escrita)
+    {
+        return Some(Err(erro));
+    }
     Some(com_sessao(cli, |sessao, indice| {
         let pasta = if *confirmar {
             let pasta = std::env::current_dir()?;
@@ -92,6 +102,16 @@ pub(crate) fn tentar_criar(cli: &Cli) -> Option<anyhow::Result<()>> {
         );
         copia.map(|_| ())
     }))
+}
+
+// A hipótese experimental é restrita antes de ler a sessão. O núcleo
+// confere novamente a origem efetiva, inclusive após troca de sessão.
+fn conferir_origem_da_previa(escrita: crate::origem_de_treinamento::Escrita) -> anyhow::Result<()> {
+    let arquivos = crate::configuracao::arquivos_de_acesso()?;
+    let origem = crate::arquivo_privado::ler(&arquivos.origem, 512)
+        .map_err(crate::transporte::FalhaTransporte::OrigemIlegivel)?;
+    crate::origem_de_treinamento::exigir(escrita, origem.trim())?;
+    Ok(())
 }
 
 #[derive(Debug, thiserror::Error)]

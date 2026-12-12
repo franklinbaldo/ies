@@ -355,11 +355,10 @@ fn conferir(caso: Caso, eventos: &[String], saida: &std::process::Output) {
 fn executar_caso(caso: Caso) {
     let pasta = Pasta::nova();
     let (cert, identidade_tls) = identidade(&pasta.0, "sei.test");
-    let base = ORIGEM;
-    let origem = pasta.privado("origem", base);
+    let origem = pasta.privado("origem", ORIGEM);
     let controle = pasta.privado(
         "url",
-        &format!("{base}/controlador.php?acao=procedimento_controlar&infra_hash={HASH}"),
+        &format!("{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_hash={HASH}"),
     );
     let cookie = pasta.privado("cookie", "PHPSESSID=FICTICIO");
     let escuta = TcpListener::bind(("127.0.0.1", 0)).unwrap();

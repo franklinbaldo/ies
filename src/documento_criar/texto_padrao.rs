@@ -90,37 +90,18 @@ fn selecionar(xml: &str, nome: &str) -> Result<TextoPadrao, ErroTextoPadrao> {
     selecionado.ok_or(ErroTextoPadrao::NaoOferecido)
 }
 
-fn consultar_xml<V: EnvioDoControle>(
-    envio: &mut V,
-    instalacao: &Instalacao,
-    tela: &TelaServida<'_>,
-    url: &str,
-    cookie: &str,
-    termo: &str,
-) -> Result<HtmlServido, ErroTextoPadrao> {
-    let consulta = derivar_consulta_ajax(
-        &CONSULTA,
-        instalacao,
-        tela,
-        url,
-        &[("palavras_pesquisa", termo)],
-    )?;
-    let resposta = envio.post(consulta, cookie)?.resposta;
-    if resposta.status_code != 200 {
-        return Err(crate::transporte::recusar_status(resposta).into());
+fn trecho_ascii_pesquisa(nome: &str) -> Option<&str> {
+    if nome.is_ascii() {
+        return None;
     }
-    if !matches!(
-        resposta.mime.split(';').next().unwrap_or_default().trim(),
-        "application/xml" | "text/xml"
-    ) {
-        return Err(ErroTextoPadrao::RespostaNaoReconhecida);
-    }
-    let bytes = ler_limitado(resposta.corpo, crate::MAX_HTML_BYTES)?;
-    Ok(HtmlServido::do_corpo(&bytes, &resposta.mime)?)
+    nome.split(|c: char| !c.is_ascii_alphanumeric() && c != ' ')
+        .map(str::trim)
+        .filter(|s| s.len() >= 3)
+        .max_by_key(|s| s.len())
 }
 
-fn sem_diacriticos(valor: &str) -> String {
-    valor
+fn sem_diacriticos(texto: &str) -> String {
+    texto
         .chars()
         .map(|c| match c {
             'á' | 'à' | 'â' | 'ã' | 'ä' => 'a',
@@ -142,6 +123,37 @@ fn sem_diacriticos(valor: &str) -> String {
         .collect()
 }
 
+fn consultar_nome<V: EnvioDoControle>(
+    envio: &mut V,
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    cookie: &str,
+    url: &str,
+    pesquisa: &str,
+    nome_exato: &str,
+) -> Result<TextoPadrao, ErroTextoPadrao> {
+    let consulta = derivar_consulta_ajax(
+        &CONSULTA,
+        instalacao,
+        tela,
+        url,
+        &[("palavras_pesquisa", pesquisa)],
+    )?;
+    let resposta = envio.post(consulta, cookie)?.resposta;
+    if resposta.status_code != 200 {
+        return Err(crate::transporte::recusar_status(resposta).into());
+    }
+    if !matches!(
+        resposta.mime.split(';').next().unwrap_or_default().trim(),
+        "application/xml" | "text/xml"
+    ) {
+        return Err(ErroTextoPadrao::RespostaNaoReconhecida);
+    }
+    let bytes = ler_limitado(resposta.corpo, crate::MAX_HTML_BYTES)?;
+    let xml = HtmlServido::do_corpo(&bytes, &resposta.mime)?;
+    selecionar(&xml, nome_exato)
+}
+
 pub(super) fn resolver<V: EnvioDoControle>(
     envio: &mut V,
     instalacao: &Instalacao,
@@ -150,19 +162,20 @@ pub(super) fn resolver<V: EnvioDoControle>(
     nome: &str,
 ) -> Result<TextoPadrao, ErroTextoPadrao> {
     let url = url_publicada(tela.html)?;
-    let xml = consultar_xml(envio, instalacao, tela, &url, cookie, nome)?;
-    match selecionar(&xml, nome) {
-        Err(ErroTextoPadrao::NaoOferecido) => {
-            let ascii = sem_diacriticos(nome);
-            if ascii != nome {
-                let xml_ascii = consultar_xml(envio, instalacao, tela, &url, cookie, &ascii)?;
-                selecionar(&xml_ascii, nome)
-            } else {
-                Err(ErroTextoPadrao::NaoOferecido)
-            }
-        }
-        outro => outro,
+    let mut tentativa = consultar_nome(envio, instalacao, tela, cookie, &url, nome, nome);
+    let trecho = trecho_ascii_pesquisa(nome);
+    if matches!(tentativa, Err(ErroTextoPadrao::NaoOferecido))
+        && let Some(t) = trecho
+    {
+        tentativa = consultar_nome(envio, instalacao, tela, cookie, &url, t, nome);
     }
+    if matches!(tentativa, Err(ErroTextoPadrao::NaoOferecido)) {
+        let ascii = sem_diacriticos(nome);
+        if ascii != nome && Some(ascii.as_str()) != trecho {
+            tentativa = consultar_nome(envio, instalacao, tela, cookie, &url, &ascii, nome);
+        }
+    }
+    tentativa
 }
 
 #[cfg(test)]
