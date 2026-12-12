@@ -7,7 +7,7 @@ use rusqlite::Connection;
 
 const CATALOGO: [(&str, &str); 2] = [("031", "Base A"), ("31", "Base B")];
 
-pub(super) fn nome(id: &str) -> Option<&'static str> {
+pub(crate) fn nome(id: &str) -> Option<&'static str> {
     CATALOGO
         .into_iter()
         .find_map(|(chave, nome)| (chave == id).then_some(nome))

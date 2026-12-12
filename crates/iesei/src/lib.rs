@@ -26,6 +26,7 @@ pub mod criacao_processo;
 pub mod desempenho;
 pub mod detalhada_cassettes;
 pub mod documento_movimento;
+pub mod documento_nivel;
 pub mod documento_versoes;
 pub mod documentos_simulados;
 pub mod duplicacao_processo;
