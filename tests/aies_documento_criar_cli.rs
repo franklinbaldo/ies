@@ -575,6 +575,9 @@ mod editor_multissecao;
 #[path = "aies_documento_criar_cli/alterar_descricao.rs"]
 mod alterar_descricao;
 
+#[path = "aies_documento_criar_cli/alterar_cadastro.rs"]
+mod alterar_cadastro;
+
 #[path = "aies_documento_criar_cli/relacionada.rs"]
 mod relacionada;
 

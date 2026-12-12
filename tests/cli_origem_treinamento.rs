@@ -81,7 +81,14 @@ fn executar(args: &[&str]) -> Output {
 #[test]
 fn documento_criar_relacionada_promovida_nao_recusa_por_origem_fora_do_treinamento() {
     for args in [
-        &["documento", "criar-relacionada", "0000001", "--processo", NUP, "--confirmar"][..],
+        &[
+            "documento",
+            "criar-relacionada",
+            "0000001",
+            "--processo",
+            NUP,
+            "--confirmar",
+        ][..],
         &[
             "--json",
             "documento",
