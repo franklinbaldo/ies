@@ -24,6 +24,8 @@ mod reuso;
 
 #[derive(Serialize)]
 struct Publicacao {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    id: Option<String>,
     tipo: String,
     veiculo: String,
     data: String,
@@ -175,8 +177,9 @@ fn ler_com_escopo(
     );
     let mut publicacoes = Vec::new();
     for linha in linhas {
-        let celulas: Vec<_> = linha
-            .elementos("td")
+        let celulas_no: Vec<_> = linha.elementos("td").collect();
+        let celulas: Vec<_> = celulas_no
+            .iter()
             .map(|no| no.texto().trim().to_owned())
             .collect();
         let [
@@ -194,7 +197,14 @@ fn ler_com_escopo(
             anyhow::bail!("LinhaDePublicacaoInvalida");
         };
         ensure!(doc == numero, "DocumentoDaPublicacaoDivergente");
+        let id = celulas_no[0]
+            .elementos("input")
+            .find(|no| no.atributo("type") == Some("checkbox"))
+            .and_then(|no| no.atributo("value"))
+            .filter(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
+            .map(str::to_owned);
         publicacoes.push(Publicacao {
+            id,
             tipo: tipo.clone(),
             veiculo: veiculo.clone(),
             data: data.clone(),
@@ -339,3 +349,20 @@ fn imprimir(
 
 #[cfg(test)]
 mod acervo;
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn ler_extrai_id_da_checkbox_quando_publicado() {
+        let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+        let hash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        let html = HtmlServido::de_teste(&format!(
+            r#"<html><form id="frmPublicacaoLista" action="controlador.php?acao=publicacao_listar&id_procedimento=10&id_documento=20&infra_hash={hash}"><input type="hidden" name="hdnInfraNroItens" value="1"><table summary="Tabela de Publicações."><tr><th></th><th>Documento</th><th>Tipo</th><th>Veículo</th><th>Data</th><th>Motivo</th><th>Imprensa Nacional</th><th>Resumo</th><th>Ações</th></tr><tr><td><input type="checkbox" value="42"></td><td>0001234</td><td>Portaria 1</td><td>Boletim</td><td>14/12/2026</td><td>Publicação</td><td></td><td>Resumo teste</td><td></td></tr></table></form></html>"#
+        ));
+        let itens = ler(&instalacao, &html, ("20", "10"), "0001234").unwrap();
+        assert_eq!(itens.len(), 1);
+        assert_eq!(itens[0].id.as_deref(), Some("42"));
+    }
+}

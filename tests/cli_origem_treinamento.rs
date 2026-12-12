@@ -133,7 +133,89 @@ fn escritas_promovidas_nao_recusam_por_origem_fora_do_treinamento() {
             "--confirmar",
         ],
         vec!["bloco", "criar", "--descricao", "B", "--confirmar"],
+        vec![
+            "bloco",
+            "anotar",
+            "001",
+            "--documento",
+            "0000001",
+            "--texto",
+            "T",
+            "--confirmar",
+        ],
+        vec![
+            "bloco",
+            "retirar",
+            "001",
+            "--documento",
+            "0000001",
+            "--confirmar",
+        ],
         vec!["grupo-envio", "criar", "--nome", "G", "--confirmar"],
+        vec!["grupo-bloco", "criar", "--nome", "G", "--confirmar"],
+        vec![
+            "grupo-contato",
+            "criar",
+            "--nome",
+            "G",
+            "--contato",
+            "C",
+            "--confirmar",
+        ],
+        vec![
+            "documento",
+            "agendar-publicacao",
+            "0000001",
+            "--data",
+            "31/12/2026",
+            "--resumo",
+            "R",
+            "--confirmar",
+        ],
+        vec![
+            "documento",
+            "cancelar-publicacao",
+            "0000001",
+            "--publicacao",
+            "1",
+            "--confirmar",
+        ],
+        vec![
+            "documento",
+            "--processo",
+            NUP,
+            "enviar-email",
+            "0000001",
+            "--de",
+            "a@b.test",
+            "--para",
+            "c@d.test",
+            "--assunto",
+            "A",
+            "--mensagem",
+            "M",
+            "--confirmar",
+        ],
+        vec![
+            "documento",
+            "liberar-assinatura-externa",
+            "0000001",
+            "--usuario",
+            "u@b.test",
+            "--dias",
+            "5",
+            "--confirmar",
+        ],
+        vec![
+            "documento",
+            "cancelar-assinatura-externa",
+            "0000001",
+            "--acesso",
+            "1",
+            "--motivo",
+            "M",
+            "--confirmar",
+        ],
         vec!["processo", "acompanhar", NUP, "--deixar", "--confirmar"],
         vec![
             "grupo-acompanhamento",
@@ -301,13 +383,25 @@ fn escritas_promovidas_nao_recusam_por_origem_fora_do_treinamento() {
         vec!["bloco", "alterar", "1", "--para", "UNIDADE", "--confirmar"],
     ] {
         let saida = executar(&args);
-        assert_eq!(saida.status.code(), Some(1));
+        assert_eq!(saida.status.code(), Some(1), "{args:?}");
         let erro = String::from_utf8_lossy(&saida.stderr);
         assert!(
             !erro.contains("OrigemForaDoTreinamento"),
             "{args:?} -> {erro}"
         );
     }
+
+    let relacionada = executar(&[
+        "documento",
+        "criar-relacionada",
+        "0000001",
+        "--processo",
+        NUP,
+        "--confirmar",
+    ]);
+    assert_eq!(relacionada.status.code(), Some(1));
+    let erro = String::from_utf8_lossy(&relacionada.stderr);
+    assert!(erro.starts_with("Error: OrigemForaDoTreinamento"), "{erro}");
 }
 
 #[test]

@@ -1,7 +1,7 @@
 ---
 type: Contract
 title: Alterar grupo de blocos
-description: Prévia pelo catálogo da unidade e confirmação na bancada para o mesmo ID
+description: Prévia pelo catálogo da unidade e confirmação com releitura para o mesmo ID
 ---
 
 # Alterar grupo de blocos
@@ -18,7 +18,7 @@ unidade, o ID oculto e o nome anterior. O nome novo aceita até 100 unidades
 UTF-16, informa uma mudança visível e precisa ser representável no charset do
 formulário servido.
 
-Para confirmar, acrescente `--confirmar` na bancada sintética. O IES envia um POST,
+Para confirmar, acrescente `--confirmar`. O IES envia um POST,
 confere a âncora do mesmo grupo no 302 e abre de novo o catálogo pelo Controle.
 A confirmação exige o mesmo ID com o novo nome e a preservação dos demais itens.
 Se faltar o aceite, o erro informa a causa e o resultado da releitura.
