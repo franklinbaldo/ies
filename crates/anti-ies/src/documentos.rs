@@ -334,18 +334,6 @@ pub(crate) fn autocompletar(
     }
 }
 
-// A seleção de texto padrão ou modelo ainda não é simulada.
-// Não transformar uma solicitação de conteúdo inicial em documento vazio.
-fn texto_inicial_vazio(corpo: &str) -> bool {
-    match campo_formulario_unico(corpo, "rdoTextoInicial").as_deref() {
-        Some("N") => true,
-        None => !corpo
-            .split('&')
-            .any(|campo| campo.split('=').next() == Some("rdoTextoInicial")),
-        _ => false,
-    }
-}
-
 /// GET navega; POST altera apenas o estado SQLite da simulação.
 /// Tipos, identidade e documentos pertencem ao mesmo cenário/instalação.
 pub(crate) fn atender(
@@ -440,8 +428,8 @@ pub(crate) fn atender(
             {
                 return Resposta::nova(Estado::RequisicaoInvalida);
             }
-            if !texto_inicial_vazio(corpo) {
-                return Resposta::nova(Estado::RequisicaoInvalida);
+            if let Err(estado) = trabalho::validar_texto_inicial(corpo, banco, origem, cenario) {
+                return Resposta::nova(estado);
             }
             let Some(descricao) = descricao_do_cadastro(corpo) else {
                 return Resposta::nova(Estado::RequisicaoInvalida);
