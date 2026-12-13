@@ -206,3 +206,120 @@ fn controle_anterior_a_busca_pesquisa_base_conhecimento() {
         "trilha com o link colhido na primeira leitura do Controle"
     );
 }
+
+#[test]
+fn cli_pagina_e_percorre_todas_as_paginas_da_base_conhecimento() {
+    let pasta = Pasta::nova();
+    let (banco, instalacao) = estado(&pasta.0.join("anti-ies.sqlite3"), false, 0, false);
+    let artigos: Vec<_> = (1..=15)
+        .map(|i| Artigo {
+            id: 100 + i,
+            titulo: format!("Artigo {i}"),
+            texto: Some(format!("Conteúdo completo do artigo {i}.")),
+        })
+        .collect();
+    guardar(
+        &banco,
+        &instalacao,
+        CENARIO,
+        &BaseConhecimento {
+            unidade: "TESTE".into(),
+            consultas: vec![Consulta {
+                termo: "manual".into(),
+                total: 15,
+                resultados: artigos,
+            }],
+        },
+    )
+    .unwrap();
+    drop(banco);
+
+    let p2 = executar(
+        &pasta,
+        &[
+            "--json",
+            "base-conhecimento",
+            "buscar",
+            "manual",
+            "--pagina",
+            "2",
+            "--abrir",
+            "112",
+            "__indice",
+            "__eventos",
+        ],
+        5,
+    );
+    assert!(
+        p2.status.success(),
+        "{}",
+        String::from_utf8_lossy(&p2.stderr)
+    );
+    let j2 = json(&p2);
+    assert_eq!(j2["total"], 15);
+    assert_eq!(j2["pagina"], 2);
+    assert_eq!(j2["resultados"].as_array().unwrap().len(), 5);
+    assert_eq!(j2["resultados"][0]["id"], 111);
+    assert_eq!(j2["artigo"]["id"], 112);
+    assert_eq!(j2["artigo"]["texto"], "Conteúdo completo do artigo 12.");
+    let ev_p2 = std::fs::read_to_string(pasta.0.join("eventos")).unwrap();
+    assert_eq!(
+        ev_p2.lines().collect::<Vec<_>>(),
+        [
+            "GET procedimento_controlar",
+            "GET base_conhecimento_pesquisar",
+            "POST base_conhecimento_pesquisar",
+            "POST base_conhecimento_pesquisar",
+            "GET base_conhecimento_visualizar",
+        ]
+    );
+
+    let todas = executar(
+        &pasta,
+        &[
+            "--json",
+            "base-conhecimento",
+            "buscar",
+            "manual",
+            "--todas",
+            "__indice",
+            "__eventos",
+        ],
+        3,
+    );
+    assert!(
+        todas.status.success(),
+        "{}",
+        String::from_utf8_lossy(&todas.stderr)
+    );
+    let jtodas = json(&todas);
+    assert_eq!(jtodas["total"], 15);
+    assert_eq!(jtodas["paginas_lidas"], 2);
+    assert_eq!(jtodas["resultados"].as_array().unwrap().len(), 15);
+    let ev_todas = std::fs::read_to_string(pasta.0.join("eventos")).unwrap();
+    assert_eq!(
+        ev_todas.lines().collect::<Vec<_>>(),
+        [
+            "GET base_conhecimento_pesquisar",
+            "POST base_conhecimento_pesquisar",
+            "POST base_conhecimento_pesquisar",
+        ]
+    );
+
+    let fora = executar(
+        &pasta,
+        &[
+            "--json",
+            "base-conhecimento",
+            "buscar",
+            "manual",
+            "--pagina",
+            "3",
+            "__indice",
+        ],
+        2,
+    );
+    assert!(!fora.status.success());
+    let err = String::from_utf8_lossy(&fora.stderr);
+    assert!(err.contains("A página 3 está fora do intervalo"), "{err}");
+}
