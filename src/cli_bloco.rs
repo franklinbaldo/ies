@@ -32,12 +32,12 @@ pub(crate) enum BlocoAcao {
         /// Tipo de bloco (assinatura, interno ou reuniao)
         #[arg(long, value_enum, default_value = "assinatura")]
         tipo: bloco::TipoBloco,
-        /// Sigla, nome ou rótulo completo exato da unidade a acrescentar; exige correspondência única
+        /// Sigla, nome ou rótulo completo exato da unidade a acrescentar (repetível); exige correspondência única
         #[arg(long, group = "alteracao", value_parser = crate::processo_enviar_cli::sigla_de_destino)]
-        para: Option<String>,
-        /// Sigla, nome ou rótulo completo exato da unidade a retirar; exige correspondência única
+        para: Vec<String>,
+        /// Sigla, nome ou rótulo completo exato da unidade a retirar (repetível); exige correspondência única
         #[arg(long, group = "alteracao", value_parser = crate::processo_enviar_cli::sigla_de_destino)]
-        retirar_para: Option<String>,
+        retirar_para: Vec<String>,
         /// Nova descrição do bloco
         #[arg(long, group = "alteracao", value_parser = clap::builder::NonEmptyStringValueParser::new())]
         descricao: Option<String>,
