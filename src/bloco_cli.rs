@@ -203,14 +203,22 @@ fn executar_leitura(
     let abertura = abertura::Abertura::nova(&sessao, &colheita, &mut envio);
     let valor = if let Some(numero) = numero {
         let lido = if let Some(especifico) = filtro_tipo {
-            resolucao::ler_bloco_por_numero_tipos(
+            resolucao::ler_bloco_por_numero_tipos_alcance(
                 abertura,
                 cli.unidade.as_deref(),
                 numero,
                 &[especifico],
+                pagina,
+                todas,
             )?
         } else {
-            resolucao::ler_bloco_por_numero(abertura, cli.unidade.as_deref(), numero)?
+            resolucao::ler_bloco_por_numero_alcance(
+                abertura,
+                cli.unidade.as_deref(),
+                numero,
+                pagina,
+                todas,
+            )?
         };
         let Leitura::Detalhe(mut detalhe) = lido.leitura else {
             return Err(FalhaLeitura::HtmlDeBlocosInvalido.into());
@@ -412,8 +420,8 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
             bloco.tipo.unwrap_or(TipoBloco::Assinatura),
             bloco.tipo,
             Some(&numero.to_string()),
-            None,
-            false,
+            bloco.pagina,
+            bloco.todas,
         ),
         (None, None) => {
             crate::esquema_cli::show_noun_help("bloco");

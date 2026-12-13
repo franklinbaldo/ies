@@ -108,7 +108,12 @@ fn tabela(d: &Detalhe, ids: &[Option<String>], formulario_retirada: bool) -> Str
     saida
 }
 
-fn html(d: &Detalhe, unidade: Option<&str>, ids: &[Option<String>]) -> String {
+fn html(
+    d: &Detalhe,
+    unidade: Option<&str>,
+    ids: &[Option<String>],
+    paginacao: Option<(usize, usize)>,
+) -> String {
     let mut saida = String::from("<html><body>");
     if let Some(unidade) = unidade {
         write!(saida, "<a id='lnkInfraUnidade'>{}</a>", escapar(unidade))
@@ -121,7 +126,31 @@ fn html(d: &Detalhe, unidade: Option<&str>, ids: &[Option<String>]) -> String {
         } else {
             tabela(d, ids, true)
         };
-        saida.push_str(&retirar::formulario(&d.numero, &formulario, &corpo));
+        let mut form = retirar::formulario(&d.numero, &formulario, &corpo);
+        if let Some((total, indice)) = paginacao {
+            form = form.replace(
+                "<input type='hidden' id='hdnInfraPaginaAtual' name='hdnInfraPaginaAtual' value='0'>",
+                "",
+            );
+            let mut controles = String::new();
+            crate::infra_paginacao::controles(&mut controles, total, indice);
+            form = form.replacen("</form>", &format!("{controles}</form>"), 1);
+        }
+        saida.push_str(&form);
+    } else if let Some((total, indice)) = paginacao {
+        let action = escapar(&format!(
+            "controlador.php?acao=rel_bloco_protocolo_listar&acao_origem=rel_bloco_protocolo_listar&id_bloco={}&infra_hash={}",
+            d.numero,
+            crate::protocolo_sintetico::INFRA_HASH
+        ));
+        write!(
+            saida,
+            "<form id='frmRelBlocoProtocoloLista' method='post' action='{action}'>"
+        )
+        .expect("escrever em String");
+        saida.push_str(&tabela(d, ids, false));
+        crate::infra_paginacao::controles(&mut saida, total, indice);
+        saida.push_str("</form>");
     } else {
         saida.push_str(&tabela(d, ids, false));
     }
@@ -137,11 +166,12 @@ fn html(d: &Detalhe, unidade: Option<&str>, ids: &[Option<String>]) -> String {
 pub(crate) fn responder(
     metodo: &str,
     alvo: &str,
+    corpo: &str,
     banco: &Connection,
     instalacao: &Instalacao,
     cenario: &str,
 ) -> Resposta {
-    if metodo != "GET" {
+    if !matches!(metodo, "GET" | "POST") {
         return Resposta::nova(Estado::MetodoNaoPermitido);
     }
     let Some(numero) = parametro_unico(alvo, "id_bloco") else {
@@ -154,15 +184,24 @@ pub(crate) fn responder(
     // instalação: basta uma lista o publicar, sem adivinhar assinatura.
     let mut tipo_encontrado = None;
     for tipo in [Tipo::Assinatura, Tipo::Interno, Tipo::Reuniao] {
-        let Ok(pagina) = blocos::ler(banco, instalacao, cenario, tipo) else {
+        let Ok(paginas) = blocos::paginas_observadas(banco, instalacao, cenario, tipo) else {
             return Resposta::nova(Estado::DadosInsuficientes);
         };
-        let Some(pagina) = pagina else {
-            continue;
-        };
-        if pagina.linhas.iter().any(|linha| linha.numero == numero)
-            && tipo_encontrado.replace(tipo).is_some()
-        {
+        let mut achou_tipo = false;
+        for num_pagina in paginas {
+            let Ok(pagina) = blocos::ler_pagina(banco, instalacao, cenario, tipo, num_pagina)
+            else {
+                return Resposta::nova(Estado::DadosInsuficientes);
+            };
+            let Some(pagina) = pagina else {
+                continue;
+            };
+            if pagina.linhas.iter().any(|linha| linha.numero == numero) {
+                achou_tipo = true;
+                break;
+            }
+        }
+        if achou_tipo && tipo_encontrado.replace(tipo).is_some() {
             return Resposta::nova(Estado::DadosInsuficientes);
         }
     }
@@ -171,20 +210,42 @@ pub(crate) fn responder(
     };
     match bloco_detalhe::ler(banco, instalacao, cenario, tipo, numero) {
         Ok(Some(detalhe)) => {
+            let integral = escopo_documental::detalhe_integral(&detalhe);
+            let paginavel = detalhe.total == detalhe.itens.len()
+                && detalhe.itens.len() > crate::infra_paginacao::TAMANHO_PAGINA;
+            if !paginavel && metodo != "GET" {
+                return Resposta::nova(Estado::MetodoNaoPermitido);
+            }
+            let (detalhe_pagina, paginacao) = if paginavel {
+                let Some(indice) =
+                    crate::infra_paginacao::pagina_do_pedido(metodo, corpo, detalhe.total)
+                else {
+                    return Resposta::nova(Estado::RequisicaoInvalida);
+                };
+                let (inicio, fim) = crate::infra_paginacao::intervalo(detalhe.total, indice);
+                let pagina = Detalhe {
+                    numero: detalhe.numero,
+                    tipo: detalhe.tipo,
+                    total: detalhe.total,
+                    faixa: Some((inicio + 1, fim)),
+                    itens: detalhe.itens[inicio..fim].to_vec(),
+                };
+                (pagina, Some((detalhe.total, indice)))
+            } else {
+                (detalhe, None)
+            };
             let escopo = escopo_documental::Escopo {
                 banco,
                 instalacao,
                 cenario,
                 bloco: numero,
             };
-            let unidade = escopo_documental::detalhe_integral(&detalhe)
-                .then(|| escopo.gerado_na_geradora())
-                .flatten();
+            let unidade = integral.then(|| escopo.gerado_na_geradora()).flatten();
             let Some(unidade) = unidade else {
-                return Resposta::html(html(&detalhe, None, &[]));
+                return Resposta::html(html(&detalhe_pagina, None, &[], paginacao));
             };
-            let ids = escopo.ids_das_linhas(&detalhe);
-            Resposta::html(html(&detalhe, Some(&unidade), &ids))
+            let ids = escopo.ids_das_linhas(&detalhe_pagina);
+            Resposta::html(html(&detalhe_pagina, Some(&unidade), &ids, paginacao))
         }
         _ => Resposta::nova(Estado::DadosInsuficientes),
     }

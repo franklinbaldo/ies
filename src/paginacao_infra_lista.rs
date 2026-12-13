@@ -479,6 +479,13 @@ where
         },
         primeiros_itens,
     )?;
+    if atual.faixa.inicio == 1 && atual.faixa.fim > 0 {
+        let ultima = total.div_ceil(atual.faixa.fim);
+        ensure!(
+            usize::try_from(pagina)? <= ultima,
+            "Página {pagina} solicitada não existe no catálogo"
+        );
+    }
     let mut requisicoes = 0u8;
     if destino > atual.indice {
         while atual.indice < destino {
