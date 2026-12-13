@@ -247,10 +247,26 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
             None,
             Some(BlocoAcao::Alterar {
                 bloco,
+                tipo,
+                descricao,
                 para,
+                remover_para,
                 confirmar,
             }),
-        ) => destinos::executar(cli, &bloco.to_string(), para, *confirmar),
+        ) => {
+            let numero = bloco.to_string();
+            destinos::executar(
+                cli,
+                destinos::PedidoAlteracaoBloco {
+                    tipo: *tipo,
+                    numero: &numero,
+                    descricao: descricao.as_deref(),
+                    para,
+                    remover_para,
+                    confirmar: *confirmar,
+                },
+            )
+        }
         (
             None,
             Some(BlocoAcao::Disponibilizar {
@@ -415,7 +431,10 @@ mod tests {
             acao:
                 Some(BlocoAcao::Alterar {
                     bloco,
+                    tipo,
+                    descricao,
                     para,
+                    remover_para,
                     confirmar,
                 }),
         }) = cli.command
@@ -423,7 +442,10 @@ mod tests {
             panic!("subcomando alterar esperado");
         };
         assert_eq!(bloco, 2195);
-        assert_eq!(para, "DESTINO");
+        assert_eq!(tipo, TipoBloco::Assinatura);
+        assert_eq!(descricao, None);
+        assert_eq!(para, vec!["DESTINO"]);
+        assert!(remover_para.is_empty());
         assert!(!confirmar);
     }
 
@@ -436,7 +458,7 @@ mod tests {
     }
 
     #[test]
-    fn cli_alterar_aceita_confirmar() {
+    fn cli_alterar_aceita_confirmar_e_extensoes() {
         let cli = Cli::try_parse_from([
             "ies",
             "--unidade",
@@ -444,20 +466,32 @@ mod tests {
             "bloco",
             "alterar",
             "2195",
+            "--tipo",
+            "reuniao",
+            "--descricao",
+            "Nova desc",
             "--para",
-            "DESTINO",
+            "DEST1",
+            "--para",
+            "DEST2",
+            "--remover-para",
+            "ANTIGO",
             "--confirmar",
         ])
-        .expect("parsing da confirmação");
+        .expect("parsing da confirmação estendida");
         assert!(matches!(
             cli.command,
             crate::Domain::Bloco(Bloco {
                 numero: None,
                 acao: Some(BlocoAcao::Alterar {
+                    bloco: 2195,
+                    tipo: TipoBloco::Reuniao,
+                    descricao: Some(_),
+                    para,
+                    remover_para,
                     confirmar: true,
-                    ..
                 }),
-            })
+            }) if para == ["DEST1", "DEST2"] && remover_para == ["ANTIGO"]
         ));
     }
 }
