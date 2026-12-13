@@ -122,6 +122,74 @@ pub(super) fn localizar_na_lista<V: EnvioDoControle>(
     Ok((pagina, linhas_da_pagina, pos_na_pagina))
 }
 
+pub(super) fn listar_todas_via<V: EnvioDoControle>(
+    sessao: &ReferenciasDaSessao,
+    unidade_esperada: Option<&str>,
+    colheita: &Colheita<'_>,
+    envio: &mut V,
+    receber_controle: impl FnOnce(crate::transporte::envio_post::TelaDoControle),
+) -> anyhow::Result<(String, Legenda, Vec<Linha>)> {
+    let (unidade, instalacao, tela) = super::abrir_lista_com_controle(
+        sessao,
+        unidade_esperada,
+        colheita,
+        envio,
+        receber_controle,
+    )?;
+    let completo = ler_catalogo_completo(&instalacao, sessao, &unidade, tela, colheita, envio)?;
+    let legenda = Legenda {
+        total: completo.legenda.total,
+        faixa: completo.faixa_observada,
+    };
+    Ok((unidade, legenda, completo.linhas))
+}
+
+/// Consulta tipada pelo link publicado no catálogo (inclusive além da primeira página).
+pub(crate) fn obter_via<V: EnvioDoControle>(
+    sessao: &ReferenciasDaSessao,
+    unidade_esperada: Option<&str>,
+    id: &str,
+    colheita: &Colheita<'_>,
+    envio: &mut V,
+    receber_controle: impl FnOnce(crate::transporte::envio_post::TelaDoControle),
+) -> anyhow::Result<(String, super::Grupo)> {
+    if let Some(resultado) =
+        super::consulta_direta::tentar_obter(sessao, unidade_esperada, id, colheita, envio)?
+    {
+        return Ok(resultado);
+    }
+    let (unidade, instalacao, tela) = super::abrir_lista_com_controle(
+        sessao,
+        unidade_esperada,
+        colheita,
+        envio,
+        receber_controle,
+    )?;
+    let (pagina, linhas, pos) =
+        localizar_na_lista(&instalacao, sessao, &unidade, tela, id, colheita, envio)?;
+    let grupo = obter_da_lista(sessao, &unidade, &pagina.url, &linhas[pos..=pos], id, envio)?;
+    Ok((unidade, grupo))
+}
+
+pub(super) fn obter_da_lista<V: EnvioDoControle>(
+    sessao: &ReferenciasDaSessao,
+    unidade: &str,
+    url: &str,
+    linhas: &[Linha],
+    id: &str,
+    envio: &mut V,
+) -> anyhow::Result<super::Grupo> {
+    let linha = linhas
+        .iter()
+        .find(|l| l.item.id == id)
+        .ok_or(ErroGrupo::GrupoNaoEncontradoNaPagina)?;
+    let consulta = super::consulta_da_linha(linha, url, sessao.origem())?;
+    let cookie = sessao.cookie().valor()?;
+    let html = crate::transporte::decodificar_resposta(envio.get(&consulta, cookie)?)?;
+    conferir_unidade_publicada(&html, unidade)?;
+    Ok(super::ler_grupo(&html, id)?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::{Acao, ErroGrupo, ler_via};

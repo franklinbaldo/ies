@@ -8,7 +8,7 @@ use crate::tela_html::{Elemento, HtmlServido, arvore};
 use crate::transporte::envio_post::TelaDoControle;
 use crate::transporte::sessao::ReferenciasDaSessao;
 use crate::visao_do_controle::{EnvioContado, EnvioDoControle, EnvioHttps};
-use crate::{Cli, configuracao, transporte, unidade_lupa};
+use crate::{Cli, configuracao, unidade_lupa};
 use serde::Serialize;
 use std::collections::HashSet;
 
@@ -424,64 +424,8 @@ fn listar_via<V: EnvioDoControle>(
     Ok((unidade, url, legenda, linhas))
 }
 
-fn listar_todas_via<V: EnvioDoControle>(
-    sessao: &ReferenciasDaSessao,
-    unidade_esperada: Option<&str>,
-    colheita: &Colheita<'_>,
-    envio: &mut V,
-    receber_controle: impl FnOnce(TelaDoControle),
-) -> anyhow::Result<(String, crate::legenda::Legenda, Vec<Linha>)> {
-    let (unidade, instalacao, tela) =
-        abrir_lista_com_controle(sessao, unidade_esperada, colheita, envio, receber_controle)?;
-    let completo =
-        todas::ler_catalogo_completo(&instalacao, sessao, &unidade, tela, colheita, envio)?;
-    let legenda = crate::legenda::Legenda {
-        total: completo.legenda.total,
-        faixa: completo.faixa_observada,
-    };
-    Ok((unidade, legenda, completo.linhas))
-}
-
-/// Consulta tipada pelo link publicado no catálogo (inclusive além da primeira página).
-pub(crate) fn obter_via<V: EnvioDoControle>(
-    sessao: &ReferenciasDaSessao,
-    unidade_esperada: Option<&str>,
-    id: &str,
-    colheita: &Colheita<'_>,
-    envio: &mut V,
-    receber_controle: impl FnOnce(TelaDoControle),
-) -> anyhow::Result<(String, Grupo)> {
-    if let Some(resultado) =
-        consulta_direta::tentar_obter(sessao, unidade_esperada, id, colheita, envio)?
-    {
-        return Ok(resultado);
-    }
-    let (unidade, instalacao, tela) =
-        abrir_lista_com_controle(sessao, unidade_esperada, colheita, envio, receber_controle)?;
-    let (pagina, linhas, pos) =
-        todas::localizar_na_lista(&instalacao, sessao, &unidade, tela, id, colheita, envio)?;
-    let grupo = obter_da_lista(sessao, &unidade, &pagina.url, &linhas[pos..=pos], id, envio)?;
-    Ok((unidade, grupo))
-}
-
-fn obter_da_lista<V: EnvioDoControle>(
-    sessao: &ReferenciasDaSessao,
-    unidade: &str,
-    url: &str,
-    linhas: &[Linha],
-    id: &str,
-    envio: &mut V,
-) -> anyhow::Result<Grupo> {
-    let linha = linhas
-        .iter()
-        .find(|l| l.item.id == id)
-        .ok_or(ErroGrupo::GrupoNaoEncontradoNaPagina)?;
-    let consulta = consulta_da_linha(linha, url, sessao.origem())?;
-    let cookie = sessao.cookie().valor()?;
-    let html = transporte::decodificar_resposta(envio.get(&consulta, cookie)?)?;
-    conferir_unidade_publicada(&html, unidade)?;
-    Ok(ler_grupo(&html, id)?)
-}
+pub(crate) use todas::obter_via;
+use todas::{listar_todas_via, obter_da_lista};
 
 fn ler_via<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
