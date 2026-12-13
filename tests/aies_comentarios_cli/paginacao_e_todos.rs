@@ -217,7 +217,14 @@ fn cli_pagina_comentarios_documentais_com_pagina_e_todas_com_55_registros() {
             (banco, origem)
         },
         |chamar| {
-            let p1 = chamar(&["--json", "documento", "--processo", NUP, "comentarios", "1000001"]);
+            let p1 = chamar(&[
+                "--json",
+                "documento",
+                "--processo",
+                NUP,
+                "comentarios",
+                "1000001",
+            ]);
             assert!(
                 p1.status.success(),
                 "{}",

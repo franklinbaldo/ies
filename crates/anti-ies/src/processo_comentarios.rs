@@ -314,15 +314,7 @@ pub(crate) fn responder(
             }
             let (inicio, fim) = crate::infra_paginacao::intervalo(total, indice_pagina);
             let fatia = &foto.itens[inicio..fim];
-            Resposta::html(tabela(
-                id,
-                "A",
-                total,
-                fatia,
-                indice_pagina,
-                true,
-                relacao,
-            ))
+            Resposta::html(tabela(id, "A", total, fatia, indice_pagina, true, relacao))
         } else {
             if indice_pagina > 0 {
                 return Resposta::nova(Estado::RequisicaoInvalida);

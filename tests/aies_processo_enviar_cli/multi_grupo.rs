@@ -1,11 +1,7 @@
 //! Envio com múltiplos grupos (--grupo repetível) contra o anti-IES.
 use super::*;
 
-fn encaminhar_grupo(
-    banco: &Connection,
-    instalacao: &Instalacao,
-    pedido: Vec<u8>,
-) -> Vec<u8> {
+fn encaminhar_grupo(banco: &Connection, instalacao: &Instalacao, pedido: Vec<u8>) -> Vec<u8> {
     let escuta = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let mut cliente = TcpStream::connect(escuta.local_addr().unwrap()).unwrap();
     let (mut servidor, _) = escuta.accept().unwrap();
@@ -65,7 +61,8 @@ fn multiplos_grupos_unem_e_deduplicam_membros_em_um_unico_post() {
             nome: "ARQUIVO - Unidade de teste".into(),
         };
         iesei::grupos_envio::semear(&banco, escopo, &[m2.clone(), m3.clone()]).unwrap();
-        let g1 = iesei::grupos_envio::criar(&banco, escopo, "G1", "", &[m2.clone()]).unwrap();
+        let g1 = iesei::grupos_envio::criar(&banco, escopo, "G1", "", std::slice::from_ref(&m2))
+            .unwrap();
         let g2 = iesei::grupos_envio::criar(&banco, escopo, "G2", "", &[m2, m3]).unwrap();
         let tls = TlsAcceptor::new(identidade_tls).unwrap();
         while let Some(mut tcp) = aceitar(&escuta, &sinal) {
@@ -100,14 +97,7 @@ fn multiplos_grupos_unem_e_deduplicam_membros_em_um_unico_post() {
     };
     let previa = cli.executar(
         &[
-            "--json",
-            "processo",
-            "enviar",
-            NUP,
-            "--grupo",
-            "1",
-            "--grupo",
-            "2",
+            "--json", "processo", "enviar", NUP, "--grupo", "1", "--grupo", "2",
         ],
         false,
     );

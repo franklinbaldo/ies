@@ -1,7 +1,5 @@
 //! Paginação Infra na leitura de comentários de um documento (`frmComentarioLista`).
-use super::{
-    FalhaDaLeituraDosComentarios, LeituraDosComentarios, ler_pagina_documental,
-};
+use super::{FalhaDaLeituraDosComentarios, LeituraDosComentarios, ler_pagina_documental};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDeSessao, OperacaoDeFormulario,

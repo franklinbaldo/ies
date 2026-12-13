@@ -187,4 +187,3 @@ fn dado_copia_editavel_inexistente_entao_recusa_antes_da_sessao() {
     falha(&saida, "DiretorioDeSaida");
     assert!(!String::from_utf8_lossy(&saida.stderr).contains("/nao/existe/cookie"));
 }
-

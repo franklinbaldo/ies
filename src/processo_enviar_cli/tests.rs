@@ -234,9 +234,16 @@ fn previa_plural_publica_lista_sem_destino_singular() {
 #[test]
 fn previa_humana_distingue_grupo_de_envio_direto() {
     let feito = previa();
-    let grupo = super::humano::humano_com_grupo(&feito, Some("004"));
+    let grupo = super::humano::humano_com_grupos(&feito, &["004".to_owned()]);
     assert!(grupo.lines().any(|linha| linha == "Grupo de envio: 004"));
     assert!(grupo.contains("Para enviar, repita com --confirmar"));
+
+    let grupos = super::humano::humano_com_grupos(&feito, &["004".to_owned(), "005".to_owned()]);
+    assert!(
+        grupos
+            .lines()
+            .any(|linha| linha == "Grupos de envio: 004, 005")
+    );
 
     let direto = humano(&feito);
     assert!(direto.contains("Para enviar, repita com --confirmar"));

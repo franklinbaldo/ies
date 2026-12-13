@@ -321,4 +321,3 @@ fn copia_editavel_em_pasta_escolhida_grava_fora_do_cwd() {
     assert!(!pasta.0.join("1000002.v1.html").exists());
     assert!(!pasta.0.join(nome).exists());
 }
-

@@ -98,8 +98,7 @@ pub(super) fn executar(
             }
             let siglas_grupo = siglas_do_grupo(&grupo)?;
             for (membro, sigla) in grupo.unidades.into_iter().zip(siglas_grupo) {
-                if let Some((_, anterior)) =
-                    membros_dados.iter().find(|(mid, _)| *mid == membro.id)
+                if let Some((_, anterior)) = membros_dados.iter().find(|(mid, _)| *mid == membro.id)
                 {
                     anyhow::ensure!(
                         anterior.eq_ignore_ascii_case(&sigla),
@@ -147,10 +146,7 @@ pub(super) fn executar(
                 .ok_or_else(|| anyhow::anyhow!("Resultado do envio não é um objeto JSON"))?;
             match grupos_resolvidos.as_slice() {
                 [unico] => {
-                    objeto.insert(
-                        "grupo_id".into(),
-                        serde_json::Value::String(unico.clone()),
-                    );
+                    objeto.insert("grupo_id".into(), serde_json::Value::String(unico.clone()));
                 }
                 varios => {
                     objeto.insert("grupo_ids".into(), serde_json::json!(varios));
