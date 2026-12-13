@@ -2,7 +2,10 @@
 //! Não representa a identidade exata do HTML de nenhuma instalação real.
 use crate::{Estado, Resposta, despachar};
 use iesei::instalacao::Instalacao;
-use iesei::processos::{ErroProcessos, PedidoEnvio, ProcessoSimulado, ler, registrar_anotacao};
+use iesei::processos::{
+    ErroProcessos, PedidoEnvio, ProcessoSimulado, ler, prioridade_anotacao,
+    registrar_anotacao_com_prioridade,
+};
 use rusqlite::Connection;
 use std::fmt::Write;
 
@@ -42,14 +45,16 @@ pub(crate) fn unidade_da_sessao(
     }
 }
 
-fn pagina_anotacao(processo: &ProcessoSimulado) -> Option<String> {
+fn pagina_anotacao(processo: &ProcessoSimulado, prioridade: bool) -> Option<String> {
     let texto = processo.anotacao_origem.as_deref()?;
+    let marcado = if prioridade { " checked='checked'" } else { "" };
     Some(format!(
-        "<html><body><form id='frmAnotacaoCadastro' method='post'          action='controlador.php?acao=anotacao_registrar&id_procedimento={}&infra_hash={}'>         <input type='hidden' name='hdnIdProtocolo' value='{}'>         <textarea id='txaDescricao' name='txaDescricao'>{}</textarea>         <button type='submit' name='sbmRegistrarAnotacao'>Salvar</button>         </form></body></html>",
+        "<html><body><form id='frmAnotacaoCadastro' method='post'          action='controlador.php?acao=anotacao_registrar&id_procedimento={}&infra_hash={}'>         <input type='hidden' name='hdnIdProtocolo' value='{}'>         <textarea id='txaDescricao' name='txaDescricao'>{}</textarea>         <input type='checkbox' id='chkSinPrioridade' name='chkSinPrioridade'{}>         <button type='submit' name='sbmRegistrarAnotacao'>Salvar</button>         </form></body></html>",
         html(&processo.id),
         "a".repeat(64),
         html(&processo.id),
         html(texto),
+        marcado,
     ))
 }
 
@@ -201,8 +206,13 @@ pub fn responder(
     if metodo == "GET" {
         return match acao {
             "procedimento_enviar" => resposta_html(pagina_de_envio(&processo, &unidade_atual)),
-            "anotacao_registrar" => pagina_anotacao(&processo)
-                .map_or_else(|| Resposta::nova(Estado::DadosInsuficientes), resposta_html),
+            "anotacao_registrar" => {
+                let Ok(prioridade) = prioridade_anotacao(banco, instalacao, cenario, id) else {
+                    return Resposta::nova(Estado::DadosInsuficientes);
+                };
+                pagina_anotacao(&processo, prioridade)
+                    .map_or_else(|| Resposta::nova(Estado::DadosInsuficientes), resposta_html)
+            }
             _ => unreachable!(),
         };
     }
@@ -217,10 +227,15 @@ pub fn responder(
         else {
             return Resposta::nova(Estado::RequisicaoInvalida);
         };
+        let Some(prioridade) = checar_checkbox(&campos, "chkSinPrioridade") else {
+            return Resposta::nova(Estado::RequisicaoInvalida);
+        };
         if campo_unico(&campos, "hdnIdProtocolo") != Some(id) {
             return Resposta::nova(Estado::RequisicaoInvalida);
         }
-        return match registrar_anotacao(banco, instalacao, cenario, id, &texto) {
+        return match registrar_anotacao_com_prioridade(
+            banco, instalacao, cenario, id, &texto, prioridade,
+        ) {
             Ok(()) => redirecionado(acao, id),
             Err(falha) => Resposta::nova(estado_da_falha(&falha)),
         };

@@ -88,12 +88,15 @@ fn confirmar_e_remover_confirmar_sem_sessao_recusam_sem_escrita() {
     }
 }
 #[test]
-fn destino_obrigatorio_e_flag_desconhecida_saem_2() {
+fn destino_obrigatorio_para_mutacao_e_flag_desconhecida_saem_2() {
     for args in [
-        vec!["processo", "relacionar", NUP],
+        vec!["processo", "relacionar", NUP, "--remover"],
+        vec!["processo", "relacionar", NUP, "--confirmar"],
         vec!["processo", "relacionar", NUP, "--com", NUP, "--rest"],
     ] {
         let saida = sem_sessao(&args);
-        assert_eq!(saida.status.code(), Some(2));
+        assert_eq!(saida.status.code(), Some(2), "{args:?}");
     }
+    let sem_com = sem_sessao(&["processo", "relacionar", NUP]);
+    assert_eq!(sem_com.status.code(), Some(1));
 }

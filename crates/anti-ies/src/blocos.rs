@@ -15,6 +15,7 @@ pub(crate) mod cancelar_disponibilizacao;
 pub(crate) mod concluir;
 pub(crate) mod devolver;
 pub(crate) mod excluir;
+mod filtros;
 pub(crate) mod reabrir;
 pub(crate) use cadastro::cadastro;
 
@@ -73,6 +74,7 @@ struct PerfilLista {
     cancelaveis: Vec<String>,
     excluiveis: Vec<String>,
     contexto: escopo::Html,
+    filtro: filtros::FiltroRender,
 }
 
 fn html(
@@ -118,30 +120,7 @@ fn html(
     if pagina.tipo == Tipo::Assinatura && perfil.conclusao {
         saida.push_str("<input type='hidden' name='hdnInfraItemId' value=''><input type='hidden' name='hdnInfraItensSelecionados' value=''>");
     }
-    saida.push_str(
-        "<select name='selGrupoBloco'><option selected value=''>Todos</option></select>\
-    <select name='selUnidadeGeradora'><option selected value=''>Todas</option></select>\
-    <input type='text' name='txtPalavrasPesquisaBloco' value=''>\
-    <input type='hidden' name='hdnMeusBlocos' value='T'>\
-    <input type='checkbox' name='chkSinPrioridade'>\
-    <input type='checkbox' name='chkSinRevisao'>\
-    <input type='checkbox' name='chkSinComentario'>\
-    <input type='checkbox' name='chkSinEstadoGerado' checked>\
-    <input type='checkbox' name='chkSinEstadoDisponibilizado' checked>\
-    <input type='checkbox' name='chkSinEstadoRecebido' checked>\
-    <input type='checkbox' name='chkSinEstadoRetornado' checked>\
-    ",
-    );
-    let marcado = if perfil.inclui_concluidos {
-        " checked"
-    } else {
-        ""
-    };
-    write!(
-        saida,
-        "<input type='checkbox' name='chkSinEstadoConcluido'{marcado}>"
-    )
-    .expect("String");
+    filtros::escrever_controles(&mut saida, &perfil.filtro, perfil.inclui_concluidos);
     write!(
         saida,
         "<button id='btnNovo' type='button' onclick=\"location.href='controlador.php?acao={}&amp;infra_hash={HASH}'\">Novo</button>",
@@ -150,6 +129,10 @@ fn html(
     .expect("String");
     if pagina.tipo == Tipo::Assinatura && perfil.grupos_bloco {
         saida.push_str(&crate::grupos_bloco::botao_lista());
+    }
+    if perfil.filtro.ativo && pagina.linhas.is_empty() {
+        saida.push_str("<div id='divInfraAreaTabela'><label class='infraLabelTabela'>Nenhum registro encontrado.</label></div></form></body></html>");
+        return saida;
     }
     saida.push_str("<table id='tblBlocos'>");
     if let Some((inicio, fim)) = pagina.faixa {
@@ -311,10 +294,22 @@ pub(crate) fn responder(
     let Ok(tx) = Transaction::new_unchecked(banco, TransactionBehavior::Deferred) else {
         return Resposta::nova(Estado::DadosInsuficientes);
     };
-    let observadas = blocos::paginas_observadas(&tx, instalacao, cenario, tipo);
-    let pagina = blocos::ler_pagina(&tx, instalacao, cenario, tipo, numero_pagina);
-    match (observadas, pagina) {
-        (Ok(observadas), Ok(Some(mut pagina))) if observadas.contains(&numero_pagina) => {
+    let Ok((filtro_render, observadas, pagina)) = filtros::resolver_e_carregar(
+        &tx,
+        filtros::ConsultaFiltro {
+            instalacao,
+            cenario,
+            tipo,
+            unidade: unidade.as_deref(),
+            metodo,
+            corpo,
+            numero_pagina,
+        },
+    ) else {
+        return Resposta::nova(Estado::DadosInsuficientes);
+    };
+    match pagina {
+        Some(mut pagina) if observadas.contains(&numero_pagina) => {
             let mut alteraveis = Vec::new();
             let mut disponiveis = Vec::new();
             let mut devolviveis = Vec::new();
@@ -396,6 +391,7 @@ pub(crate) fn responder(
             // não informa quantas linhas de outros estados existem nas demais páginas.
             let conclusao = sintetico
                 && tipo == Tipo::Assinatura
+                && !filtro_render.ativo
                 && observadas == [1]
                 && pagina.total == pagina.linhas.len()
                 && (pagina.total == 0 || pagina.faixa == Some((1, pagina.total)));
@@ -432,6 +428,7 @@ pub(crate) fn responder(
                     cancelaveis,
                     excluiveis,
                     contexto: escopo::html(escopo, unidade.as_deref()),
+                    filtro: filtro_render,
                 },
             );
             if tx.commit().is_err() {

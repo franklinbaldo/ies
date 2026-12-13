@@ -191,6 +191,15 @@ pub(crate) enum BlocoAcao {
         /// Tipo de bloco oferecido pelo menu Web
         #[arg(long, value_enum, default_value = "assinatura")]
         tipo: bloco::TipoBloco,
+        /// Filtra por estado em `frmBlocoLista` (pode repetir `--estado`)
+        #[arg(long = "estado", value_enum)]
+        estados: Vec<crate::bloco_estado::EstadoDoBloco>,
+        /// Filtra pelo nome ou ID do grupo de blocos (`selGrupoBloco`)
+        #[arg(long)]
+        grupo: Option<String>,
+        /// Filtra por palavras-chave (`txtPalavrasPesquisaBloco`)
+        #[arg(long)]
+        palavras: Option<String>,
         /// Página (1-based) da listagem de blocos a consultar
         #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
         pagina: Option<u32>,

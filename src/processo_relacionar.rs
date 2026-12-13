@@ -109,10 +109,54 @@ pub(crate) struct Previa {
     pub(crate) requisicoes: u8,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct RelacionadoListado {
+    pub(crate) id_procedimento: String,
+    pub(crate) nup: String,
+    pub(crate) pode_remover: bool,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct ListaRelacionados {
+    pub(crate) nup: String,
+    pub(crate) id_procedimento: String,
+    pub(crate) relacionados: Vec<RelacionadoListado>,
+    pub(crate) requisicoes: u8,
+}
+
 impl Previa {
     pub(crate) fn sem_efeito(&self) -> bool {
         self.resultado == ResultadoRelacionar::SemEfeito
     }
+}
+
+/// Lista os relacionamentos publicados na tabela da tela sem executar POST.
+pub(crate) fn listar<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    nup: &NumeroProcesso,
+    unidade: Option<&str>,
+    indice: &IndiceLocal,
+    envio: &mut V,
+) -> Result<ListaRelacionados, FalhaRelacionar> {
+    let instalacao = Instalacao::interpretar(sessao.origem)
+        .ok_or(FalhaRelacionar::Tela(FalhaTransporte::OrigemNaoAutorizada))?;
+    let mut rede = Contador::novo(envio);
+    let tela = abertura::abrir_tela(sessao, nup, unidade, indice, &instalacao, &mut rede)?;
+    let relacionados = tela
+        .relacionados
+        .into_iter()
+        .map(|item| RelacionadoListado {
+            id_procedimento: item.id,
+            nup: item.nup,
+            pode_remover: item.pode_remover,
+        })
+        .collect();
+    Ok(ListaRelacionados {
+        nup: nup.as_str().to_owned(),
+        id_procedimento: tela.id,
+        relacionados,
+        requisicoes: rede.feitas(),
+    })
 }
 
 /// Números de processo são opacos; para buscar vínculos, diferenças de

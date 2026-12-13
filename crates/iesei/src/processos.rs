@@ -365,6 +365,42 @@ pub fn registrar_anotacao(
     id: &str,
     texto: &str,
 ) -> Result<(), ErroProcessos> {
+    registrar_anotacao_com_prioridade(banco, instalacao, cenario, id, texto, false)
+}
+
+/// Consulta se a anotação da unidade de origem está marcada como prioridade.
+///
+/// # Errors
+/// Propaga a falha SQLite sem classificar pelo texto.
+pub fn prioridade_anotacao(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    id: &str,
+) -> Result<bool, ErroProcessos> {
+    let valor: Option<i64> = banco
+        .query_row(
+            "SELECT anotacao_prioridade FROM processo_simulado
+             WHERE origem=?1 AND cenario=?2 AND id_procedimento=?3",
+            params![instalacao.url_base(), cenario, id],
+            |linha| linha.get(0),
+        )
+        .optional()?;
+    Ok(valor.unwrap_or(0) != 0)
+}
+
+/// Registra texto livre e prioridade da anotação em uma única escrita no SQLite.
+///
+/// # Errors
+/// Recusa processo sem observação de anotação ou origem fechada.
+pub fn registrar_anotacao_com_prioridade(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    id: &str,
+    texto: &str,
+    prioridade: bool,
+) -> Result<(), ErroProcessos> {
     let processo =
         ler(banco, instalacao, cenario, id)?.ok_or(ErroProcessos::ProcessoNaoEncontrado)?;
     if !processo.aberto_em.contains(&processo.unidade_origem) {
@@ -374,9 +410,15 @@ pub fn registrar_anotacao(
         return Err(ErroProcessos::AnotacaoNaoObservada);
     }
     banco.execute(
-        "UPDATE processo_simulado SET anotacao_origem=?4
+        "UPDATE processo_simulado SET anotacao_origem=?4, anotacao_prioridade=?5
          WHERE origem=?1 AND cenario=?2 AND id_procedimento=?3",
-        params![instalacao.url_base(), cenario, id, texto],
+        params![
+            instalacao.url_base(),
+            cenario,
+            id,
+            texto,
+            i64::from(prioridade)
+        ],
     )?;
     Ok(())
 }

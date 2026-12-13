@@ -24,8 +24,15 @@ use crate::visao_do_controle::EnvioDoControle as _;
 /// Intenção exclusiva de consulta, registro ou retirada.
 pub(crate) enum Intencao<'a> {
     Consulta,
-    Registro { texto: &'a str, confirmar: bool },
-    Retirada { confirmar: bool },
+    Registro {
+        texto: Option<&'a str>,
+        prioridade: Option<bool>,
+        alterar: bool,
+        confirmar: bool,
+    },
+    Retirada {
+        confirmar: bool,
+    },
 }
 
 pub(crate) struct Previa {
@@ -33,7 +40,9 @@ pub(crate) struct Previa {
     pub(crate) id_procedimento: String,
     pub(crate) unidade: String,
     pub(crate) texto: String,
+    pub(crate) prioridade: bool,
     pub(crate) anotacao_antes: String,
+    pub(crate) prioridade_antes: bool,
     pub(crate) requisicoes: u8,
     pub(crate) alterado: bool,
 }
@@ -95,11 +104,6 @@ pub(crate) fn executar<V: EnvioDoProcesso>(
     indice: &IndiceLocal,
     envio: &mut V,
 ) -> Result<Previa, ErroAnotar> {
-    let (texto, confirmar, remover) = match intencao {
-        Intencao::Consulta => ("", false, false),
-        Intencao::Registro { texto, confirmar } => (*texto, *confirmar, false),
-        Intencao::Retirada { confirmar } => ("", *confirmar, true),
-    };
     let mut rede = Contador::novo(envio);
     let (aberto, acoes) =
         abrir_para_escrever(sessao, &leitura(nup, unidade, true), indice, &mut rede)?;
@@ -118,10 +122,37 @@ pub(crate) fn executar<V: EnvioDoProcesso>(
             ErroAnotar::SessaoEncerrada(crate::erro_publico::SessaoEncerrada)
         }
     })?;
-    let anotacao_antes = crate::processo_enviar::texto_anotacao(&html, &id)?;
-    // Retirada com anotação comprovadamente vazia dispensa POST.
-    let alterado = if confirmar && (!remover || !anotacao_antes.is_empty()) {
-        if !remover && !anotacao_antes.trim().is_empty() {
+    let antes = crate::processo_enviar::ler_anotacao(&html, &id)?;
+    let anotacao_antes = antes.texto;
+    let prioridade_antes = antes.prioridade;
+    let (texto_alvo, prioridade_alvo, confirmar, remover, alterar, texto_informado) = match intencao
+    {
+        Intencao::Consulta => (
+            anotacao_antes.clone(),
+            prioridade_antes,
+            false,
+            false,
+            false,
+            false,
+        ),
+        Intencao::Registro {
+            texto,
+            prioridade,
+            alterar,
+            confirmar,
+        } => (
+            texto.unwrap_or(&anotacao_antes).to_owned(),
+            prioridade.unwrap_or(prioridade_antes),
+            *confirmar,
+            false,
+            *alterar,
+            texto.is_some(),
+        ),
+        Intencao::Retirada { confirmar } => (String::new(), false, *confirmar, true, false, false),
+    };
+    // Retirada com anotação comprovadamente vazia e sem prioridade dispensa POST.
+    let alterado = if confirmar && (!remover || !anotacao_antes.is_empty() || prioridade_antes) {
+        if !remover && texto_informado && !alterar && !anotacao_antes.trim().is_empty() {
             return Err(ErroAnotar::AnotacaoJaPresente);
         }
         if !crate::processo_enviar::salvar_oferecido(&html)? {
@@ -135,13 +166,12 @@ pub(crate) fn executar<V: EnvioDoProcesso>(
             html: &html,
             codificacao,
         };
-        let submissao = derivar_submissao(
-            &REGISTRAR_ANOTACAO,
-            &instalacao,
-            &servida,
-            None,
-            &[("txaDescricao", if remover { "" } else { texto })],
-        )?;
+        let mut campos = vec![("txaDescricao", texto_alvo.as_str())];
+        if prioridade_alvo {
+            campos.push(("chkSinPrioridade", "on"));
+        }
+        let submissao =
+            derivar_submissao(&REGISTRAR_ANOTACAO, &instalacao, &servida, None, &campos)?;
         let resposta = tentar_submissao_via(submissao, sessao.cookie, |sub, cookie| {
             rede.post(sub, cookie)
         });
@@ -161,12 +191,12 @@ pub(crate) fn executar<V: EnvioDoProcesso>(
             }
         };
         // A resposta recusada não prova autoria, mesmo se um GET posterior
-        // encontrar o texto desejado. Não repetir o POST em nenhum caso.
-        let esperado = if remover { "" } else { texto };
+        // encontrar o estado desejado. Não repetir o POST em nenhum caso.
         let anotacao_confere = obter_tela(&mut rede, &cookie, &url)
             .map_err(ErroAnotar::ReleituraFalhou)
             .and_then(|(html, _)| {
-                Ok(crate::processo_enviar::texto_anotacao(&html, &id)? == esperado)
+                let lida = crate::processo_enviar::ler_anotacao(&html, &id)?;
+                Ok(lida.texto == texto_alvo && lida.prioridade == prioridade_alvo)
             });
         if let Some(causa) = falha_do_envio {
             let anotacao_confere = anotacao_confere.map_err(Box::new);
@@ -195,8 +225,10 @@ pub(crate) fn executar<V: EnvioDoProcesso>(
         nup: nup.as_str().to_owned(),
         id_procedimento: id,
         unidade,
-        texto: texto.to_owned(),
+        texto: texto_alvo,
+        prioridade: prioridade_alvo,
         anotacao_antes,
+        prioridade_antes,
         requisicoes: rede.feitas(),
         alterado,
     })
