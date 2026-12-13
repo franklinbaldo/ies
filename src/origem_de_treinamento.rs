@@ -164,6 +164,7 @@ impl Escrita {
                 | Self::ProcessoAnexar
                 | Self::ProcessoAnotar
                 | Self::ProcessoComentar
+                | Self::ProcessoAcompanharAlterar
                 | Self::ProcessoAcompanharDeixar
                 | Self::ProcessoEnviarRemovendoAnotacoes
                 | Self::ProcessoEnviarMultiplos
@@ -294,6 +295,7 @@ mod tests {
                 Escrita::ProcessoAnexar,
                 Escrita::ProcessoAnotar,
                 Escrita::ProcessoComentar,
+                Escrita::ProcessoAcompanharAlterar,
                 Escrita::ProcessoAcompanharDeixar,
                 Escrita::ProcessoEnviarRemovendoAnotacoes,
                 Escrita::ProcessoEnviarMultiplos,
