@@ -54,15 +54,15 @@ pub(super) struct Cadastro {
     /// Descrição do grupo
     #[arg(long, default_value = "", value_parser = descricao)]
     descricao: String,
-    /// Nome completo de um contato existente
-    #[arg(long)]
-    contato: String,
+    /// Nome completo de um contato existente (repita para vários)
+    #[arg(long = "contato", required = true, value_name = "CONTATO")]
+    contatos: Vec<String>,
     /// Confirma exclusivamente na bancada
     #[arg(long)]
     confirmar: bool,
 }
 
-fn nome(valor: &str) -> Result<String, &'static str> {
+pub(super) fn nome(valor: &str) -> Result<String, &'static str> {
     if !iesei::grupo_contato::nome_valido(valor) {
         return Err("Informe um nome com até 50 unidades UTF-16 e sem caracteres de controle");
     }
@@ -109,7 +109,7 @@ fn derivar(
     tela: &TelaServida<'_>,
     unidade: &str,
     cadastro: &Cadastro,
-    contato: &Contato,
+    contatos: &[Contato],
 ) -> anyhow::Result<SubmissaoDerivada> {
     let dom = arvore(tela.html);
     let form = localizar_formulario(&dom, FORM)?;
@@ -142,7 +142,11 @@ fn derivar(
             && form.atributo("onsubmit") == Some("return OnSubmitForm();"),
         "FormularioDeCadastroDeContatosDivergente"
     );
-    let membros = valor_da_lupa([(contato.id.as_str(), contato.nome.as_str())]);
+    let pares: Vec<(&str, &str)> = contatos
+        .iter()
+        .map(|c| (c.id.as_str(), c.nome.as_str()))
+        .collect();
+    let membros = valor_da_lupa(pares);
     let s = derivar_submissao(
         &OPERACAO,
         instalacao,
@@ -224,21 +228,61 @@ fn grupo_criado<'a>(
     Ok(alvo)
 }
 
+pub(super) fn contatos_iguais(esperados: &[Contato], observados: &[Contato]) -> bool {
+    if esperados.len() != observados.len() {
+        return false;
+    }
+    let mut ids = std::collections::HashSet::with_capacity(observados.len());
+    for obs in observados {
+        if !ids.insert(obs.id.as_str()) {
+            return false;
+        }
+    }
+    esperados.iter().all(|esp| {
+        observados
+            .iter()
+            .any(|obs| obs.id == esp.id && contato::nome_corresponde(&obs.nome, &esp.nome))
+    })
+}
+
+pub(super) fn resolver_contatos<V: EnvioDoControle>(
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    pedidos: &[String],
+    cookie: &str,
+    envio: &mut EnvioContado<V>,
+) -> anyhow::Result<Vec<Contato>> {
+    ensure!(!pedidos.is_empty(), "Informe o nome completo do contato");
+    let mut ids = std::collections::HashSet::with_capacity(pedidos.len());
+    let mut resolvidos = Vec::with_capacity(pedidos.len());
+    for pedido in pedidos {
+        ensure!(
+            !pedido.trim().is_empty(),
+            "Informe o nome completo do contato"
+        );
+        let item = contato::consultar(instalacao, tela, pedido, cookie, envio)?;
+        ensure!(
+            ids.insert(item.id.clone()),
+            "Contato repetido na seleção do grupo: {:?} (ID {})",
+            item.nome,
+            item.id
+        );
+        resolvidos.push(item);
+    }
+    Ok(resolvidos)
+}
+
 fn conferir_detalhes(
     html: &HtmlServido,
     unidade: &str,
     grupo: &Grupo,
     cadastro: &Cadastro,
-    contato: &Contato,
+    contatos: &[Contato],
 ) -> anyhow::Result<()> {
     let detalhe = ler_detalhes(html, unidade, grupo)?;
-    let [membro] = detalhe.contatos.as_slice() else {
-        anyhow::bail!("ContatoCriadoDivergente");
-    };
     ensure!(
         detalhe.descricao == limpo(&cadastro.descricao)
-            && membro.id == contato.id
-            && contato::nome_corresponde(&membro.nome, &contato.nome),
+            && contatos_iguais(contatos, &detalhe.contatos),
         "DetalhesDoGrupoDeContatosCriadoDivergentes"
     );
     Ok(())
@@ -266,7 +310,7 @@ fn conferir_leitura<'a>(
     relida: &'a Pagina,
     id_aceito: Option<&str>,
     cadastro: &Cadastro,
-    contato: &Contato,
+    contatos: &[Contato],
     ler: impl FnOnce(&str) -> anyhow::Result<HtmlServido>,
 ) -> anyhow::Result<Option<&'a Grupo>> {
     let esperado = Contexto::do_controle(&antes.instalacao, &antes.url);
@@ -287,7 +331,7 @@ fn conferir_leitura<'a>(
         "ConsultaDoNovoGrupoEmOutroContexto"
     );
     let detalhe = ler(&criado.consulta)?;
-    conferir_detalhes(&detalhe, &antes.unidade, criado, cadastro, contato)?;
+    conferir_detalhes(&detalhe, &antes.unidade, criado, cadastro, contatos)?;
     Ok(Some(criado))
 }
 
@@ -297,7 +341,9 @@ struct Resultado<'a> {
     id_grupo: Option<String>,
     nome: &'a str,
     descricao: &'a str,
-    contato: Contato,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    contato: Option<Contato>,
+    contatos: Vec<Contato>,
     confirmado: bool,
     requisicoes: usize,
 }
@@ -317,7 +363,7 @@ fn criar<'a, V: EnvioDoControle>(
         )?;
     }
     ensure!(
-        !cadastro.contato.trim().is_empty(),
+        !cadastro.contatos.is_empty() && cadastro.contatos.iter().all(|c| !c.trim().is_empty()),
         "Informe o nome completo do contato"
     );
     let antes: Pagina = abrir(sessao, unidade, colheita, envio)?;
@@ -332,8 +378,14 @@ fn criar<'a, V: EnvioDoControle>(
         html: &html,
         codificacao,
     };
-    let contato = contato::consultar(&antes.instalacao, &tela, &cadastro.contato, cookie, envio)?;
-    let s = derivar(&antes.instalacao, &tela, &antes.unidade, cadastro, &contato)?;
+    let contatos = resolver_contatos(&antes.instalacao, &tela, &cadastro.contatos, cookie, envio)?;
+    let s = derivar(
+        &antes.instalacao,
+        &tela,
+        &antes.unidade,
+        cadastro,
+        &contatos,
+    )?;
     let id_grupo = if cadastro.confirmar {
         let aviso =
             "Cadastro do grupo de contatos não confirmado. Consulte o catálogo antes de repetir";
@@ -354,10 +406,11 @@ fn criar<'a, V: EnvioDoControle>(
         });
         let id_aceito = aceite.as_ref().ok().map(String::as_str);
         let releitura = reler_publicada(sessao, &antes, colheita, envio).and_then(|relida| {
-            let criado = conferir_leitura(&antes, &relida, id_aceito, cadastro, &contato, |url| {
-                crate::transporte::decodificar_resposta(envio.get(url, cookie)?)
-                    .context("DetalheDoCandidatoNaoLido")
-            })?;
+            let criado =
+                conferir_leitura(&antes, &relida, id_aceito, cadastro, &contatos, |url| {
+                    crate::transporte::decodificar_resposta(envio.get(url, cookie)?)
+                        .context("DetalheDoCandidatoNaoLido")
+                })?;
             if let (Some(_), Some(grupo)) = (id_aceito, criado) {
                 super::ofertas::guardar(
                     indice,
@@ -380,12 +433,14 @@ fn criar<'a, V: EnvioDoControle>(
     } else {
         None
     };
+    let contato = (contatos.len() == 1).then(|| contatos[0].clone());
     Ok(Resultado {
         unidade: antes.unidade,
         id_grupo,
         nome: &cadastro.nome,
         descricao: &cadastro.descricao,
         contato,
+        contatos,
         confirmado: cadastro.confirmar,
         requisicoes: envio.pedidos.total(),
     })
@@ -413,20 +468,35 @@ pub(super) fn executar(cli: &crate::Cli, cadastro: &Cadastro) -> anyhow::Result<
     Ok(())
 }
 
+pub(super) fn formatar_contatos(contatos: &[Contato]) -> String {
+    contatos
+        .iter()
+        .map(|c| format!("{:?} (ID {})", c.nome, c.id))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 fn recibo_humano(resultado: &Resultado<'_>) -> String {
+    let lista = formatar_contatos(&resultado.contatos);
     if let Some(id) = &resultado.id_grupo {
+        let rotulo = if resultado.contatos.len() == 1 {
+            "Contato confirmado por releitura"
+        } else {
+            "Contatos confirmados por releitura"
+        };
         format!(
-            "Grupo de contatos {id} criado na unidade {:?}: {:?}.\nContato confirmado por releitura: {:?} (ID {}).",
-            resultado.unidade, resultado.nome, resultado.contato.nome, resultado.contato.id
+            "Grupo de contatos {id} criado na unidade {:?}: {:?}.\n{rotulo}: {lista}.",
+            resultado.unidade, resultado.nome
         )
     } else {
+        let rotulo = if resultado.contatos.len() == 1 {
+            "Contato selecionado"
+        } else {
+            "Contatos selecionados"
+        };
         format!(
-            "Prévia de cadastro do grupo {:?} na unidade {:?}.\nDescrição: {:?}\nContato selecionado: {:?} (ID {}).\nNenhum grupo criado. Use --confirmar para gravar no SEI.",
-            resultado.nome,
-            resultado.unidade,
-            resultado.descricao,
-            resultado.contato.nome,
-            resultado.contato.id
+            "Prévia de cadastro do grupo {:?} na unidade {:?}.\nDescrição: {:?}\n{rotulo}: {lista}.\nNenhum grupo criado. Use --confirmar para gravar no SEI.",
+            resultado.nome, resultado.unidade, resultado.descricao
         )
     }
 }
@@ -455,15 +525,17 @@ mod recibo_tests {
 
     #[test]
     fn previa_identifica_contato_resolvido_sem_anunciar_criacao() {
+        let contato = Contato {
+            id: "020".into(),
+            nome: "Entidade distinta".into(),
+        };
         let mut resultado = Resultado {
             unidade: "UNIDADE".into(),
             id_grupo: None,
             nome: "Grupo",
             descricao: "Descrição\nsegunda linha",
-            contato: Contato {
-                id: "020".into(),
-                nome: "Entidade distinta".into(),
-            },
+            contato: Some(contato.clone()),
+            contatos: vec![contato],
             confirmado: false,
             requisicoes: 4,
         };

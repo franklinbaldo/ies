@@ -43,7 +43,7 @@ enum Acao {
     },
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub(super) struct Contato {
     pub(super) id: String,
     pub(super) nome: String,

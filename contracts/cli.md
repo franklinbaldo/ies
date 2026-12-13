@@ -198,8 +198,8 @@ Veja o [contrato de configuração local](cli/setup.md) para os caminhos exigido
 - [unidade.listar_sobrestados](cli/unidade-sobrestados.md) consulta os sobrestamentos da unidade ativa.
 - [grupo_contato.obter](cli/grupo-contato-obter.md) consulta um grupo e seus contatos pelo ID ou nome.
 - [grupo_contato.excluir](cli/grupo-contato-excluir.md) exclui individualmente pelo ID.
-- [grupo_contato.criar](cli/grupo-contato-criar.md) cadastra um grupo com um contato existente.
-- [grupo_contato.alterar](cli/grupo-contato-alterar.md) troca o único contato e a descrição.
+- [grupo_contato.criar](cli/grupo-contato-criar.md) cadastra um grupo com um ou mais contatos existentes.
+- [grupo_contato.alterar](cli/grupo-contato-alterar.md) altera nome, descrição e/ou contatos de um grupo (substituição, `--adicionar`, `--remover`).
 - [grupo_email.obter](cli/grupo-email-obter.md) consulta um grupo e seus endereços pelo ID ou nome.
 - [unidade.listar_grupos_contatos](cli/unidade-listar-grupos-contatos.md) consulta os grupos de contatos publicados no menu da unidade.
 - [unidade.definir_colunas](cli/unidade-definir-colunas.md): escrita do Nível de

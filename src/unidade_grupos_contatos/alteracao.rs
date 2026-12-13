@@ -1,7 +1,6 @@
-//! Altera a descrição e substitui o único membro de um grupo publicado na unidade.
-use super::consulta::{Contato, Detalhes, campo, ler_contatos, ler_detalhes, limpo};
-use super::criacao::contato;
-use super::exclusao::{Pagina, abrir, id_lexical, reler_publicada};
+//! Altera nome, descrição e contatos de um grupo publicado na unidade.
+use super::consulta::{Contato, Detalhes, campo, ler_contatos, limpo};
+use super::exclusao::{abrir, id_lexical, reler_publicada};
 use super::oculto;
 use super::{ACAO, FORM, Grupo, linha_por_id, web};
 use crate::acao_do_sei::AcaoDoSei;
@@ -20,10 +19,10 @@ use crate::transporte::{decodificar_resposta, sessao::ReferenciasDaSessao};
 use crate::visao_do_controle::{EnvioContado, EnvioDoControle, EnvioHttps};
 use anyhow::{Context, ensure};
 use clap::Args;
-use serde::Serialize;
 
 #[cfg(test)]
 mod acervo;
+mod recibo;
 
 const ALTERAR: AcaoDoSei = AcaoDoSei::GrupoContatoAlterar;
 const FORM_CADASTRO: &str = "frmGrupoContatoCadastro";
@@ -49,16 +48,35 @@ const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
 };
 
 #[derive(Debug, Args)]
+#[command(group(
+    clap::ArgGroup::new("alteracoes")
+        .required(true)
+        .multiple(true)
+        .args(["nome", "descricao", "contatos", "adicionar", "remover"])
+))]
 pub(super) struct Alteracao {
     /// ID publicado na unidade, preservando zeros à esquerda
     #[arg(value_parser = id_lexical)]
     id: String,
+    /// Novo nome do grupo
+    #[arg(long, value_parser = super::criacao::nome)]
+    nome: Option<String>,
     /// Nova descrição
     #[arg(long, value_parser = super::criacao::descricao)]
-    descricao: String,
-    /// Nome completo do contato que vai substituir o atual
-    #[arg(long)]
-    contato: String,
+    descricao: Option<String>,
+    /// Substitui a lista de contatos do grupo (repita para vários)
+    #[arg(
+        long = "contato",
+        value_name = "CONTATO",
+        conflicts_with_all = ["adicionar", "remover"]
+    )]
+    contatos: Vec<String>,
+    /// Adiciona um contato existente ao grupo (repita para vários)
+    #[arg(long, value_name = "CONTATO")]
+    adicionar: Vec<String>,
+    /// Remove um contato do grupo pelo nome exato ou ID (repita para vários)
+    #[arg(long, value_name = "CONTATO")]
+    remover: Vec<String>,
     /// Confirma exclusivamente na bancada e relê o grupo
     #[arg(long)]
     confirmar: bool,
@@ -102,6 +120,7 @@ fn oferta(
     Ok(destino)
 }
 
+#[allow(dead_code)]
 fn preparar(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
@@ -110,6 +129,30 @@ fn preparar(
     descricao: &str,
     contato: &Contato,
 ) -> anyhow::Result<SubmissaoDerivada> {
+    preparar_varios(
+        instalacao,
+        tela,
+        unidade,
+        anterior,
+        &anterior.nome,
+        descricao,
+        std::slice::from_ref(contato),
+    )
+}
+
+fn preparar_varios(
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    unidade: &str,
+    anterior: &Detalhes,
+    nome_novo: &str,
+    descricao: &str,
+    contatos: &[Contato],
+) -> anyhow::Result<SubmissaoDerivada> {
+    ensure!(
+        !contatos.is_empty(),
+        "O grupo de contatos precisa manter ao menos um contato"
+    );
     let dom = arvore(tela.html);
     let form = localizar_formulario(&dom, FORM_CADASTRO)?;
     let nome = campo(form, "input", "txtNome")?;
@@ -124,21 +167,30 @@ fn preparar(
             && limpo(publicado) == anterior.nome
             && desc.atributo("onkeypress") == Some("return infraLimitarTexto(this,event,250);")
             && limpo(&desc.texto()) == anterior.descricao
-            && ler_contatos(form)? == anterior.contatos
+            && super::criacao::contatos_iguais(&anterior.contatos, &ler_contatos(form)?)
             && form.atributo("onsubmit") == Some("return OnSubmitForm();"),
         "FormularioNaoConfirmaOsDadosAnterioresDoGrupo"
     );
-    let membro = valor_da_lupa([(contato.id.as_str(), contato.nome.as_str())]);
+    let pares: Vec<(&str, &str)> = contatos
+        .iter()
+        .map(|c| (c.id.as_str(), c.nome.as_str()))
+        .collect();
+    let membros = valor_da_lupa(pares);
+    let valor_nome = if limpo(nome_novo) == anterior.nome {
+        publicado
+    } else {
+        nome_novo
+    };
     let s = derivar_submissao(
         &OPERACAO,
         instalacao,
         tela,
         Some(unidade),
         &[
-            ("txtNome", publicado),
+            ("txtNome", valor_nome),
             ("txaDescricao", descricao),
             ("txtContato", ""),
-            ("hdnContatos", &membro),
+            ("hdnContatos", &membros),
         ],
     )?;
     let q = consulta(s.url())?;
@@ -187,6 +239,7 @@ fn conferir_aceite(
     Ok(())
 }
 
+#[allow(dead_code)]
 fn conferir_catalogo(antes: &[Grupo], depois: &[Grupo]) -> anyhow::Result<()> {
     ensure!(
         antes.len() == depois.len()
@@ -198,75 +251,6 @@ fn conferir_catalogo(antes: &[Grupo], depois: &[Grupo]) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn detalhes(
-    pagina: &Pagina,
-    grupo: &Grupo,
-    contexto: &web::Contexto<'_>,
-    cookie: &str,
-    envio: &mut impl EnvioDoControle,
-) -> anyhow::Result<Detalhes> {
-    ensure!(
-        web::Contexto::do_controle(&pagina.instalacao, &grupo.consulta).as_ref() == Some(contexto),
-        "ConsultaDoGrupoEmOutraUnidade"
-    );
-    let html = decodificar_resposta(envio.get(&grupo.consulta, cookie)?)?;
-    ler_detalhes(&html, &pagina.unidade, grupo)
-}
-
-fn encontrar_grupo<'a>(pagina: &'a Pagina, id: &str) -> anyhow::Result<&'a Grupo> {
-    pagina
-        .grupos
-        .iter()
-        .find(|g| g.id == id)
-        .context("Grupo de contatos não encontrado")
-}
-
-const ALTERACAO_INCERTA: &str =
-    "Alteração do grupo de contatos não confirmada. Consulte o grupo antes de repetir";
-
-#[derive(Debug)]
-struct AlteracaoRelida {
-    descricao_confere: bool,
-    contato_confere: bool,
-}
-
-impl std::fmt::Display for AlteracaoRelida {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let conferir = |confere| if confere { "confere" } else { "diverge" };
-        write!(
-            f,
-            "descrição {}, contato {}",
-            conferir(self.descricao_confere),
-            conferir(self.contato_confere)
-        )
-    }
-}
-
-fn descrever_alteracao(releitura: &anyhow::Result<AlteracaoRelida>) -> String {
-    crate::catalogo_releitura::descrever(releitura, ToString::to_string)
-}
-
-#[derive(Debug, thiserror::Error)]
-#[error("{ALTERACAO_INCERTA}. Releitura: {}", descrever_alteracao(.releitura))]
-struct AlteracaoSemAceite {
-    #[source]
-    causa_do_envio: anyhow::Error,
-    releitura: anyhow::Result<AlteracaoRelida>,
-}
-
-#[derive(Serialize)]
-struct Resultado<'a> {
-    unidade: String,
-    id_grupo: &'a str,
-    nome: String,
-    descricao_anterior: String,
-    descricao: &'a str,
-    contato_anterior: Contato,
-    contato: Contato,
-    confirmado: bool,
-    requisicoes: usize,
-}
-
 fn alterar<'a, V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     unidade: Option<&str>,
@@ -274,21 +258,21 @@ fn alterar<'a, V: EnvioDoControle>(
     indice: &IndiceLocal,
     colheita: &Colheita<'_>,
     envio: &mut EnvioContado<V>,
-) -> anyhow::Result<Resultado<'a>> {
+) -> anyhow::Result<recibo::Resultado<'a>> {
     if alteracao.confirmar {
         crate::origem_de_treinamento::exigir(
             crate::origem_de_treinamento::Escrita::GrupoContatoAlterar,
             sessao.origem(),
         )?;
     }
-    ensure!(
-        !alteracao.contato.trim().is_empty(),
-        "Informe o nome completo do contato"
-    );
+    recibo::validar_pedidos_nao_vazios(&alteracao.contatos)?;
+    recibo::validar_pedidos_nao_vazios(&alteracao.adicionar)?;
+    recibo::validar_pedidos_nao_vazios(&alteracao.remover)?;
+
     let antes = abrir(sessao, unidade, colheita, envio)?;
     let contexto = web::Contexto::do_controle(&antes.instalacao, &antes.url)
         .context("CatalogoDeContatosSemContexto")?;
-    let grupo = encontrar_grupo(&antes, &alteracao.id)?;
+    let grupo = recibo::encontrar_grupo(&antes, &alteracao.id)?;
     let url = oferta(
         &antes.instalacao,
         &antes.url,
@@ -297,14 +281,17 @@ fn alterar<'a, V: EnvioDoControle>(
         &contexto,
     )?;
     let cookie = sessao.cookie().valor()?;
-    let anterior = detalhes(&antes, grupo, &contexto, cookie, envio)?;
-    let [membro_anterior] = anterior.contatos.as_slice() else {
-        anyhow::bail!("A alteração exige um grupo com exatamente um contato");
+    let anterior = recibo::detalhes(&antes, grupo, &contexto, cookie, envio)?;
+    let (nome_destino, descricao_destino) = recibo::destino_texto(alteracao, &anterior);
+    let mut base = if alteracao.contatos.is_empty() {
+        recibo::aplicar_remocoes(&anterior.contatos, &alteracao.remover)?
+    } else {
+        Vec::new()
     };
-    ensure!(
-        anterior.descricao != limpo(&alteracao.descricao),
-        "Informe uma descrição diferente da atual"
-    );
+    if alteracao.contatos.is_empty() && alteracao.adicionar.is_empty() {
+        recibo::conferir_mudanca_minima(&anterior, &nome_destino, &descricao_destino, &base)?;
+    }
+
     let resposta = envio.get(&url, cookie)?;
     let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime)
         .context("CharsetDaAlteracaoDeContatosNaoConfirmado")?;
@@ -314,18 +301,45 @@ fn alterar<'a, V: EnvioDoControle>(
         html: &html,
         codificacao,
     };
-    let contato = contato::consultar(&antes.instalacao, &tela, &alteracao.contato, cookie, envio)?;
-    ensure!(
-        membro_anterior.id != contato.id,
-        "Escolha um contato diferente do atual"
-    );
-    let submissao = preparar(
+    let contatos = if !alteracao.contatos.is_empty() {
+        super::criacao::resolver_contatos(
+            &antes.instalacao,
+            &tela,
+            &alteracao.contatos,
+            cookie,
+            envio,
+        )?
+    } else if !alteracao.adicionar.is_empty() {
+        let novos = super::criacao::resolver_contatos(
+            &antes.instalacao,
+            &tela,
+            &alteracao.adicionar,
+            cookie,
+            envio,
+        )?;
+        for novo in novos {
+            ensure!(
+                !base.iter().any(|m| m.id == novo.id),
+                "Contato já presente no grupo: {:?} (ID {})",
+                novo.nome,
+                novo.id
+            );
+            base.push(novo);
+        }
+        base
+    } else {
+        base
+    };
+    recibo::conferir_mudanca_minima(&anterior, &nome_destino, &descricao_destino, &contatos)?;
+
+    let submissao = preparar_varios(
         &antes.instalacao,
         &tela,
         &antes.unidade,
         &anterior,
-        &alteracao.descricao,
-        &contato,
+        &nome_destino,
+        &descricao_destino,
+        &contatos,
     )?;
     if alteracao.confirmar {
         let resposta = tentar_submissao_via(submissao, sessao.cookie(), |s, c| envio.post(s, c));
@@ -343,49 +357,56 @@ fn alterar<'a, V: EnvioDoControle>(
         };
         let releitura = (|| -> anyhow::Result<_> {
             let relida = reler_publicada(sessao, &antes, colheita, envio)?;
-            conferir_catalogo(&antes.grupos, &relida.grupos)?;
+            recibo::conferir_catalogo_editado(
+                &antes.grupos,
+                &relida.grupos,
+                &alteracao.id,
+                &nome_destino,
+            )?;
             ensure!(
                 web::Contexto::do_controle(&relida.instalacao, &relida.url).as_ref()
                     == Some(&contexto),
                 "CatalogoRelidoEmOutroContexto"
             );
-            let grupo = encontrar_grupo(&relida, &alteracao.id)?;
-            let relido = detalhes(&relida, grupo, &contexto, cookie, envio)?;
-            let estado = AlteracaoRelida {
-                descricao_confere: relido.descricao == limpo(&alteracao.descricao),
-                contato_confere: matches!(relido.contatos.as_slice(), [membro]
-                    if membro.id == contato.id && contato::nome_corresponde(&membro.nome, &contato.nome)),
+            let grupo = recibo::encontrar_grupo(&relida, &alteracao.id)?;
+            let relido = recibo::detalhes(&relida, grupo, &contexto, cookie, envio)?;
+            let estado = recibo::AlteracaoRelida {
+                nome_confere: relido.nome == limpo(&nome_destino),
+                descricao_confere: relido.descricao == limpo(&descricao_destino),
+                contatos_conferem: super::criacao::contatos_iguais(&contatos, &relido.contatos),
             };
             Ok((relida, estado))
         })();
         if let Err(causa_do_envio) = aceite {
-            return Err(AlteracaoSemAceite {
+            return Err(recibo::AlteracaoSemAceite {
                 causa_do_envio,
                 releitura: releitura.map(|(_, estado)| estado),
             }
             .into());
         }
-        let (relida, estado) = releitura.context(ALTERACAO_INCERTA)?;
+        let (relida, estado) = releitura.context(recibo::ALTERACAO_INCERTA)?;
         ensure!(
-            estado.descricao_confere && estado.contato_confere,
-            "{ALTERACAO_INCERTA}. Releitura: {estado}"
+            estado.nome_confere && estado.descricao_confere && estado.contatos_conferem,
+            "{}. Releitura: {estado}",
+            recibo::ALTERACAO_INCERTA
         );
-        let grupo = encontrar_grupo(&relida, &alteracao.id).context(ALTERACAO_INCERTA)?;
+        let grupo =
+            recibo::encontrar_grupo(&relida, &alteracao.id).context(recibo::ALTERACAO_INCERTA)?;
         super::ofertas::guardar(indice, sessao, &relida.unidade, std::slice::from_ref(grupo));
     }
-    let [contato_anterior]: [Contato; 1] = anterior
-        .contatos
-        .try_into()
-        .ok()
-        .context("A alteração exige um grupo com exatamente um contato")?;
-    Ok(Resultado {
+    let contato_anterior = (anterior.contatos.len() == 1).then(|| anterior.contatos[0].clone());
+    let contato = (contatos.len() == 1).then(|| contatos[0].clone());
+    Ok(recibo::Resultado {
         unidade: antes.unidade,
         id_grupo: &alteracao.id,
-        nome: anterior.nome,
+        nome_anterior: anterior.nome,
+        nome: nome_destino,
         descricao_anterior: anterior.descricao,
-        descricao: &alteracao.descricao,
+        descricao: descricao_destino,
         contato_anterior,
         contato,
+        contatos_anteriores: anterior.contatos,
+        contatos,
         confirmado: alteracao.confirmar,
         requisicoes: envio.pedidos.total(),
     })
@@ -405,26 +426,5 @@ pub(super) fn executar(cli: &crate::Cli, alteracao: &Alteracao) -> anyhow::Resul
         &colheita,
         &mut EnvioContado::novo(EnvioHttps),
     )?;
-    if cli.json {
-        println!("{}", serde_json::to_string(&recibo)?);
-    } else {
-        let etapa = if recibo.confirmado {
-            "Alteração confirmada"
-        } else {
-            "Prévia de alteração"
-        };
-        println!(
-            "{etapa} do grupo {} ({:?}) na unidade {:?}.\nDescrição: {:?} → {:?}\nContato: {:?} ({}) → {:?} ({})",
-            recibo.id_grupo,
-            recibo.nome,
-            recibo.unidade,
-            recibo.descricao_anterior,
-            recibo.descricao,
-            recibo.contato_anterior.nome,
-            recibo.contato_anterior.id,
-            recibo.contato.nome,
-            recibo.contato.id
-        );
-    }
-    Ok(())
+    recibo::imprimir(cli, &recibo)
 }

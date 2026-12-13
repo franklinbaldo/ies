@@ -68,10 +68,13 @@ fn altera_membro_e_descricao_preservando_grupos_vizinhos_e_id_lexical() {
             assert_eq!(
                 previa,
                 json!({
-                    "unidade": UNIDADE, "id_grupo": "007", "nome": "Grupo fictício",
+                    "unidade": UNIDADE, "id_grupo": "007",
+                    "nome_anterior": "Grupo fictício", "nome": "Grupo fictício",
                     "descricao_anterior": "Descrição", "descricao": "Descrição editada & validada",
                     "contato_anterior": {"id":"09","nome":"Contato fictício"},
                     "contato": {"id":"020","nome":"Entidade distinta"},
+                    "contatos_anteriores": [{"id":"09","nome":"Contato fictício"}],
+                    "contatos": [{"id":"020","nome":"Entidade distinta"}],
                     "confirmado": false, "requisicoes": 5
                 })
             );
@@ -264,7 +267,9 @@ fn conferir_mutacoes(reusar: bool) {
                 executar(&previa_criar, true),
                 json!({
                     "unidade": UNIDADE, "id_grupo": null, "nome": "Grupo composto",
-                    "descricao": "Inicial", "contato": {"id":"020","nome":"Entidade distinta"},
+                    "descricao": "Inicial",
+                    "contato": {"id":"020","nome":"Entidade distinta"},
+                    "contatos": [{"id":"020","nome":"Entidade distinta"}],
                     "confirmado": false, "requisicoes": 4 - economia
                 })
             );
@@ -337,6 +342,173 @@ fn conferir_mutacoes(reusar: bool) {
                     "contatos": [{"id":"020","nome":"Entidade distinta"}]
                 })
             );
+        },
+    );
+}
+
+#[test]
+fn cria_e_edita_grupo_com_multiplos_contatos_e_edicao_parcial() {
+    let criar = LISTA.into_iter().chain([
+        ("GET", CADASTRAR),
+        ("POST", AUTOCOMPLETAR),
+        ("POST", AUTOCOMPLETAR),
+        ("POST", CADASTRAR),
+        ("GET", LISTAR),
+        ("GET", CONSULTAR),
+    ]);
+    let renomear = LISTA.into_iter().chain([
+        ("GET", CONSULTAR),
+        ("GET", ALTERAR),
+        ("POST", ALTERAR),
+        ("GET", LISTAR),
+        ("GET", CONSULTAR),
+    ]);
+    let adicionar_e_remover = LISTA.into_iter().chain([
+        ("GET", CONSULTAR),
+        ("GET", ALTERAR),
+        ("POST", AUTOCOMPLETAR),
+        ("POST", ALTERAR),
+        ("GET", LISTAR),
+        ("GET", CONSULTAR),
+    ]);
+    let remover_um = LISTA
+        .into_iter()
+        .chain([("GET", CONSULTAR), ("GET", ALTERAR)]);
+    let roteiro = criar
+        .chain(renomear)
+        .chain(remover_um.clone())
+        .chain(remover_um)
+        .chain([("POST", ALTERAR), ("GET", LISTAR), ("GET", CONSULTAR)])
+        .chain(adicionar_e_remover)
+        .collect();
+    verificar_bancada(
+        vec![],
+        roteiro,
+        false,
+        vec![],
+        |acao, corpo| match acao {
+            AUTOCOMPLETAR => assert!(
+                corpo.ends_with("palavras_pesquisa=Entidade+distinta")
+                    || corpo.ends_with("palavras_pesquisa=Entidade+sentinela")
+            ),
+            CADASTRAR => assert!(corpo.ends_with(
+                "&hdnContatos=020%C2%B1Entidade+distinta%C2%A5022%C2%B1Entidade+sentinela"
+            )),
+            ALTERAR => assert!(corpo.contains("&hdnIdGrupoContato=1&")),
+            _ => panic!("POST inesperado: {acao}"),
+        },
+        |banco, ativo| {
+            let esperado = Grupo {
+                id: "1".into(),
+                nome: "Grupo multi renomeado".into(),
+                descricao: "Inicial".into(),
+                membros: vec![Membro {
+                    id: "020".into(),
+                    nome: "Entidade distinta".into(),
+                }],
+            };
+            assert_eq!(
+                grupo_contato::obter(banco, ativo, "1").unwrap(),
+                Some(esperado)
+            );
+        },
+        |executar| {
+            let criado = executar(
+                &[
+                    "grupo-contato",
+                    "criar",
+                    "--nome",
+                    "Grupo multi",
+                    "--descricao",
+                    "Inicial",
+                    "--contato",
+                    "Entidade distinta",
+                    "--contato",
+                    "Entidade sentinela",
+                    "--confirmar",
+                ],
+                true,
+            );
+            assert_eq!(criado["id_grupo"], "1");
+            assert!(criado.get("contato").is_none());
+            assert_eq!(
+                criado["contatos"],
+                json!([
+                    {"id":"020","nome":"Entidade distinta"},
+                    {"id":"022","nome":"Entidade sentinela"}
+                ])
+            );
+
+            let renomeado = executar(
+                &[
+                    "grupo-contato",
+                    "alterar",
+                    "1",
+                    "--nome",
+                    "Grupo multi renomeado",
+                    "--confirmar",
+                ],
+                true,
+            );
+            assert_eq!(renomeado["nome_anterior"], "Grupo multi");
+            assert_eq!(renomeado["nome"], "Grupo multi renomeado");
+            assert_eq!(renomeado["descricao"], "Inicial");
+            assert_eq!(renomeado["requisicoes"], 7);
+
+            // Prévia parcial removendo um dos contatos (sem autocomplete POST)
+            let previa_remover = executar(
+                &[
+                    "grupo-contato",
+                    "alterar",
+                    "1",
+                    "--remover",
+                    "Entidade distinta",
+                ],
+                true,
+            );
+            assert_eq!(
+                previa_remover["contatos"],
+                json!([{"id":"022","nome":"Entidade sentinela"}])
+            );
+            assert_eq!(previa_remover["requisicoes"], 4);
+
+            // Confirma a remoção deixando apenas Entidade sentinela
+            let removido = executar(
+                &[
+                    "grupo-contato",
+                    "alterar",
+                    "1",
+                    "--remover",
+                    "Entidade distinta",
+                    "--confirmar",
+                ],
+                true,
+            );
+            assert_eq!(
+                removido["contatos"],
+                json!([{"id":"022","nome":"Entidade sentinela"}])
+            );
+            assert_eq!(removido["confirmado"], true);
+
+            // Remover um contato e adicionar de volta o outro
+            let editado = executar(
+                &[
+                    "grupo-contato",
+                    "alterar",
+                    "1",
+                    "--remover",
+                    "Entidade sentinela",
+                    "--adicionar",
+                    "Entidade distinta",
+                    "--confirmar",
+                ],
+                true,
+            );
+            assert_eq!(
+                editado["contatos"],
+                json!([{"id":"020","nome":"Entidade distinta"}])
+            );
+            assert_eq!(editado["confirmado"], true);
         },
     );
 }
