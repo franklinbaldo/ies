@@ -81,19 +81,6 @@ pub(super) fn ler_previa(caminho: &std::path::Path) -> anyhow::Result<Plano> {
     Ok(previa.plano)
 }
 
-fn ids_integrais(
-    html: &crate::tela_html::HtmlServido,
-) -> anyhow::Result<(Vec<String>, Vec<Linha>)> {
-    let (legenda, linhas) = ler_pagina(html)?;
-    anyhow::ensure!(
-        linhas.len() == legenda.total,
-        "Catálogo parcial: ausência não demonstrada"
-    );
-    let mut ids: Vec<_> = linhas.iter().map(|l| l.item.id.clone()).collect();
-    ids.sort_unstable();
-    Ok((ids, linhas))
-}
-
 fn foto_servida(html: &crate::tela_html::HtmlServido) -> anyhow::Result<String> {
     let dom = crate::tela_html::arvore(html);
     let forms: Vec<_> = dom.com_id("frmGrupoCadastro").collect();
@@ -256,8 +243,8 @@ pub(super) fn excluir_via<V: EnvioDoControle>(
     let sintetico = sessao.origem() == "https://sei.test/sei";
     let (unidade, instalacao, lista) =
         abrir_lista_com_colheita(sessao, unidade_esperada, colheita, envio)?;
-    conferir_unidade_publicada(&lista.html, &unidade)?;
-    let (ids, linhas) = ids_integrais(&lista.html)?;
+    let (ids, linhas, lista) =
+        super::todas::ids_e_pagina(&instalacao, sessao, &unidade, lista, id, colheita, envio)?;
     let linha = linhas
         .iter()
         .find(|l| l.item.id == id)
@@ -350,7 +337,25 @@ pub(super) fn excluir_via<V: EnvioDoControle>(
     let nova =
         reler_lista_publicada(sessao, colheita, &lista, &plano.unidade, envio).context(incerto)?;
     conferir_unidade_publicada(&nova.html, &plano.unidade).context(incerto)?;
-    let (atuais, _) = ids_integrais(&nova.html).context(incerto)?;
+    let (legenda_nova, linhas_novas) = ler_pagina(&nova.html).context(incerto)?;
+    let mut atuais: Vec<_> = if linhas_novas.len() == legenda_nova.total {
+        linhas_novas.into_iter().map(|l| l.item.id).collect()
+    } else {
+        super::todas::ler_catalogo_completo(
+            &instalacao,
+            sessao,
+            &plano.unidade,
+            nova,
+            colheita,
+            envio,
+        )
+        .context(incerto)?
+        .linhas
+        .into_iter()
+        .map(|l| l.item.id)
+        .collect()
+    };
+    atuais.sort_unstable();
     let esperados: Vec<_> = plano
         .ids
         .iter()

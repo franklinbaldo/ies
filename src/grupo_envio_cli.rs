@@ -19,6 +19,7 @@ mod criar;
 mod excluir;
 mod paginacao;
 mod reuso;
+mod todas;
 use reuso::{abrir_lista_com_colheita, abrir_lista_com_controle};
 
 #[derive(Debug, clap::Subcommand)]
@@ -31,7 +32,7 @@ pub(crate) enum Acao {
         #[arg(long, conflicts_with = "pagina")]
         todas: bool,
     },
-    /// Consulta o grupo pelo ID publicado na página observada.
+    /// Consulta o grupo pelo ID publicado.
     Obter { id: String },
     /// Prepara alteração; --confirmar (ou --confirmar-previa) grava e valida por releitura.
     Alterar {
@@ -423,7 +424,25 @@ fn listar_via<V: EnvioDoControle>(
     Ok((unidade, url, legenda, linhas))
 }
 
-/// Consulta tipada pelo link publicado na página observada.
+fn listar_todas_via<V: EnvioDoControle>(
+    sessao: &ReferenciasDaSessao,
+    unidade_esperada: Option<&str>,
+    colheita: &Colheita<'_>,
+    envio: &mut V,
+    receber_controle: impl FnOnce(TelaDoControle),
+) -> anyhow::Result<(String, crate::legenda::Legenda, Vec<Linha>)> {
+    let (unidade, instalacao, tela) =
+        abrir_lista_com_controle(sessao, unidade_esperada, colheita, envio, receber_controle)?;
+    let completo =
+        todas::ler_catalogo_completo(&instalacao, sessao, &unidade, tela, colheita, envio)?;
+    let legenda = crate::legenda::Legenda {
+        total: completo.legenda.total,
+        faixa: completo.faixa_observada,
+    };
+    Ok((unidade, legenda, completo.linhas))
+}
+
+/// Consulta tipada pelo link publicado no catálogo (inclusive além da primeira página).
 pub(crate) fn obter_via<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     unidade_esperada: Option<&str>,
@@ -437,16 +456,11 @@ pub(crate) fn obter_via<V: EnvioDoControle>(
     {
         return Ok(resultado);
     }
-    let (unidade, url, _, linhas) = listar_via(
-        sessao,
-        unidade_esperada,
-        None,
-        false,
-        colheita,
-        envio,
-        receber_controle,
-    )?;
-    let grupo = obter_da_lista(sessao, &unidade, &url, &linhas, id, envio)?;
+    let (unidade, instalacao, tela) =
+        abrir_lista_com_controle(sessao, unidade_esperada, colheita, envio, receber_controle)?;
+    let (pagina, linhas, pos) =
+        todas::localizar_na_lista(&instalacao, sessao, &unidade, tela, id, colheita, envio)?;
+    let grupo = obter_da_lista(sessao, &unidade, &pagina.url, &linhas[pos..=pos], id, envio)?;
     Ok((unidade, grupo))
 }
 
