@@ -175,6 +175,7 @@ fn ler_itens(
     tabela: Tag<'_>,
     colunas: &Colunas,
     total: usize,
+    esperados: usize,
 ) -> Result<Vec<ComentarioLido>, ErroComentarios> {
     let mut itens: Vec<ComentarioLido> = Vec::new();
     let mut ids = HashSet::new();
@@ -245,17 +246,23 @@ fn ler_itens(
     if aguardando_texto {
         return Err(ErroComentarios::TextoDoComentarioNaoPublicado);
     }
-    if itens.len() != total {
+    if itens.len() != esperados {
         return Err(ErroComentarios::ListaIncompleta);
     }
     Ok(itens)
 }
 
-/// Analisa a lista, sem confundir o número da legenda com a página lida.
-fn ler_lista<'p>(
+pub(crate) struct PaginaDaLista {
+    pub(crate) visao: VisaoDosComentarios,
+    pub(crate) legenda: Legenda,
+    pub(crate) itens: Vec<ComentarioLido>,
+}
+
+/// Analisa uma página de `frmComentarioLista`, preservando `faixa` quando paginada.
+fn ler_pagina_form<'p>(
     dom: &'p crate::tela_html::Documento,
     form: Tag<'p>,
-) -> Result<TelaDosComentarios, ErroComentarios> {
+) -> Result<PaginaDaLista, ErroComentarios> {
     let visoes: Vec<_> = descendentes(form, "input")
         .into_iter()
         .filter(|tag| tag.atributo("name") == Some("hdnVisualizacao"))
@@ -284,19 +291,55 @@ fn ler_lista<'p>(
     if !prefixo.to_lowercase().contains("coment") {
         return Err(ErroComentarios::LegendaDosComentariosInvalida);
     }
-    let Legenda {
-        total: total_declarado,
-        faixa,
-    } = ler_legenda(&legenda)?;
-    if faixa.is_some() {
-        return Err(ErroComentarios::LegendaDosComentariosInvalida);
-    }
+    let legenda = ler_legenda(&legenda)?;
+    let esperados = match &legenda.faixa {
+        Some(faixa) => {
+            if faixa.inicio == 0 || faixa.fim < faixa.inicio || faixa.fim > legenda.total {
+                return Err(ErroComentarios::LegendaDosComentariosInvalida);
+            }
+            faixa.fim - faixa.inicio + 1
+        }
+        None => legenda.total,
+    };
     let colunas = ler_colunas(tabela)?;
-    let itens = ler_itens(tabela, &colunas, total_declarado)?;
-    Ok(TelaDosComentarios::Lista(ComentariosLidos {
+    let itens = ler_itens(tabela, &colunas, legenda.total, esperados)?;
+    Ok(PaginaDaLista {
         visao,
-        total_declarado,
+        legenda,
         itens,
+    })
+}
+
+pub(crate) fn ler_pagina_da_lista(
+    html: &crate::tela_html::HtmlServido,
+) -> Result<PaginaDaLista, ErroComentarios> {
+    let dom = crate::tela_html::arvore(html);
+    let cadastros = dom.com_id("frmComentarioCadastro").collect::<Vec<_>>();
+    let listas = dom.com_id("frmComentarioLista").collect::<Vec<_>>();
+    let [formulario] = listas.as_slice() else {
+        return Err(if listas.is_empty() {
+            ErroComentarios::TelaDeComentariosNaoReconhecida
+        } else {
+            ErroComentarios::FormulariosDeComentariosRepetidos
+        });
+    };
+    let form = *formulario;
+    if form.nome() != "form" || !cadastros.is_empty() {
+        return Err(ErroComentarios::TelaDeComentariosNaoReconhecida);
+    }
+    ler_pagina_form(&dom, form)
+}
+
+/// Analisa a lista, sem confundir o número da legenda com a página lida.
+fn ler_lista<'p>(
+    dom: &'p crate::tela_html::Documento,
+    form: Tag<'p>,
+) -> Result<TelaDosComentarios, ErroComentarios> {
+    let pagina = ler_pagina_form(dom, form)?;
+    Ok(TelaDosComentarios::Lista(ComentariosLidos {
+        visao: pagina.visao,
+        total_declarado: pagina.legenda.total,
+        itens: pagina.itens,
     }))
 }
 

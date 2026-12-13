@@ -42,7 +42,7 @@ própria linha.
 
 ## Leitura
 
-A leitura tenta primeiro a oferta indexada quando `--unidade` está ausente;
+Leitura (`processo comentarios NUP [--todos] [--pagina N | --todas]`) tenta primeiro a oferta indexada quando `--unidade` está ausente;
 sem oferta elegível, abre o processo por um caminho autorizado já observado
 e segue exclusivamente o link publicado na árvore conferida, sem reconstruir
 assinaturas. Projeta id, data/hora, unidade, usuário e texto; protocolo
@@ -51,10 +51,15 @@ diretamente a oferta `comentario_listar` publicada por uma árvore conferida
 na mesma instalação, sessão, unidade e processo. O formulário retornado deve
 confirmar ação, ID do processo e unidade numérica; oferta recusada é esquecida
 condicionalmente e volta à abertura pela árvore. Com `--unidade`, o comando
-mantém a tela de trabalho e a árvore para conferir a unidade. O leitor estrutural:
+mantém a tela de trabalho e a árvore para conferir a unidade.
+
+Flags adicionais de leitura:
+- `--todos`: quando a tela abre na visão `P` e publica o controle `ancVisualizacao` (`verComentarios('T')`), envia um POST em `frmComentarioLista` com `hdnVisualizacao=T` para incluir comentários dos documentos vinculados ao processo; se a sessão já estiver em `T`, não repete o POST. Em cadastro vazio (`CadastroSemComentarios`, sem tabela nem alternância), recusa com erro tipado para não silenciar comentários documentais invisíveis.
+- `--pagina N` (1-based) e `--todas`: navegam pela paginação Infra (`hdnInfraPaginaAtual`, `selInfraPaginacaoSuperior`/`Inferior`) sobre a tabela de comentários (`frmComentarioLista`), conferindo unidade compatível, continuidade de faixas, total estável e ausência de IDs duplicados; `--todas` restaura a página inicial ao final e garante `lista_completa: true`. Sem `--pagina` nem `--todas`, listas paginadas devolvem a página atual com `faixa_observada` e `lista_completa: false`.
+
+O leitor estrutural:
 - recusa lista sem tabela, cabeçalho, legenda ou visão identificável;
-- recusa ids duplicados, texto sem linha correspondente, divergências
-  entre total da legenda e número de linhas (inclusive paginação);
+- recusa ids duplicados, texto sem linha correspondente ou divergência entre a faixa/total da legenda e o número de linhas da página lida;
 - no atalho indexado, reconhece cadastro vazio somente após 302 cuja
   localização confirma ação, identidade e unidade numérica e GET do cadastro
   com a mesma prova; se a oferta não passar, volta ao percurso normal;
@@ -72,7 +77,8 @@ processo realizou o login. Recusas 401/403, bloqueio WAF e outros
 redirecionamentos não acionam relogin nem nova tentativa.
 
 Orçamento de leitura: sem índice, 4 GETs no cenário completo; com apenas a
-árvore aquecida, 2 GETs (árvore e lista); com oferta direta aquecida, 1 GET.
+árvore aquecida, 2 GETs (árvore e lista); com oferta direta aquecida, 1 GET;
+`--todos` soma +1 POST quando a lista abre em `P`; `--pagina N` e `--todas` somam os POSTs da navegação Infra.
 A abertura de `processo NUP` pode publicar a oferta da barra na mesma sessão,
 instalação, unidade e vínculo NUP→ID; seu custo de 3 GETs foi contado na jornada
 5→4 (6→5 quando a lista é vazia). Lista vazia acrescenta um GET ao cadastro
@@ -90,7 +96,7 @@ processo (processo ainda sem comentários), link único assinado de
 `--confirmar` é habilitado após validação em treinamento (05/12/2026) e faz
 no máximo um POST observado, sem retry. A resposta aceita é 302 para
 `comentario_listar` com `id_comentario`; isso sozinho **não comprova efeito**.
-A reconciliação exige nova leitura completa com uma única ocorrência
+A reconciliação exige nova leitura da lista com uma única ocorrência
 do id aceito **e texto igual byte a byte ao pedido**.
 Resposta 5xx, falha de transporte após POST, ausência de id ou impossibilidade
 de releitura resultam em **escrita não confirmada (saída 1)**, sem repetir escrita.
@@ -110,12 +116,14 @@ de releitura resultam em **escrita não confirmada (saída 1)**, sem repetir esc
 | `ErroComentarios::VisaoNaoPublicada` | P/T ausente ou inválida |
 | `ErroComentarios::TabelaDeComentariosAusente` | tabela não publicada |
 | `ErroComentarios::TabelasDeComentariosRepetidas` | tabela duplicada |
-| `ErroComentarios::LegendaDosComentariosInvalida` | total não legível |
+| `ErroComentarios::LegendaDosComentariosInvalida` | total ou faixa ilegível |
 | `ErroComentarios::CabecalhoDosComentariosInvalido` | colunas essenciais não identificadas |
 | `ErroComentarios::LinhaDoComentarioInvalida` | linha fora da estrutura |
 | `TextoDoComentarioNaoPublicado` | falta a linha de texto 4.x |
 | `ErroComentarios::IdDoComentarioRepetido` | ID repetido |
-| `ErroComentarios::ListaIncompleta` | total diferente do número de linhas |
+| `ErroComentarios::ListaIncompleta` | total ou faixa diverge do número de linhas |
+| `VisualizacaoTodosNaoOferecida` | `--todos` sem alternância `P→T` publicada |
+| `PaginaSolicitadaNaoOferecida` | `--pagina N` fora das páginas publicadas |
 | `FalhaDaConferencia::IdDoAceiteAusente` | id do 302 ausente |
 | `ComentarioNaoVisivelNaReleitura` | id aceito não visto |
 | `FalhaDaConferencia::ComentarioNovoRepetido` | mais de uma ocorrência |
@@ -123,17 +131,4 @@ de releitura resultam em **escrita não confirmada (saída 1)**, sem repetir esc
 
 ## Estado e gates
 
-**Leitura Web (BDD-257-01) e prévia/confirmação local (BDD-257-02 sintético)**. O leitor offline
-`src/processo_comentarios.rs` foi conectado em
-`src/processo_comentarios_web.rs` / `src/processo_comentarios_cli.rs`,
-com SQLite evolutivo v33 e projeção do anti-IES. Os testes de integração
-`tests/aies_comentarios_cli.rs` exercitam CLI real ↔ HTTPS local ↔
-anti-IES ↔ SQLite, incluindo recusa de foto desconhecida e página parcial.
-São hipóteses **sintéticas** e não demonstram paridade independente com
-respostas de cassette. A inspeção estrutural das cassettes UnB/GO soma 76
-interações, SHA-1/SHA-256 conferidos; confronto semântico independente e
-SEI live deste incremento: **NOT_RUN**. A leitura vazia tem regressão
-sintética e não converte fotografia parcial em zero. O BDD-257-03
-possui regressão sintética de 503 durante a releitura após o POST,
-com saída 1 e nenhuma repetição, e depende de gate verde no head final.
-Não foi realizado teste live.
+Leitura (`P`, `--todos`, `--pagina`, `--todas`) e escrita (`processo comentar`) validadas ao vivo em treinamento (`pen1`..`pen4`, `ufrj`, `go`; `unb` inacessível `NOT_RUN`), com bancada sintética em [tests/aies_comentarios_cli.rs](../../tests/aies_comentarios_cli.rs) e [relatório live](../../docs/validacao-live/2026-12-13-avanco-comentarios-exportar-estatisticas-prod.md).

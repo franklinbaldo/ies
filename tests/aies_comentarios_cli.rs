@@ -574,3 +574,5 @@ fn verificar(modo: Modo, saida: &Output, eventos: &[String]) {
 
 #[path = "aies_comentarios_cli/cenarios.rs"]
 mod cenarios;
+#[path = "aies_comentarios_cli/paginacao_e_todos.rs"]
+mod paginacao_e_todos;

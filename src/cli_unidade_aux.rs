@@ -153,9 +153,19 @@ pub(crate) fn executar(cli: &Cli, acao: &UnidadeAcao) -> anyhow::Result<()> {
             lista,
             crate::unidade_categoria::CategoriaLista::Gerados,
         ),
-        UnidadeAcao::Estatisticas { de, ate } => {
-            crate::unidade_estatisticas::consultar(unidade, cli.json, *de, *ate)
-        }
+        UnidadeAcao::Estatisticas {
+            de,
+            ate,
+            orgao,
+            detalhar,
+        } => crate::unidade_estatisticas::consultar(
+            unidade,
+            cli.json,
+            *de,
+            *ate,
+            orgao.as_deref(),
+            *detalhar,
+        ),
         UnidadeAcao::Acervo { em, saida } => {
             crate::unidade_acervo::listar(unidade, cli.json, *em, saida.as_deref())
         }

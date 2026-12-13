@@ -6,13 +6,19 @@ use iesei::documentos_simulados;
 use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
 
-fn linha(item: &Comentario, com_texto_na_coluna: bool) -> String {
+fn linha(item: &Comentario, mostrar_protocolo: bool, com_texto_na_coluna: bool) -> String {
     let id = escapar(&item.id);
     let data = escapar(&item.data_hora);
     let unidade = escapar(&item.unidade);
     let usuario = escapar(&item.usuario);
     let texto = escapar(&item.texto);
-    if com_texto_na_coluna {
+    if mostrar_protocolo {
+        format!(
+            "<tr><td><input type='checkbox' value='{id}'></td><td>{data}</td><td>{}</td><td>{}</td><td>{unidade}</td><td>{usuario}</td><td>{texto}</td><td></td></tr>",
+            escapar(item.protocolo.as_deref().unwrap_or("")),
+            escapar(item.tipo.as_deref().unwrap_or("")),
+        )
+    } else if com_texto_na_coluna {
         format!(
             "<tr><td><input type='checkbox' value='{id}'></td><td>{data}</td><td>{unidade}</td><td>{usuario}</td><td>{}</td><td>{}</td><td>{texto}</td><td></td></tr>",
             escapar(item.protocolo.as_deref().unwrap_or("")),
@@ -25,29 +31,61 @@ fn linha(item: &Comentario, com_texto_na_coluna: bool) -> String {
     }
 }
 
-fn tabela(id: &str, observacao: &Observacao, relacao: Option<&str>) -> String {
-    let n = observacao.total_declarado;
-    let forma = if n == 1 { "registro" } else { "registros" };
-    let visao = match (relacao, observacao.visao) {
-        (Some(_), _) => "A",
-        (None, Visao::Processo) => "P",
-        (None, Visao::Todos) => "T",
+fn tabela(
+    id: &str,
+    visao_str: &str,
+    total_declarado: usize,
+    itens: &[Comentario],
+    indice_pagina: usize,
+    paginar: bool,
+    relacao: Option<&str>,
+) -> String {
+    let forma = if total_declarado == 1 {
+        "registro"
+    } else {
+        "registros"
     };
     let acao_lista = endereco("comentario_listar", id, relacao);
     let acao_cadastro = endereco("comentario_cadastrar", id, relacao);
-    let com_texto_na_coluna = observacao.itens.iter().all(|item| item.protocolo.is_some())
-        && !observacao.itens.is_empty();
-    let cabecalho = if com_texto_na_coluna {
+    let mostrar_protocolo = visao_str == "T" && relacao.is_none();
+    let com_texto_na_coluna =
+        itens.iter().all(|item| item.protocolo.is_some()) && !itens.is_empty();
+    let cabecalho = if mostrar_protocolo {
+        "<th></th><th>Data</th><th>Protocolo</th><th>Tipo</th><th>Unidade</th><th>Usuário</th><th>Texto</th><th>Ações</th>"
+    } else if com_texto_na_coluna {
         "<th></th><th>Data</th><th>Unidade</th><th>Usuário</th><th>Protocolo</th><th>Tipo</th><th>Texto</th><th>Ações</th>"
     } else {
         "<th></th><th>Data</th><th>Unidade</th><th>Usuário</th><th>Ações</th>"
     };
+    let legenda = if paginar {
+        let (inicio, fim) = crate::infra_paginacao::intervalo(total_declarado, indice_pagina);
+        crate::infra_paginacao::legenda("Lista de Comentários", total_declarado, inicio, fim)
+    } else {
+        format!("Lista de Comentários ({total_declarado} {forma}):")
+    };
+    let mut paginador = String::new();
+    if paginar {
+        crate::infra_paginacao::controles(&mut paginador, total_declarado, indice_pagina);
+    } else {
+        paginador.push_str(
+            "<input type='hidden' id='hdnInfraPaginaAtual' name='hdnInfraPaginaAtual' value='0'>",
+        );
+    }
+    let alternancia = match visao_str {
+        "P" => {
+            r#"<a id="ancVisualizacao" href="javascript:void(0);" onclick="verComentarios('T');">Ver todos</a>"#
+        }
+        "T" => {
+            r#"<a id="ancVisualizacao" href="javascript:void(0);" onclick="verComentarios('P');">Ver somente do processo</a>"#
+        }
+        _ => "",
+    };
     let mut linhas = String::new();
-    for item in &observacao.itens {
-        linhas.push_str(&linha(item, com_texto_na_coluna));
+    for item in itens {
+        linhas.push_str(&linha(item, mostrar_protocolo, com_texto_na_coluna));
     }
     format!(
-        "<html><body><form id='frmComentarioLista' method='post' action='{}'><input type='hidden' name='hdnVisualizacao' value='{visao}'><table id='tblComentarios'><caption>Lista de Comentários ({n} {forma}):</caption><thead><tr>{cabecalho}</tr></thead><tbody>{linhas}</tbody></table><a href='{}'>Novo</a></form></body></html>",
+        "<html><body><form id='frmComentarioLista' method='post' action='{}'>{alternancia}{paginador}<input type='hidden' name='hdnVisualizacao' value='{visao_str}'><table id='tblComentarios'><caption>{legenda}</caption><thead><tr>{cabecalho}</tr></thead><tbody>{linhas}</tbody></table><a href='{}'>Novo</a></form></body></html>",
         escapar(&acao_lista),
         escapar(&acao_cadastro)
     )
@@ -229,29 +267,109 @@ pub(crate) fn responder(
         Err(estado) => return Resposta::nova(estado),
     };
     let cadastro = parametro_unico(alvo, "acao") == Some("comentario_cadastrar");
-    if metodo == "POST" {
-        return if cadastro {
-            gravar(corpo, banco, origem, cenario, id, documento)
-        } else {
-            Resposta::nova(Estado::MetodoNaoPermitido)
-        };
+    if metodo == "POST" && cadastro {
+        return gravar(corpo, banco, origem, cenario, id, documento);
     }
     let Ok(Some(mut foto)) = iesei::comentarios::ler(banco, origem, cenario, id) else {
         return Resposta::nova(Estado::DadosInsuficientes);
     };
     if let Some(doc) = documento {
+        if metodo != "GET" {
+            return Resposta::nova(Estado::MetodoNaoPermitido);
+        }
         if !catalogo_documental(&foto) {
             return Resposta::nova(Estado::DadosInsuficientes);
         }
         foto.itens
             .retain(|item| item.protocolo.as_deref() == Some(&doc.numero_sei));
         foto.total_declarado = foto.itens.len();
+        return if cadastro {
+            pagina_cadastro(id, relacao)
+        } else if foto.total_declarado == 0 && foto.itens.is_empty() {
+            Resposta::redirecionar(endereco("comentario_cadastrar", id, relacao))
+        } else {
+            Resposta::html(tabela(
+                id,
+                "A",
+                foto.total_declarado,
+                &foto.itens,
+                0,
+                false,
+                relacao,
+            ))
+        };
     }
     if cadastro {
-        pagina_cadastro(id, relacao)
-    } else if foto.total_declarado == 0 && foto.itens.is_empty() {
-        Resposta::redirecionar(endereco("comentario_cadastrar", id, relacao))
+        return if metodo == "GET" {
+            pagina_cadastro(id, relacao)
+        } else {
+            Resposta::nova(Estado::MetodoNaoPermitido)
+        };
+    }
+
+    let (visao_pedida, indice_pagina) = if metodo == "GET" {
+        let inicial = match foto.visao {
+            Visao::Processo => "P",
+            Visao::Todos if foto.itens.iter().any(|c| c.protocolo.is_some()) => "P",
+            Visao::Todos => "T",
+        };
+        (inicial, 0usize)
     } else {
-        Resposta::html(tabela(id, &foto, relacao))
+        let Some(pares) = crate::processo_envio::pares(corpo) else {
+            return Resposta::nova(Estado::RequisicaoInvalida);
+        };
+        let campo = |nome| crate::processo_envio::campo_unico(&pares, nome);
+        let vis = match campo("hdnVisualizacao") {
+            Some("P") => "P",
+            Some("T") => "T",
+            _ => return Resposta::nova(Estado::RequisicaoInvalida),
+        };
+        let pagina = campo("hdnInfraPaginaAtual")
+            .and_then(|v| v.parse::<usize>().ok())
+            .unwrap_or(0);
+        (vis, pagina)
+    };
+
+    if visao_pedida == "P" && foto.itens.iter().any(|c| c.protocolo.is_some()) {
+        foto.itens.retain(|c| c.protocolo.is_none());
+        foto.total_declarado = foto.itens.len();
+    }
+
+    if foto.total_declarado == 0 && foto.itens.is_empty() && metodo == "GET" {
+        return Resposta::redirecionar(endereco("comentario_cadastrar", id, relacao));
+    }
+
+    let paginar = foto.total_declarado == foto.itens.len()
+        && foto.itens.len() > crate::infra_paginacao::TAMANHO_PAGINA;
+    if paginar {
+        let total = foto.itens.len();
+        let total_paginas = total.div_ceil(crate::infra_paginacao::TAMANHO_PAGINA);
+        if indice_pagina >= total_paginas {
+            return Resposta::nova(Estado::RequisicaoInvalida);
+        }
+        let (inicio, fim) = crate::infra_paginacao::intervalo(total, indice_pagina);
+        let fatia = &foto.itens[inicio..fim];
+        Resposta::html(tabela(
+            id,
+            visao_pedida,
+            total,
+            fatia,
+            indice_pagina,
+            true,
+            None,
+        ))
+    } else {
+        if indice_pagina > 0 {
+            return Resposta::nova(Estado::RequisicaoInvalida);
+        }
+        Resposta::html(tabela(
+            id,
+            visao_pedida,
+            foto.total_declarado,
+            &foto.itens,
+            0,
+            false,
+            None,
+        ))
     }
 }

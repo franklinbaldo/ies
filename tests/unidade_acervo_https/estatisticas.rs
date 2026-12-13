@@ -136,3 +136,74 @@ fn estatisticas_unidade_cli_publica_agregados_do_periodo_sem_detalhar() {
         })
     );
 }
+
+#[test]
+fn estatisticas_unidade_cli_aceita_orgao_e_detalhar() {
+    let argumentos = [
+        "--json",
+        "unidade",
+        "estatisticas",
+        "--de",
+        "2024-02-28",
+        "--ate",
+        "2024-02-29",
+        "--orgao",
+        "ppi",
+        "--detalhar",
+    ];
+    let invalido = [
+        "--json",
+        "unidade",
+        "estatisticas",
+        "--de",
+        "2024-02-28",
+        "--ate",
+        "2024-02-29",
+        "--orgao",
+        "ORGAO_INEXISTENTE",
+    ];
+    let (saidas, total) =
+        executar_varios_com_tls(&[&argumentos, &invalido], None, |escuta, parar, tls| {
+            let (db, instalacao, _) = preparar();
+            let backend = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+            let endereco = backend.local_addr().unwrap();
+            servir(escuta, parar, tls, |bytes, metodo, acao, _| {
+                assert!(matches!(
+                    (metodo, acao),
+                    ("GET", "procedimento_controlar")
+                        | ("GET", "gerar_estatisticas_unidade")
+                        | ("POST", "gerar_estatisticas_unidade")
+                ));
+                let mut cliente = TcpStream::connect(endereco).unwrap();
+                cliente.write_all(bytes).unwrap();
+                cliente.shutdown(Shutdown::Write).unwrap();
+                let mut servidor = backend.accept().unwrap().0;
+                anti_ies::atender_http(&mut servidor, Some((&db, &instalacao, CENARIO))).unwrap();
+                drop(servidor);
+                let mut resposta = Vec::new();
+                cliente.read_to_end(&mut resposta).unwrap();
+                resposta
+            })
+        });
+    assert_eq!(total, 4);
+    assert!(
+        saidas[0].status.success(),
+        "{}",
+        String::from_utf8_lossy(&saidas[0].stderr)
+    );
+    let relatorio: Value = serde_json::from_slice(&saidas[0].stdout).unwrap();
+    assert_eq!(relatorio["orgao"], "PPI");
+    assert_eq!(
+        relatorio["detalhamento"]["processos_gerados"],
+        serde_json::json!([{"tipo": "Tipo Sintético", "quantidade": 7}])
+    );
+    assert_eq!(
+        relatorio["detalhamento"]["documentos_gerados"],
+        serde_json::json!([])
+    );
+    assert!(relatorio["detalhamento"]["documentos_externos"].is_null());
+    assert!(
+        !saidas[1].status.success(),
+        "órgão ausente em selOrgao deve falhar antes do POST"
+    );
+}
