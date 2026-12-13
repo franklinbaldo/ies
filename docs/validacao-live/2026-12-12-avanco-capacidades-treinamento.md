@@ -26,10 +26,10 @@ Ensaios nas instalações públicas de treinamento ([credenciais públicas](../i
    - Metadados cadastrais adicionais oferecidos em `frmDocumentoCadastro` (`--numero`, `--nome-arvore`, `--observacao`, `--data`).
 2. **Criação de documentos internos (`ies documento criar`)**:
    - Metadados cadastrais adicionais oferecidos em `frmDocumentoCadastro` (`--observacao`, `--nome-arvore`).
-3. **Criação de processos (`ies processo criar`)**:
-   - Metadados cadastrais adicionais oferecidos em `frmProcedimentoCadastro` (`--observacao`, `--assunto` quando aplicável).
+3. **Criação e limpeza de blocos por tipo (`ies bloco criar|concluir|excluir --tipo`)**:
+   - Criação com `--tipo interno`, `--tipo reuniao` e `--tipo assinatura`, releitura independente sem índice (`listar` e detalhe `ies bloco N`), prévia de conclusão e exclusão confirmada para limpeza.
 4. **Validação ao vivo nas instalações de treinamento e liberação para produção**:
-   - Ensaio em `pen1..pen4`, `ufrj` e `go` com releitura independente e limpeza dos processos/documentos descartáveis.
+   - Ensaio em `pen1..pen4`, `ufrj` e `go` com releitura independente e limpeza dos processos/documentos/blocos descartáveis.
 
 ## 1. Juntada externa com digitalização, metadados e múltiplos formatos (`PASS` nas 6 instalações alcançáveis)
 
@@ -58,3 +58,17 @@ Ensaios em processos descartáveis via `ies documento criar` (prévia + `--confi
 | `ufrj` | `99079.901867/2026-85` | `PASS` (`0003260`, `Despacho ArvInt (0003260)`, `8 req`) | — | `PASS` (`nome_na_arvore`, `observacoes` conferidos; concluído) |
 | `go` | `202611867000213` | `PASS` (`8449049`, `Despacho 116 ArvInt (8449049)`, `8 req`) | — | `PASS` (`nome_na_arvore`, `observacoes` conferidos; concluído) |
 | `unb` | — | `NOT_RUN` (`000ERR`) | `NOT_RUN` (`000ERR`) | `NOT_RUN` (`000ERR`) |
+
+## 3. Blocos por tipo (`interno`, `reuniao` e `assinatura`) (`PASS` nas 6 instalações alcançáveis)
+
+Ensaios executados com `ies bloco criar --tipo <tipo> --descricao ...` (prévia + `--confirmar`), releitura independente sem índice via `IES_SEM_INDICE=1 ies bloco listar --tipo <tipo>` e `ies bloco <N>`, prévia de `ies bloco concluir <N> --tipo <tipo>` e limpeza por `ies bloco excluir <N> --tipo <tipo> --confirmar`:
+
+| Instalação | `--tipo interno` | `--tipo reuniao` | `--tipo assinatura` | Releitura e limpeza |
+| --- | --- | --- | --- | --- |
+| `pen1` | `PASS` (`78`, `Gerado`) | `PASS` (`79`, `Gerado`) | `PASS` (`80`, `Gerado`) | `PASS` (lista/detalhe conferidos; `78..80` excluídos) |
+| `pen2` | `PASS` (`15`, `Gerado`) | `PASS` (`16`, `Gerado`) | `PASS` (`17`, `Gerado`) | `PASS` (lista/detalhe/concluir prévia; `15..17` excluídos) |
+| `pen3` | `PASS` (`22`, `Gerado`) | `PASS` (`23`, `Gerado`) | `PASS` (`24`, `Gerado`) | `PASS` (lista/detalhe/concluir prévia; `22..24` excluídos) |
+| `pen4` | `PASS` (`13`, `Gerado`) | `PASS` (`14`, `Gerado`) | `PASS` (`15`, `Gerado`) | `PASS` (lista/detalhe/concluir prévia; `13..15` excluídos) |
+| `ufrj` | `PASS` (`506`, `Gerado`) | `PASS` (`507`, `Gerado`) | `PASS` (`508`, `Gerado`) | `PASS` (lista/detalhe/concluir prévia; `506..508` excluídos) |
+| `go` | `PASS` (`275423`, `Gerado`) | `PASS` (`275424`, `Gerado`) | `PASS` (`275425`, `Gerado`) | `PASS` (lista/detalhe/concluir prévia; `275423..275425` excluídos) |
+| `unb` | `NOT_RUN` (`000ERR`) | `NOT_RUN` (`000ERR`) | `NOT_RUN` (`000ERR`) | `NOT_RUN` (`000ERR`) |

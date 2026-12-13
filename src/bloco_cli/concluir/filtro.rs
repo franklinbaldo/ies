@@ -2,8 +2,7 @@
 //! Forma observada em Todos menu_blocos.html (8c1195a4); POST não capturado.
 //! Chamador: somente quando releitura fresca não mostra alvo; sem restaurar filtro.
 use super::FalhaLeitura;
-use crate::acao_do_sei::AcaoDoSei;
-use crate::bloco;
+use crate::bloco::{self, TipoBloco};
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDeSessao, OperacaoDeFormulario,
     ResultadoDoEnvio, SubmissaoDerivada, TelaServida, derivar_submissao,
@@ -18,32 +17,43 @@ const ESTADOS: [&str; 5] = [
     "chkSinEstadoRetornado",
     "chkSinEstadoConcluido",
 ];
-const FILTRAR: OperacaoDeFormulario = OperacaoDeFormulario {
-    acao: AcaoDoSei::BlocoAssinaturaListar,
-    formulario: "frmBlocoLista",
-    envio: EnvioDoFormulario::SubmitPorScript,
-    campos_ocultos_exigidos: &["hdnMeusBlocos", "hdnInfraPaginaAtual"],
-    campos_ocultos_reescritos: &["hdnInfraPaginaAtual"],
-    campos_usuario: &[
-        "txtPalavrasPesquisaBloco",
-        "selGrupoBloco",
-        "selUnidadeGeradora",
-        "chkSinEstadoGerado",
-        "chkSinEstadoDisponibilizado",
-        "chkSinEstadoRecebido",
-        "chkSinEstadoRetornado",
-        "chkSinEstadoConcluido",
-    ],
-    resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
-    unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
-    efeito: EfeitoAvaliado::AlteraEstadoDaSessao {
-        o_que: EstadoDeSessao::PaginaOuFiltroLembrado,
-    },
-};
+const fn operacao_filtrar(tipo: TipoBloco) -> OperacaoDeFormulario {
+    OperacaoDeFormulario {
+        acao: tipo.acao(),
+        formulario: "frmBlocoLista",
+        envio: EnvioDoFormulario::SubmitPorScript,
+        campos_ocultos_exigidos: &["hdnMeusBlocos", "hdnInfraPaginaAtual"],
+        campos_ocultos_reescritos: &["hdnInfraPaginaAtual"],
+        campos_usuario: &[
+            "txtPalavrasPesquisaBloco",
+            "selGrupoBloco",
+            "selUnidadeGeradora",
+            "chkSinEstadoGerado",
+            "chkSinEstadoDisponibilizado",
+            "chkSinEstadoRecebido",
+            "chkSinEstadoRetornado",
+            "chkSinEstadoConcluido",
+        ],
+        resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
+        unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
+        efeito: EfeitoAvaliado::AlteraEstadoDaSessao {
+            o_que: EstadoDeSessao::PaginaOuFiltroLembrado,
+        },
+    }
+}
 
 pub(in crate::bloco_cli) fn derivar_filtro(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
+    unidade: &str,
+) -> anyhow::Result<SubmissaoDerivada> {
+    derivar_filtro_tipado(instalacao, tela, TipoBloco::Assinatura, unidade)
+}
+
+pub(in crate::bloco_cli) fn derivar_filtro_tipado(
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    tipo: TipoBloco,
     unidade: &str,
 ) -> anyhow::Result<SubmissaoDerivada> {
     // Escopo limitado ao perfil padrão já reconhecido pelo IES. Não
@@ -52,7 +62,7 @@ pub(in crate::bloco_cli) fn derivar_filtro(
         bloco::escopo_criacao(tela.html),
         FalhaLeitura::NaoConfirmado
     );
-    derivar_estados(instalacao, tela, unidade, true)
+    derivar_estados(instalacao, tela, tipo, unidade, true)
 }
 
 pub(in crate::bloco_cli) fn derivar_restauracao_padrao(
@@ -60,21 +70,32 @@ pub(in crate::bloco_cli) fn derivar_restauracao_padrao(
     tela: &TelaServida<'_>,
     unidade: &str,
 ) -> anyhow::Result<SubmissaoDerivada> {
+    derivar_restauracao_padrao_tipada(instalacao, tela, TipoBloco::Assinatura, unidade)
+}
+
+pub(in crate::bloco_cli) fn derivar_restauracao_padrao_tipada(
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    tipo: TipoBloco,
+    unidade: &str,
+) -> anyhow::Result<SubmissaoDerivada> {
     anyhow::ensure!(
         bloco::escopo_lista_assinatura(tela.html, true),
         FalhaLeitura::NaoConfirmado
     );
-    derivar_estados(instalacao, tela, unidade, false)
+    derivar_estados(instalacao, tela, tipo, unidade, false)
 }
 
 fn derivar_estados(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
+    tipo: TipoBloco,
     unidade: &str,
     incluir_concluido: bool,
 ) -> anyhow::Result<SubmissaoDerivada> {
     let dom = arvore(tela.html);
-    let form = crate::formulario_web::localizar_formulario(&dom, FILTRAR.formulario)?;
+    let filtrar = operacao_filtrar(tipo);
+    let form = crate::formulario_web::localizar_formulario(&dom, filtrar.formulario)?;
     let mut campos = vec![
         ("txtPalavrasPesquisaBloco", ""),
         ("selGrupoBloco", ""),
@@ -93,7 +114,7 @@ fn derivar_estados(
         campos.push((nome, no.atributo("value").unwrap_or("on")));
     }
     Ok(derivar_submissao(
-        &FILTRAR,
+        &filtrar,
         instalacao,
         tela,
         Some(unidade),

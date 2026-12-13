@@ -114,6 +114,7 @@ fn projetar(
 fn executar_via<V: EnvioDoControle>(
     mut abertura: Abertura<'_, '_, V>,
     unidade_esperada: Option<&str>,
+    tipo: TipoBloco,
     numero: &str,
     confirmar: bool,
 ) -> anyhow::Result<Previa> {
@@ -123,11 +124,15 @@ fn executar_via<V: EnvioDoControle>(
             abertura.sessao.origem(),
         )?;
     }
-    let (unidade, aberta) = abertura.lista(TipoBloco::Assinatura, unidade_esperada)?;
+    let (unidade, aberta) = abertura.lista(tipo, unidade_esperada)?;
     let tela = aberta.tela;
     let codificacao = crate::pagina_do_controle::codificacao_da_tela(&tela.mime)
         .ok_or(FalhaLeitura::NaoConfirmado)?;
     let (mut bloco, submissao) = if super::acao_inline::sintetico(&tela.instalacao) {
+        anyhow::ensure!(
+            tipo == TipoBloco::Assinatura,
+            ErroConclusao::OfertaDeConclusaoAusenteOuAmbigua
+        );
         let (bloco, action) = projetar(
             &tela.html,
             &aberta.lista,
@@ -172,7 +177,12 @@ fn executar_via<V: EnvioDoControle>(
     })
 }
 
-pub(super) fn executar(cli: &Cli, numero: &str, confirmar: bool) -> anyhow::Result<()> {
+pub(super) fn executar(
+    cli: &Cli,
+    tipo: TipoBloco,
+    numero: &str,
+    confirmar: bool,
+) -> anyhow::Result<()> {
     let arquivos = configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
@@ -181,6 +191,7 @@ pub(super) fn executar(cli: &Cli, numero: &str, confirmar: bool) -> anyhow::Resu
     let previa = executar_via(
         Abertura::nova(&sessao, &colheita, &mut EnvioHttps),
         cli.unidade.as_deref(),
+        tipo,
         numero,
         confirmar,
     )?;

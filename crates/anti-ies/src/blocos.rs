@@ -10,11 +10,13 @@ use std::fmt::Write as _;
 
 const HASH: &str = protocolo_sintetico::INFRA_HASH;
 
+pub(crate) mod cadastro;
 pub(crate) mod cancelar_disponibilizacao;
 pub(crate) mod concluir;
 pub(crate) mod devolver;
 pub(crate) mod excluir;
 pub(crate) mod reabrir;
+pub(crate) use cadastro::cadastro;
 
 pub(crate) fn acrescentar_menu(
     mut resposta: Resposta,
@@ -112,39 +114,42 @@ fn html(
             observadas,
         );
     }
-    if pagina.tipo == Tipo::Assinatura {
-        // Perfil sintético correspondente ao escopo observado no acervo.
-        if perfil.conclusao {
-            saida.push_str("<input type='hidden' name='hdnInfraItemId' value=''><input type='hidden' name='hdnInfraItensSelecionados' value=''>");
-        }
-        saida.push_str(
-            "<select name='selGrupoBloco'><option selected value=''>Todos</option></select>\
-        <select name='selUnidadeGeradora'><option selected value=''>Todas</option></select>\
-        <input type='text' name='txtPalavrasPesquisaBloco' value=''>\
-        <input type='hidden' name='hdnMeusBlocos' value='T'>\
-        <input type='checkbox' name='chkSinPrioridade'>\
-        <input type='checkbox' name='chkSinRevisao'>\
-        <input type='checkbox' name='chkSinComentario'>\
-        <input type='checkbox' name='chkSinEstadoGerado' checked>\
-        <input type='checkbox' name='chkSinEstadoDisponibilizado' checked>\
-        <input type='checkbox' name='chkSinEstadoRecebido' checked>\
-        <input type='checkbox' name='chkSinEstadoRetornado' checked>\
-        ",
-        );
-        let marcado = if perfil.inclui_concluidos {
-            " checked"
-        } else {
-            ""
-        };
-        write!(
-            saida,
-            "<input type='checkbox' name='chkSinEstadoConcluido'{marcado}>"
-        )
-        .expect("String");
-        write!(saida, "<button id='btnNovo' type='button' onclick=\"location.href='controlador.php?acao=bloco_assinatura_cadastrar&amp;infra_hash={HASH}'\">Novo</button>").expect("String");
-        if perfil.grupos_bloco {
-            saida.push_str(&crate::grupos_bloco::botao_lista());
-        }
+    // Perfil sintético correspondente ao escopo observado no acervo e SEI real.
+    if pagina.tipo == Tipo::Assinatura && perfil.conclusao {
+        saida.push_str("<input type='hidden' name='hdnInfraItemId' value=''><input type='hidden' name='hdnInfraItensSelecionados' value=''>");
+    }
+    saida.push_str(
+        "<select name='selGrupoBloco'><option selected value=''>Todos</option></select>\
+    <select name='selUnidadeGeradora'><option selected value=''>Todas</option></select>\
+    <input type='text' name='txtPalavrasPesquisaBloco' value=''>\
+    <input type='hidden' name='hdnMeusBlocos' value='T'>\
+    <input type='checkbox' name='chkSinPrioridade'>\
+    <input type='checkbox' name='chkSinRevisao'>\
+    <input type='checkbox' name='chkSinComentario'>\
+    <input type='checkbox' name='chkSinEstadoGerado' checked>\
+    <input type='checkbox' name='chkSinEstadoDisponibilizado' checked>\
+    <input type='checkbox' name='chkSinEstadoRecebido' checked>\
+    <input type='checkbox' name='chkSinEstadoRetornado' checked>\
+    ",
+    );
+    let marcado = if perfil.inclui_concluidos {
+        " checked"
+    } else {
+        ""
+    };
+    write!(
+        saida,
+        "<input type='checkbox' name='chkSinEstadoConcluido'{marcado}>"
+    )
+    .expect("String");
+    write!(
+        saida,
+        "<button id='btnNovo' type='button' onclick=\"location.href='controlador.php?acao={}&amp;infra_hash={HASH}'\">Novo</button>",
+        cadastro::acao_cadastrar(pagina.tipo)
+    )
+    .expect("String");
+    if pagina.tipo == Tipo::Assinatura && perfil.grupos_bloco {
+        saida.push_str(&crate::grupos_bloco::botao_lista());
     }
     saida.push_str("<table id='tblBlocos'>");
     if let Some((inicio, fim)) = pagina.faixa {
@@ -426,62 +431,41 @@ pub(crate) fn responder(
     }
 }
 
-pub(crate) fn cadastro(
+pub(crate) fn tentar_responder(
+    acao: Option<&str>,
     metodo: &str,
+    alvo: &str,
     corpo: &str,
     banco: &Connection,
     instalacao: &Instalacao,
     cenario: &str,
-) -> Resposta {
-    if metodo == "POST" {
-        let Some(pares) = crate::processo_envio::pares(corpo) else {
-            return Resposta::nova(Estado::RequisicaoInvalida);
-        };
-        let campo = |nome| crate::processo_envio::campo_unico(&pares, nome);
-        let Some(descricao) =
-            campo("txtDescricao").and_then(crate::processo_envio::decodificar_formulario)
-        else {
-            return Resposta::nova(Estado::RequisicaoInvalida);
-        };
-        if pares.len() != 3
-            || campo("selGrupoBloco") != Some("null")
-            || campo("sbmCadastrarBloco") != Some("Salvar")
-            || descricao.trim().is_empty()
-        {
-            return Resposta::nova(Estado::RequisicaoInvalida);
+) -> Option<Resposta> {
+    Some(match acao {
+        Some("bloco_assinatura_listar" | "bloco_interno_listar" | "bloco_reuniao_listar") => {
+            responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
-        return match blocos::acrescentar_assinatura(banco, instalacao, cenario, &descricao) {
-            Ok(id) => Resposta::redirecionar(format!(
-                "controlador.php?acao=bloco_assinatura_listar&id_bloco={id}"
-            )),
-            Err(_) => Resposta::nova(Estado::DadosInsuficientes),
-        };
-    }
-    if metodo != "GET" {
-        return Resposta::nova(Estado::MetodoNaoPermitido);
-    }
-    match blocos::ler(banco, instalacao, cenario, Tipo::Assinatura) {
-        Ok(Some(_)) => {
-            let resposta = Resposta::html(format!(
-                "<html><body><form id='frmBlocoCadastro' method='post' action='controlador.php?acao=bloco_assinatura_cadastrar&amp;infra_hash={HASH}'>\
-            <textarea name='txtDescricao'></textarea>\
-            <select name='selGrupoBloco'><option value='null'>Nenhum</option></select>\
-            <button type='submit' name='sbmCadastrarBloco' value='Salvar'>Salvar</button></form></body></html>"
-            ));
-            let Ok(Some(controle)) = iesei::banco_cassettes::ler(banco, instalacao, cenario) else {
-                return resposta;
-            };
-            crate::lupa_unidades::oferecer(
-                resposta,
-                banco,
-                iesei::grupos_envio::Escopo {
-                    instalacao,
-                    cenario,
-                    unidade: controle.unidade.as_str(),
-                },
-                crate::lupa_unidades::ACAO_BLOCO,
+        Some(crate::bloco_disponibilizar_sintetico::ACAO) => {
+            crate::bloco_disponibilizar_sintetico::responder(
+                metodo, alvo, corpo, banco, instalacao, cenario,
             )
         }
-        _ => Resposta::nova(Estado::DadosInsuficientes),
-    }
+        Some(excluir::ACAO) => excluir::responder(metodo, alvo, corpo, banco, instalacao, cenario),
+        Some(cancelar_disponibilizacao::ACAO) => {
+            cancelar_disponibilizacao::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
+        Some(concluir::ACAO) => {
+            concluir::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
+        Some(reabrir::ACAO) => reabrir::responder(metodo, alvo, corpo, banco, instalacao, cenario),
+        Some(devolver::ACAO) => {
+            devolver::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
+        Some("bloco_assinatura_alterar") => crate::bloco_destino_sintetico::responder(
+            metodo, alvo, corpo, banco, instalacao, cenario,
+        ),
+        Some(
+            "bloco_assinatura_cadastrar" | "bloco_interno_cadastrar" | "bloco_reuniao_cadastrar",
+        ) => cadastro(metodo, alvo, corpo, banco, instalacao, cenario),
+        _ => return None,
+    })
 }
