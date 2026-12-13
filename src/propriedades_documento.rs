@@ -24,7 +24,7 @@ pub(crate) struct LinkDoCadastro {
     pub(crate) fonte: AcaoDoSei,
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub(crate) struct PropriedadesLidas {
     pub(crate) fonte: AcaoDoSei,
     pub(crate) tipo: String,
@@ -193,6 +193,36 @@ pub(crate) fn ler_formulario(
         observacoes: texto(campo(form, "txaObservacoes")?),
         nivel_de_acesso: nivel(form)?,
     })
+}
+
+pub(crate) fn ler_hipotese_selecionada(
+    html: &crate::tela_html::HtmlServido,
+    documento: &str,
+    processo: &str,
+) -> Result<Option<(String, String)>, ErroPropriedadesDocumento> {
+    let dom = crate::tela_html::arvore(html);
+    let form = cadastro_do_documento(&dom, documento, processo)?;
+    let select = campo(form, "selHipoteseLegal")?;
+    let mut selecionadas = Vec::new();
+    for no in select.elementos("option") {
+        if no.presente("selected") {
+            let Some(id) = no
+                .atributo("value")
+                .filter(|v| !v.is_empty() && *v != "null")
+            else {
+                continue;
+            };
+            selecionadas.push((
+                id.to_owned(),
+                texto(no).split_whitespace().collect::<Vec<_>>().join(" "),
+            ));
+        }
+    }
+    match selecionadas.as_slice() {
+        [] => Ok(None),
+        [unica] => Ok(Some(unica.clone())),
+        _ => Err(ErroPropriedadesDocumento::CampoCadastroDocumentoRepetido),
+    }
 }
 
 pub(crate) fn linha_humana(props: &PropriedadesDocumento) -> Option<String> {

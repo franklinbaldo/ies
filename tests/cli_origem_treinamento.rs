@@ -79,36 +79,34 @@ fn executar(args: &[&str]) -> Output {
 }
 
 #[test]
-fn documento_criar_relacionada_humano_recusa_fora_do_treinamento_antes_de_qualquer_requisicao() {
-    let saida = executar(&[
-        "documento",
-        "criar-relacionada",
-        "0000001",
-        "--processo",
-        NUP,
-        "--confirmar",
-    ]);
-    assert_eq!(saida.status.code(), Some(1));
-    assert_eq!(saida.stdout, Vec::<u8>::new());
-    let erro = String::from_utf8_lossy(&saida.stderr);
-    assert!(erro.starts_with("Error: OrigemForaDoTreinamento"), "{erro}");
-}
-
-#[test]
-fn documento_criar_relacionada_json_recusa_fora_do_treinamento_antes_de_qualquer_requisicao() {
-    let saida = executar(&[
-        "--json",
-        "documento",
-        "criar-relacionada",
-        "0000001",
-        "--processo",
-        NUP,
-        "--confirmar",
-    ]);
-    assert_eq!(saida.status.code(), Some(1));
-    assert_eq!(saida.stdout, b"");
-    let erro = String::from_utf8_lossy(&saida.stderr);
-    assert!(erro.starts_with("Error: OrigemForaDoTreinamento"), "{erro}");
+fn documento_criar_relacionada_promovida_nao_recusa_por_origem_fora_do_treinamento() {
+    for args in [
+        &[
+            "documento",
+            "criar-relacionada",
+            "0000001",
+            "--processo",
+            NUP,
+            "--confirmar",
+        ][..],
+        &[
+            "--json",
+            "documento",
+            "criar-relacionada",
+            "0000001",
+            "--processo",
+            NUP,
+            "--confirmar",
+        ][..],
+    ] {
+        let saida = executar(args);
+        assert_eq!(saida.status.code(), Some(1), "{args:?}");
+        let erro = String::from_utf8_lossy(&saida.stderr);
+        assert!(
+            !erro.contains("OrigemForaDoTreinamento"),
+            "{args:?} -> {erro}"
+        );
+    }
 }
 
 #[test]
@@ -428,6 +426,14 @@ fn escritas_promovidas_nao_recusam_por_origem_fora_do_treinamento() {
             "0000001",
             "--confirmar",
         ],
+        vec![
+            "documento",
+            "criar-relacionada",
+            "0000001",
+            "--processo",
+            NUP,
+            "--confirmar",
+        ],
     ] {
         let saida = executar(&args);
         assert_eq!(saida.status.code(), Some(1), "{args:?}");
@@ -437,18 +443,6 @@ fn escritas_promovidas_nao_recusam_por_origem_fora_do_treinamento() {
             "{args:?} -> {erro}"
         );
     }
-
-    let relacionada = executar(&[
-        "documento",
-        "criar-relacionada",
-        "0000001",
-        "--processo",
-        NUP,
-        "--confirmar",
-    ]);
-    assert_eq!(relacionada.status.code(), Some(1));
-    let erro = String::from_utf8_lossy(&relacionada.stderr);
-    assert!(erro.starts_with("Error: OrigemForaDoTreinamento"), "{erro}");
 }
 
 #[test]

@@ -52,12 +52,31 @@ pub(crate) enum DocumentoAcao {
         #[arg(long)]
         confirmar: bool,
     },
-    /// Altera a descrição cadastrada para o documento.
+    /// Altera propriedades cadastrais do documento (descrição, observação, nome na árvore e acesso).
+    #[command(group(
+        clap::ArgGroup::new("alteracao")
+            .required(true)
+            .multiple(true)
+            .args(["descricao", "observacao", "nome_arvore", "nivel"])
+    ))]
     Alterar {
         #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
         numero: crate::documento::NumeroDocumento,
+        /// Descrição cadastrada para o documento.
         #[arg(long)]
-        descricao: String,
+        descricao: Option<String>,
+        /// Observação do cadastro; texto vazio limpa o campo.
+        #[arg(long)]
+        observacao: Option<String>,
+        /// Nome exibido na árvore do processo; texto vazio limpa o campo.
+        #[arg(long)]
+        nome_arvore: Option<String>,
+        /// Nível de acesso (público ou restrito; confirmação com --confirmar).
+        #[arg(long, value_enum)]
+        nivel: Option<crate::dominio::NivelDeCriacao>,
+        /// Hipótese exata ID#NOME, obrigatória para nível restrito.
+        #[arg(long, requires = "nivel")]
+        hipotese_legal: Option<String>,
         #[arg(long)]
         confirmar: bool,
     },

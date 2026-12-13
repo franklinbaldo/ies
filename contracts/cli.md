@@ -63,7 +63,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 - `ies processo juntar NUP --arquivo ARQ --tipo TIPO [--formato nato-digital|digitalizado] [--tipo-conferencia C] [--data D] [--numero-documento N] [--nome-na-arvore T] [--observacao T] [--acesso P] [--hipotese-legal H]` ([juntar](cli/processo-juntar.md))
 - `ies processo cancelar-acesso-externo` ([cancelamento](cli/processo-cancelar-acesso-externo.md))
 - [Comandos de blocos](cli/blocos.md)
-- [Alterar a descrição cadastrada de um documento](cli/documento-alterar.md)
+- [Alterar propriedades cadastrais de um documento](cli/documento-alterar.md)
 - [Painel de Controle da unidade](cli/unidade-painel.md)
 
 - [`ies cadastro listar-tipos-processo`](cli/cadastro-listar-tipos-processo.md)

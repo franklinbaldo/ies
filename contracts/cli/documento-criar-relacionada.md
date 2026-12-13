@@ -23,12 +23,21 @@ A CLI preserva a descrição apresentada no cadastro. A prévia abre o
 cadastro com GET e retorna `confirmado: false` e `numero_sei: null`.
 `numero_documento_origem` identifica o documento publicado.
 
-Em uma instalação de treinamento, use `--confirmar` para enviar um único
-POST. A CLI confere o redirecionamento e relê o processo. A confirmação
-exige um novo documento do tipo oferecido e a preservação dos documentos
-anteriores. Se houver falha, consulte a árvore antes de repetir a operação.
+Use `--confirmar` para enviar um único POST. A CLI confere o
+redirecionamento e relê o processo. A confirmação exige um novo documento
+do tipo oferecido e a preservação dos documentos anteriores. Se houver
+falha, consulte a árvore antes de repetir a operação.
 
 ## Evidência
+
+Validado ao vivo em 2026-12-12 na `ufrj` (`FCC`, processo
+`99079.901804/2026-29`, documento publicado `0003140` — prévia sem
+escrita em 3 req, `--confirmar` com criação de `0003255` em 5 req,
+releitura independente da árvore e exclusão limpa com `documento excluir
+--confirmar`; `pen1`, `pen2`, `pen3`, `pen4` e `go` não possuem documento
+publicado aberto elegível para `publicacao_gerar_relacionada`, e `unb`
+estava inacessível/`NOT_RUN`); uso em produção liberado em
+[origem_de_treinamento.rs](../../src/origem_de_treinamento.rs).
 
 A [cassette da UnB](../../cassettes/unb/documento-publicacao-relacionada-unb--d5d4ce4596d1.md)
 preserva a oferta, o formulário, a resposta 302 e a releitura. A gravação
