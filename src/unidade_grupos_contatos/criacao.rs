@@ -421,7 +421,7 @@ fn recibo_humano(resultado: &Resultado<'_>) -> String {
         )
     } else {
         format!(
-            "Prévia de cadastro do grupo {:?} na unidade {:?}.\nDescrição: {:?}\nContato selecionado: {:?} (ID {}).\nNenhum grupo criado; confirmação disponível somente na bancada.",
+            "Prévia de cadastro do grupo {:?} na unidade {:?}.\nDescrição: {:?}\nContato selecionado: {:?} (ID {}).\nNenhum grupo criado. Use --confirmar para gravar no SEI.",
             resultado.nome,
             resultado.unidade,
             resultado.descricao,
@@ -470,7 +470,7 @@ mod recibo_tests {
         let previa = recibo_humano(&resultado);
         assert_eq!(
             previa,
-            "Prévia de cadastro do grupo \"Grupo\" na unidade \"UNIDADE\".\nDescrição: \"Descrição\\nsegunda linha\"\nContato selecionado: \"Entidade distinta\" (ID 020).\nNenhum grupo criado; confirmação disponível somente na bancada."
+            "Prévia de cadastro do grupo \"Grupo\" na unidade \"UNIDADE\".\nDescrição: \"Descrição\\nsegunda linha\"\nContato selecionado: \"Entidade distinta\" (ID 020).\nNenhum grupo criado. Use --confirmar para gravar no SEI."
         );
 
         resultado.id_grupo = Some("007".into());

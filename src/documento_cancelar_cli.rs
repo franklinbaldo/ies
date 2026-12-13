@@ -40,7 +40,7 @@ pub(crate) fn tentar_cancelar(cli: &Cli) -> Option<anyhow::Result<()>> {
             );
         } else {
             println!(
-                "Prévia: cancelar documento {} no processo {}. Motivo: {}. Não foi enviado POST. Repita com --confirmar apenas em treinamento.",
+                "Prévia: cancelar documento {} no processo {}. Motivo: {}. Não foi enviado POST. Use --confirmar para efetivar.",
                 feito.numero, feito.processo.nup, feito.motivo
             );
         }

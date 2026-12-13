@@ -226,7 +226,7 @@ fn saida_previa(
         );
     } else {
         println!(
-            "Prévia: atribuir marcador {}#{} ao processo {} (unidade {}, texto: {:?}). Requisições: {}. Esta prévia não alterou o processo. Para tentar a atribuição, use --confirmar em treinamento; o catálogo e o formulário precisam estar conferidos.",
+            "Prévia: atribuir marcador {}#{} ao processo {} (unidade {}, texto: {:?}). Requisições: {}. Esta prévia não alterou o processo. Para efetivar a atribuição, use --confirmar; o catálogo e o formulário precisam estar conferidos.",
             rotulo.id,
             rotulo.nome,
             nup.as_str(),

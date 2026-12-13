@@ -96,7 +96,7 @@ fn recibo_humano(
         for processo in processos {
             linhas.push(format!("Destino: {}", processo.as_str()));
         }
-        linhas.push("Nenhum documento criado. Confirmação somente em treinamento.".into());
+        linhas.push("Nenhum documento criado. Use --confirmar para efetivar a inclusão.".into());
     }
     linhas.join("\n")
 }
