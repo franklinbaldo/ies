@@ -3,7 +3,7 @@
 //! O controle de concorrência do servidor sintético não é garantia do SEI.
 use super::{
     ErroGrupo, Grupo, Membro, abrir_lista_com_colheita, alterar_leitura,
-    conferir_unidade_publicada, ler_pagina, reuso::reler_lista_publicada,
+    conferir_unidade_publicada, reuso::reler_lista_publicada,
 };
 use crate::acao_do_sei::AcaoDoSei;
 use crate::colheita_do_controle::Colheita;
@@ -255,16 +255,20 @@ fn reler<V: EnvioDoControle>(
     envio: &mut V,
 ) -> anyhow::Result<Grupo> {
     let unidade = &plano.unidade;
+    let instalacao = crate::instalacao::Instalacao::interpretar(sessao.origem())
+        .ok_or(crate::transporte::FalhaTransporte::OrigemNaoAutorizada)?;
     let lista = reler_lista_publicada(sessao, colheita, anterior, unidade, envio)?;
-    conferir_unidade_publicada(&lista.html, unidade)?;
-    let (_, linhas) = ler_pagina(&lista.html)?;
-    super::consulta_direta::colher_ofertas(&linhas, &lista.url, sessao.origem(), colheita);
-    let linha = linhas
-        .iter()
-        .find(|l| l.item.id == plano.antes.id)
-        .ok_or(ErroGrupo::GrupoNaoEncontradoNaPagina)?;
+    let (pagina, linhas, pos) = super::todas::localizar_na_lista(
+        &instalacao,
+        sessao,
+        unidade,
+        lista,
+        &plano.antes.id,
+        colheita,
+        envio,
+    )?;
     // Novo GET pelo link publicado: a consulta geral não promete preservar LF.
-    let consulta = destino_alteracao(linha, &lista.url, sessao.origem())?;
+    let consulta = destino_alteracao(&linhas[pos], &pagina.url, sessao.origem())?;
     let html = decodificar_resposta(envio.get(&consulta, sessao.cookie().valor()?)?)?;
     conferir_unidade_publicada(&html, unidade)?;
     Ok(alterar_leitura::ler_literal(&html, &plano.antes.id)?)
@@ -299,13 +303,16 @@ pub(super) fn alterar_via<V: EnvioDoControle>(
     }
     let (unidade, instalacao, lista) =
         abrir_lista_com_colheita(sessao, unidade_esperada, colheita, envio)?;
-    conferir_unidade_publicada(&lista.html, &unidade)?;
-    let (_, linhas) = ler_pagina(&lista.html)?;
-    let linha = linhas
-        .iter()
-        .find(|l| l.item.id == id)
-        .ok_or(ErroGrupo::GrupoNaoEncontradoNaPagina)?;
-    let url = destino_alteracao(linha, &lista.url, sessao.origem())?;
+    let (lista, linhas, pos) = super::todas::localizar_na_lista(
+        &instalacao,
+        sessao,
+        &unidade,
+        lista,
+        id,
+        colheita,
+        envio,
+    )?;
+    let url = destino_alteracao(&linhas[pos], &lista.url, sessao.origem())?;
     let resposta = envio.get(&url, sessao.cookie().valor()?)?;
     let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime)
         .context("Charset não suportado")?;

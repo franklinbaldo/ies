@@ -128,6 +128,38 @@ pub(crate) fn seta_adjacente(form: Elemento<'_>, voltando: bool) -> bool {
     })
 }
 
+fn pagina_unica_sem_paginador<T>(
+    operacao: &OperacaoDeFormulario,
+    tela: &TelaPaginavel,
+    legenda: Legenda,
+    faixa: Faixa,
+    itens: Vec<T>,
+    destino: Option<usize>,
+) -> anyhow::Result<ResultadoPaginado<T>> {
+    let dom = arvore(&tela.html);
+    let form = crate::formulario_web::localizar_formulario(&dom, operacao.formulario)?;
+    ensure!(
+        indice_atual(form)?.is_none_or(|i| i == 0),
+        "Paginador ausente com índice de página diferente de zero"
+    );
+    ensure!(
+        destino.is_none_or(|indice| indice == 0),
+        "Página solicitada não oferecida pela lista"
+    );
+    ensure!(
+        faixa.inicio == 1
+            && faixa.fim == legenda.total
+            && (faixa.fim - faixa.inicio + 1) == itens.len(),
+        "Faixa incompatível com a lista sem paginação"
+    );
+    Ok(ResultadoPaginado {
+        total_declarado: legenda.total,
+        faixa_observada: Some(faixa),
+        pagina_atual: destino.map(|_| 1),
+        itens,
+    })
+}
+
 fn validar_forma_paginada<T>(
     operacao: &OperacaoDeFormulario,
     tela: TelaPaginavel,
@@ -324,7 +356,7 @@ pub(crate) fn coletar_alcance<R: Read, T>(
                 .ok()
                 .and_then(|p| p.checked_sub(1))
                 .context("Número de página inválido")?;
-            if legenda.faixa.is_none() {
+            let Some(faixa) = legenda.faixa else {
                 ensure!(
                     destino == 0 && !controles_de_paginacao(&tela.html),
                     "Página solicitada não oferecida pela lista"
@@ -339,6 +371,16 @@ pub(crate) fn coletar_alcance<R: Read, T>(
                     pagina_atual: Some(1),
                     itens,
                 });
+            };
+            if !controles_de_paginacao(&tela.html) {
+                return pagina_unica_sem_paginador(
+                    operacao,
+                    &tela,
+                    legenda,
+                    faixa,
+                    itens,
+                    Some(destino),
+                );
             }
             let ctx = Contexto {
                 operacao,
@@ -357,7 +399,7 @@ pub(crate) fn coletar_alcance<R: Read, T>(
             })
         }
         AlcanceDaLista::Todas => {
-            if legenda.faixa.is_none() {
+            let Some(faixa) = legenda.faixa else {
                 ensure!(
                     !controles_de_paginacao(&tela.html),
                     "Paginador presente sem faixa na legenda"
@@ -372,6 +414,9 @@ pub(crate) fn coletar_alcance<R: Read, T>(
                     pagina_atual: None,
                     itens,
                 });
+            };
+            if !controles_de_paginacao(&tela.html) {
+                return pagina_unica_sem_paginador(operacao, &tela, legenda, faixa, itens, None);
             }
             let total = legenda.total;
             let ctx = Contexto {

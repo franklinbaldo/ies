@@ -4,7 +4,7 @@ title: Processos da caixa por marcador
 description: Consulta e paginação da visão R com restauração do filtro anterior
 ---
 
-# `ies marcador listar-processos --id ID` (#880)
+# `ies marcador listar-processos --id ID [--categoria recebidos|gerados] [--pagina N | --todas]` (#880)
 
 Quando já existe uma trava de sessão, a operação precisa de acesso
 exclusivo porque pode mudar a visão, a página ou o filtro do Controle.
@@ -21,6 +21,10 @@ Para pedir uma página, acrescente `--categoria recebidos|gerados --pagina N`,
 com numeração a partir de um. A CLI usa o paginador da categoria na tela
 filtrada, envia até um POST de paginação e confere a faixa publicada.
 A saída JSON identifica a página e a categoria em `paginacao`.
+Para ler todas as páginas, informe `--todas` (com ou sem `--categoria`):
+a CLI percorre sequencialmente as categorias aplicáveis com o paginador
+próprio de cada tabela antes de restaurar o filtro anterior da sessão. Validado
+ao vivo em 2026-12-13 em `pen1`, `ufrj` e `go` (incluindo múltiplas páginas em Goiás).
 
 Na bancada, a visão M tem catálogo e coorte próprios por origem, cenário e
 unidade. A identidade decimal é lexical (501 e 0501 são distintos); cada

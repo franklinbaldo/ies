@@ -7,10 +7,9 @@ pub(crate) mod estado_confirmado;
 pub(crate) mod excluir_confirmado;
 mod filtro_sn;
 mod listagem;
-
-#[cfg(test)]
-pub(crate) use filtro_sn::derivar as derivar_filtro_producao;
 pub(crate) mod listar_processos;
+mod paginacao;
+
 use crate::acao_do_sei::AcaoDoSei;
 use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::{ConsultaDoControlador, menciona_acao};
@@ -21,6 +20,8 @@ use crate::tela_html::{HtmlServido, arvore};
 use crate::transporte::{self, FalhaTransporte, sessao::ReferenciasDaSessao};
 use crate::url_observada::{UrlHttps, pasta};
 use crate::{configuracao, controle_reconhecido, relogin_cli};
+#[cfg(test)]
+pub(crate) use filtro_sn::derivar as derivar_filtro_producao;
 use serde::Serialize;
 
 #[derive(Debug, thiserror::Error)]
@@ -117,8 +118,14 @@ fn url_publicada(
     Ok(url)
 }
 
-pub(super) fn listar(unidade: Option<&str>, json_mode: bool, inativos: bool) -> anyhow::Result<()> {
-    listagem::listar(unidade, json_mode, inativos)
+pub(super) fn listar(
+    unidade: Option<&str>,
+    json_mode: bool,
+    inativos: bool,
+    pagina: Option<u32>,
+    todas: bool,
+) -> anyhow::Result<()> {
+    listagem::listar(unidade, json_mode, inativos, pagina, todas)
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -257,7 +264,7 @@ pub(super) fn criar(
     let atual = catalogo.unidade;
     let lista = catalogo.html;
     let itens_ativos = if filtro_sn::valor(&lista)? == Some(Estado::Inativo) {
-        filtro_sn::consultar(
+        paginacao::consultar_todas_oposta(
             &sessao,
             &catalogo.instalacao,
             &atual,
@@ -267,9 +274,20 @@ pub(super) fn criar(
             Estado::Ativo,
         )
         .map_err(FalhaLeitura::TrocaDeVista)?
+        .0
         .itens
     } else {
-        confirmacao::ler_lista(&lista)?.itens
+        paginacao::ler_todas_lista(
+            &catalogo.instalacao,
+            sessao.cookie(),
+            &atual,
+            &catalogo.url,
+            lista.clone(),
+            &catalogo.mime,
+        )
+        .map_err(FalhaLeitura::TrocaDeVista)?
+        .lista
+        .itens
     };
     if itens_ativos
         .iter()

@@ -23,13 +23,20 @@ pub(super) fn conferir_pedido(nups: &[NumeroProcesso]) -> Result<()> {
     Ok(())
 }
 
+#[cfg(test)]
 pub(crate) fn aceito(location: Option<&str>, post: &str) -> bool {
+    aceito_com_bloco(location, post, false)
+}
+
+pub(crate) fn aceito_com_bloco(location: Option<&str>, post: &str, com_bloco: bool) -> bool {
     location
         .and_then(|url| consulta_do_controlador(url, post))
         .and_then(|q| ConsultaDoControlador::ler(q).ok())
         .is_some_and(|q| {
             q.sem_chaves_repetidas()
-                && q.acao() == Ok(AcaoDoSei::ProcedimentoControlar.como_na_url())
+                && (q.acao() == Ok(AcaoDoSei::ProcedimentoControlar.como_na_url())
+                    || (com_bloco
+                        && q.acao() == Ok(AcaoDoSei::BlocoAssinaturaListar.como_na_url())))
         })
 }
 
@@ -283,6 +290,7 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
                 conteudo,
                 args.nivel,
                 hipotese_id.as_deref(),
+                args.bloco.as_deref(),
             )?;
             let mut incluidos = Vec::new();
             if args.confirmar {
@@ -290,11 +298,55 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
                     tentar_submissao_via(post, sessao.cookie, |p, cookie| rede.post(p, cookie));
                 let mut falha = match retorno {
                     Ok(RespostaDoEnvio::Redirecionamento(r))
-                        if aceito(r.localizacao(), r.url_do_envio()) =>
+                        if aceito_com_bloco(
+                            r.localizacao(),
+                            r.url_do_envio(),
+                            args.bloco.is_some(),
+                        ) =>
                     {
                         None
                     }
-                    Ok(_) => Some(anyhow::anyhow!("Resposta da geração não reconhecida")),
+                    Ok(RespostaDoEnvio::Redirecionamento(r)) => {
+                        let detalhe = r
+                            .localizacao()
+                            .and_then(|u| consulta_do_controlador(u, r.url_do_envio()))
+                            .and_then(|q| ConsultaDoControlador::ler(q).ok())
+                            .map(|c| {
+                                format!(
+                                    "302 acao={:?} sem_rep={}",
+                                    c.acao().ok(),
+                                    c.sem_chaves_repetidas()
+                                )
+                            })
+                            .unwrap_or_else(|| "302 fora do controlador".to_owned());
+                        Some(anyhow::anyhow!(
+                            "Resposta da geração não reconhecida ({detalhe})"
+                        ))
+                    }
+                    Ok(RespostaDoEnvio::Html(html)) => {
+                        let dom = crate::tela_html::arvore(&html);
+                        let titulo = dom
+                            .elementos("title")
+                            .next()
+                            .map(|n| n.texto().trim().to_owned())
+                            .unwrap_or_default();
+                        let forms: Vec<_> = dom
+                            .elementos("form")
+                            .filter_map(|f| f.atributo("id"))
+                            .collect();
+                        let msgs: Vec<_> = dom
+                            .elementos("div")
+                            .filter(|d| {
+                                d.atributo("id").is_some_and(|i| i.contains("infraMensagens"))
+                                    || d.atributo("class")
+                                        .is_some_and(|c| c.contains("infraMensagens"))
+                            })
+                            .map(|d| d.texto().split_whitespace().collect::<Vec<_>>().join(" "))
+                            .collect();
+                        Some(anyhow::anyhow!(
+                            "Resposta da geração não reconhecida (200 title={titulo:?} forms={forms:?} msgs={msgs:?})"
+                        ))
+                    }
                     Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro.into()),
                     Err(FalhaNaTentativa::RecusaExplicitaDoSei(mensagem)) => Some(
                         crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(
@@ -358,6 +410,7 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
                     "texto_padrao": tp_resolvido.as_ref().map(|t| &t.nome),
                     "nivel": args.nivel,
                     "hipotese_legal": hipotese_id,
+                    "bloco": args.bloco,
                     "documentos": incluidos,
                     "requisicoes": rede.feitas(),
                 });
@@ -373,6 +426,7 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
                         tp_resolvido.as_ref().map(|t| t.nome.as_str()),
                         args.nivel,
                         hipotese_id.as_deref(),
+                        args.bloco.as_deref(),
                         &args.processos,
                         &incluidos,
                         args.confirmar,

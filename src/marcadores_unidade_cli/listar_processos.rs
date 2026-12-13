@@ -113,7 +113,7 @@ fn unidade(html: &HtmlServido, esperada: Option<&str>) -> anyhow::Result<String>
 }
 
 #[derive(Serialize)]
-struct Marcador {
+pub(super) struct Marcador {
     id: String,
     nome: String,
     processos_declarados: usize,
@@ -184,10 +184,10 @@ fn marcador(html: &HtmlServido, id: &str) -> anyhow::Result<Marcador> {
 }
 
 #[derive(Serialize)]
-struct Grupo {
-    total_declarado: usize,
-    faixa: Option<(usize, usize)>,
-    processos: Vec<Processo>,
+pub(super) struct Grupo {
+    pub(super) total_declarado: usize,
+    pub(super) faixa: Option<(usize, usize)>,
+    pub(super) processos: Vec<Processo>,
 }
 
 fn grupo(
@@ -208,10 +208,10 @@ fn grupo(
 }
 
 #[derive(Serialize)]
-struct Leitura {
-    recebidos: Grupo,
-    gerados: Grupo,
-    completa: bool,
+pub(super) struct Leitura {
+    pub(super) recebidos: Grupo,
+    pub(super) gerados: Grupo,
+    pub(super) completa: bool,
 }
 
 fn conferir_filtro_aplicado(
@@ -229,7 +229,7 @@ fn conferir_filtro_aplicado(
     Ok(())
 }
 
-fn ler_filtrada(
+pub(super) fn ler_filtrada(
     html: &HtmlServido,
     atual: &str,
     campo: &str,
@@ -299,6 +299,7 @@ fn html_da_resposta(resposta: RespostaDoEnvio) -> anyhow::Result<HtmlServido> {
 }
 
 mod execucao;
+mod todas;
 pub(crate) use execucao::executar;
 
 #[cfg(test)]

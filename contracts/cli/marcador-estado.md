@@ -9,9 +9,9 @@ description: Transição de estado de identidade existente com prévia e releitu
 Validado ao vivo nas 6 instalações públicas alcançáveis de treinamento
 (`pen1`..`pen4`, `ufrj`, `go`) e promovido para produção.
 
-- O catálogo integral (vista mista na bancada ou vista `S`/`N` no SEI real)
-  identifica ID, nome, cor e estado. Prévia e estado já atingido não enviam
-  POST de mutação.
+- O catálogo integral (`misto` na bancada ou vista `S`/`N` no SEI real,
+  percorrendo todas as páginas quando paginado) identifica ID, nome, cor e
+  estado. Prévia e estado já atingido não enviam POST de mutação.
 - No SEI real (`hdnMarcadoresFiltro` ou inline em `frmMarcadorLista`), alterna
   para a vista de origem quando necessário, confere a oferta JavaScript
   `acaoDesativar` / `acaoReativar` na linha do ID exato e submete um único POST

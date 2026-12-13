@@ -338,9 +338,18 @@ fn operar(
         (catalogo.html, catalogo.mime)
     };
     unidade_exata(&anterior, &unidade)?;
-    let antes = confirmacao::ler_lista(&anterior)?;
-    let m = alvo(&antes, p.id)?;
-    let url = confirmacao::link_edicao(&anterior, &url_lista, instalacao, p.id)?;
+    let antes_cat = super::paginacao::ler_todas_lista(
+        instalacao,
+        sessao.cookie(),
+        &unidade,
+        &url_lista,
+        anterior.clone(),
+        &mime_lista,
+    )?;
+    requisicoes = requisicoes.saturating_add(antes_cat.requisicoes);
+    let (m, pagina_alvo) = super::paginacao::localizar(&antes_cat, p.id)?;
+    let url = confirmacao::link_edicao(&pagina_alvo.html, &pagina_alvo.url, instalacao, p.id)?;
+    let antes = &antes_cat.lista;
     let (html, mime) = ler(&url, AcaoDoSei::MarcadorAlterar)?;
     requisicoes = requisicoes.saturating_add(1);
     let d = detalhe(&html, &url, instalacao, &unidade, p.id)?;
@@ -374,11 +383,20 @@ fn operar(
             incerta,
             |resposta| conferir_aceite(resposta, instalacao, p.id),
             || {
-                let (posterior, _) = ler(&url_lista, AcaoDoSei::MarcadorListar)?;
+                let (posterior, mime_post) = ler(&url_lista, AcaoDoSei::MarcadorListar)?;
                 unidade_exata(&posterior, &unidade)?;
-                let depois = confirmacao::ler_lista(&posterior)?;
-                conferir_catalogo(&antes, &depois, p.id, &v)?;
-                let url = confirmacao::link_edicao(&posterior, &url_lista, instalacao, p.id)?;
+                let depois_cat = super::paginacao::ler_todas_lista(
+                    instalacao,
+                    sessao.cookie(),
+                    &unidade,
+                    &url_lista,
+                    posterior,
+                    &mime_post,
+                )?;
+                conferir_catalogo(antes, &depois_cat.lista, p.id, &v)?;
+                let (_, pag_depois) = super::paginacao::localizar(&depois_cat, p.id)?;
+                let url =
+                    confirmacao::link_edicao(&pag_depois.html, &pag_depois.url, instalacao, p.id)?;
                 let (html, _) = ler(&url, AcaoDoSei::MarcadorAlterar)?;
                 ensure!(
                     detalhe(&html, &url, instalacao, &unidade, p.id)?.valores == v,

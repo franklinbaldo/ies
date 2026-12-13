@@ -9,8 +9,9 @@ description: Prévia GET e alteração de identidade preservada por POST único 
 Validado ao vivo nas 6 instalações públicas alcançáveis de treinamento
 (`pen1`..`pen4`, `ufrj`, `go`) e promovido para produção.
 
-- Usa sessão existente e unidade ativa, catálogo integral (`misto` ou `S/N`)
-  e ID decimal publicado de marcador ativo (trocando e restaurando a vista se
+- Usa sessão existente e unidade ativa, varredura completa do catálogo
+  (`misto` ou `S/N`, percorrendo todas as páginas quando paginado) e ID
+  decimal publicado de marcador ativo (trocando e restaurando a vista se
   a sessão estiver em `N`). Lê formulário de edição ligado à mesma identidade.
 - Campo omitido preserva valor observado; descrição explicitamente vazia limpa
   o campo. `selStaIcone` ignora eventual placeholder `value="null"`. Nome e

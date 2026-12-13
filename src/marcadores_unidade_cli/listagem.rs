@@ -17,11 +17,78 @@ struct LeituraWeb {
     requisicoes: u8,
 }
 
+#[allow(clippy::too_many_arguments)]
+fn ler_selecao_alcance(
+    sessao: &ReferenciasDaSessao,
+    instalacao: &Instalacao,
+    unidade: &str,
+    url: &str,
+    html: HtmlServido,
+    mime: &str,
+    estado: Estado,
+    anterior: Option<Estado>,
+    alcance: crate::paginacao_infra::AlcanceDaLista,
+) -> Result<(marcadores_unidade::Selecao, u8), FalhaLeitura> {
+    if let Some(filtro_atual) = anterior
+        && filtro_atual != estado
+    {
+        if alcance == crate::paginacao_infra::AlcanceDaLista::Padrao {
+            let selecao =
+                filtro_sn::consultar(sessao, instalacao, unidade, url, &html, mime, estado)
+                    .map_err(FalhaLeitura::TrocaDeVista)?;
+            return Ok((selecao, 4));
+        }
+        return filtro_sn::consultar_com(
+            sessao,
+            instalacao,
+            unidade,
+            url,
+            &html,
+            mime,
+            estado,
+            |_post, atual, mime_atual| {
+                super::paginacao::ler_alcance_sn(
+                    instalacao,
+                    sessao.cookie(),
+                    unidade,
+                    crate::visao_do_controle::TelaAtual {
+                        url: url.to_owned(),
+                        mime: mime_atual.to_owned(),
+                        html: atual,
+                    },
+                    estado,
+                    alcance,
+                )
+            },
+        )
+        .map_err(FalhaLeitura::TrocaDeVista);
+    }
+    if alcance == crate::paginacao_infra::AlcanceDaLista::Padrao {
+        let sel =
+            confirmacao::ler_selecao_ou_vazia_sn(&html, estado).map_err(FalhaLeitura::Catalogo)?;
+        return Ok((sel, 0));
+    }
+    super::paginacao::ler_alcance_sn(
+        instalacao,
+        sessao.cookie(),
+        unidade,
+        crate::visao_do_controle::TelaAtual {
+            url: url.to_owned(),
+            mime: mime.to_owned(),
+            html,
+        },
+        estado,
+        alcance,
+    )
+    .map_err(FalhaLeitura::TrocaDeVista)
+}
+
 fn ler_web(
     arquivos: &configuracao::ArquivosDeAcesso,
     indice: &IndiceLocal,
     unidade: Option<&str>,
     estado: Estado,
+    alcance: crate::paginacao_infra::AlcanceDaLista,
     controle_login: Option<&ControleDoRelogin>,
 ) -> Result<LeituraWeb, FalhaLeitura> {
     let sessao =
@@ -51,22 +118,23 @@ fn ler_web(
     )?;
     if let Some((atual, (html, mime, anterior))) = guardada {
         let url = url_guardada.as_deref().ok_or(FalhaLeitura::LinkAusente)?;
-        if anterior == estado {
-            let selecao = super::confirmacao::ler_selecao_ou_vazia_sn(&html, estado)?;
-            return Ok(LeituraWeb {
-                unidade: atual,
-                selecao,
-                requisicoes: contagem.total_u8(),
-            });
-        }
         let instalacao =
             Instalacao::interpretar(sessao.origem()).ok_or(FalhaLeitura::LinkInvalido)?;
-        let selecao = filtro_sn::consultar(&sessao, &instalacao, &atual, url, &html, &mime, estado)
-            .map_err(FalhaLeitura::TrocaDeVista)?;
+        let (selecao, extras) = ler_selecao_alcance(
+            &sessao,
+            &instalacao,
+            &atual,
+            url,
+            html,
+            &mime,
+            estado,
+            Some(anterior),
+            alcance,
+        )?;
         return Ok(LeituraWeb {
             unidade: atual,
             selecao,
-            requisicoes: contagem.total_u8().saturating_add(4),
+            requisicoes: contagem.total_u8().saturating_add(extras),
         });
     }
     let controle_login = controle_login.filter(|_| contagem.total_u8() == 0);
@@ -84,39 +152,38 @@ fn ler_web(
     let html = transporte::decodificar_resposta(resposta)?;
     conferir_unidade_da_lista(&html, &atual)?;
     let base = contagem.total_u8();
-    if let Some(anterior) = filtro_sn::valor(&html)?
-        && anterior != estado
-    {
-        let selecao = filtro_sn::consultar(
-            &sessao,
-            &controle.instalacao,
-            &atual,
-            &url,
-            &html,
-            &mime,
-            estado,
-        )
-        .map_err(FalhaLeitura::TrocaDeVista)?;
-        return Ok(LeituraWeb {
-            unidade: atual,
-            selecao,
-            requisicoes: base.saturating_add(5),
-        });
-    }
-    let selecao = super::confirmacao::ler_selecao_ou_vazia_sn(&html, estado)?;
+    let anterior = filtro_sn::valor(&html)?;
+    let (selecao, extras) = ler_selecao_alcance(
+        &sessao,
+        &controle.instalacao,
+        &atual,
+        &url,
+        html,
+        &mime,
+        estado,
+        anterior,
+        alcance,
+    )?;
     Ok(LeituraWeb {
         unidade: atual,
         selecao,
-        requisicoes: base.saturating_add(1),
+        requisicoes: base.saturating_add(1).saturating_add(extras),
     })
 }
 
-pub(super) fn listar(unidade: Option<&str>, json_mode: bool, inativos: bool) -> anyhow::Result<()> {
+pub(super) fn listar(
+    unidade: Option<&str>,
+    json_mode: bool,
+    inativos: bool,
+    pagina: Option<u32>,
+    todas: bool,
+) -> anyhow::Result<()> {
     let estado = if inativos {
         Estado::Inativo
     } else {
         Estado::Ativo
     };
+    let alcance = crate::paginacao_infra::AlcanceDaLista::de_opcoes(pagina, todas);
     let arquivos = configuracao::arquivos_de_acesso()?;
     let indice = IndiceLocal::da_configuracao(&arquivos);
     let (leitura, nota) = relogin_cli::ler_reusando_controle(
@@ -124,13 +191,14 @@ pub(super) fn listar(unidade: Option<&str>, json_mode: bool, inativos: bool) -> 
         &indice,
         unidade,
         FalhaLeitura::sessao_encerrada,
-        || ler_web(&arquivos, &indice, unidade, estado, None),
+        || ler_web(&arquivos, &indice, unidade, estado, alcance, None),
         |relogado| match relogado {
             Relogado::LoginRealizado { controle, .. } => Some(ler_web(
                 &arquivos,
                 &indice,
                 unidade,
                 estado,
+                alcance,
                 Some(&controle),
             )),
             Relogado::GeracaoJaTrocada => None,

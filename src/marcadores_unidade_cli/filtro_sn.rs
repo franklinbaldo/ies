@@ -197,6 +197,34 @@ pub(super) fn consultar(
     mime: &str,
     estado: Estado,
 ) -> anyhow::Result<Selecao> {
+    let (selecao, _) = consultar_com(
+        sessao,
+        instalacao,
+        unidade,
+        url,
+        html,
+        mime,
+        estado,
+        |post, _atual, _mime_atual| {
+            ler_para_listagem(&post, estado)
+                .map(|s| (s, 0))
+                .map_err(Into::into)
+        },
+    )?;
+    Ok(selecao)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn consultar_com<T>(
+    sessao: &ReferenciasDaSessao,
+    instalacao: &Instalacao,
+    unidade: &str,
+    url: &str,
+    html: &HtmlServido,
+    mime: &str,
+    estado: Estado,
+    ler: impl FnOnce(HtmlServido, HtmlServido, &str) -> anyhow::Result<(T, u8)>,
+) -> anyhow::Result<(T, u8)> {
     let anterior = valor(html)?.context("Filtro inicial ausente")?;
     ensure!(anterior != estado, "Troca desnecessaria");
     let aplicar = derivar(instalacao, &tela(url, html, mime)?, unidade, estado)?;
@@ -208,11 +236,14 @@ pub(super) fn consultar(
     let observado = valor(&atual)
         .context("Filtro incerto apos POST; confira na interface antes de repetir")?
         .context("Filtro incerto apos POST; confira na interface antes de repetir")?;
-    let leitura = (|| -> anyhow::Result<Selecao> {
+    let mut extras = 0u8;
+    let leitura = (|| -> anyhow::Result<T> {
         let post = post?;
         conferir(&post, unidade, estado)?;
         conferir(&atual, unidade, estado)?;
-        ler_para_listagem(&post, estado).map_err(Into::into)
+        let (resultado, reqs) = ler(post, atual.clone(), &mime_atual)?;
+        extras = reqs;
+        Ok(resultado)
     })();
     if observado == anterior {
         // O GET já confirma que não há estado a restaurar. Não publicar
@@ -220,9 +251,14 @@ pub(super) fn consultar(
         bail!("Troca nao persistiu; filtro anterior confirmado");
     }
     let restaurar = (|| -> anyhow::Result<()> {
+        let (para_voltar, mime_voltar) = if extras > 0 {
+            reler(sessao, url, unidade)?
+        } else {
+            (atual, mime_atual)
+        };
         let voltar = derivar(
             instalacao,
-            &tela(url, &atual, &mime_atual)?,
+            &tela(url, &para_voltar, &mime_voltar)?,
             unidade,
             anterior,
         )?;
@@ -233,7 +269,10 @@ pub(super) fn consultar(
     })();
     restaurar
         .context("Restauracao do filtro nao confirmada; confira na interface antes de repetir")?;
-    leitura
+    leitura.map(|valor| {
+        let base = if extras > 0 { 5u8 } else { 4u8 };
+        (valor, base.saturating_add(extras))
+    })
 }
 
 pub(super) fn mudar(

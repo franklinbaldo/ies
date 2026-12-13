@@ -182,7 +182,7 @@ pub(super) fn confirmar(
     let instalacao = &catalogo.instalacao;
     let mut requisicoes = catalogo.requisicoes;
     let vista_inicial = super::filtro_sn::valor(&catalogo.html)?;
-    let (anterior, _) = if vista_inicial == Some(Estado::Inativo) {
+    let (anterior, mime_lista) = if vista_inicial == Some(Estado::Inativo) {
         let (html, mime, reqs) = super::filtro_sn::mudar(
             sessao,
             instalacao,
@@ -198,8 +198,17 @@ pub(super) fn confirmar(
         (catalogo.html, catalogo.mime)
     };
     unidade_exata(&anterior, &unidade)?;
-    let antes = confirmacao::ler_lista(&anterior)?;
-    confirmacao::exigir_anterior(&antes, pedido.nome)?;
+    let antes_cat = super::paginacao::ler_todas_lista(
+        instalacao,
+        sessao.cookie(),
+        &unidade,
+        &url_lista,
+        anterior.clone(),
+        &mime_lista,
+    )?;
+    requisicoes = requisicoes.saturating_add(antes_cat.requisicoes);
+    let antes = &antes_cat.lista;
+    confirmacao::exigir_anterior(antes, pedido.nome)?;
     let url_novo = link_novo(&anterior, &url_lista, instalacao)?;
     let (formulario, mime) = ler_tela(
         sessao,
@@ -238,10 +247,19 @@ pub(super) fn confirmar(
             &mut requisicoes,
         )?;
         unidade_exata(&posterior, &unidade)?;
-        let depois = confirmacao::ler_lista(&posterior)?;
-        let novo = confirmacao::candidato(&antes, &depois, pedido.nome)?;
+        let depois_cat = super::paginacao::ler_todas_lista(
+            instalacao,
+            sessao.cookie(),
+            &unidade,
+            &url_lista,
+            posterior.clone(),
+            &mime_post,
+        )?;
+        requisicoes = requisicoes.saturating_add(depois_cat.requisicoes);
+        let novo = confirmacao::candidato(antes, &depois_cat.lista, pedido.nome)?;
         ensure!(novo.id == id, "IdentidadeDoRetornoDivergente");
-        let url_detalhe = confirmacao::link_edicao(&posterior, &url_lista, instalacao, &id)?;
+        let (_, pag_novo) = super::paginacao::localizar(&depois_cat, &id)?;
+        let url_detalhe = confirmacao::link_edicao(&pag_novo.html, &pag_novo.url, instalacao, &id)?;
         let (detalhe, _) = ler_tela(
             sessao,
             instalacao,

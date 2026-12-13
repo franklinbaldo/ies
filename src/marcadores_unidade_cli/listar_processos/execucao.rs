@@ -43,6 +43,7 @@ pub(crate) fn executar(
     json: bool,
     id: &str,
     pagina: Option<(Categoria, usize)>,
+    todas: Option<Option<Categoria>>,
 ) -> anyhow::Result<()> {
     ensure!(decimal(id), "ID de marcador invalido");
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
@@ -89,9 +90,10 @@ pub(crate) fn executar(
             .into_iter()
             .flatten()
             .all(|(inicio, _)| inicio == 1)
+        && (todas.is_none() || leitura.completa)
     {
         drop(trava);
-        apresentar(json, &atual, &m, &leitura, pagina);
+        apresentar(json, &atual, &m, &leitura, pagina, todas);
         return Ok(());
     }
     let tela = TelaServida {
@@ -121,6 +123,27 @@ pub(crate) fn executar(
                 return Err(erro);
             }
         };
+        if let Some(categoria_pedida) = todas {
+            let mut nav = super::todas::EstadoNavegacao {
+                html_atual: html,
+                url_atual: url_filtrada.clone(),
+                anterior_paginacao: None,
+            };
+            let resultado = super::todas::ler_todas_filtradas(
+                &controle.instalacao,
+                tela.codificacao,
+                &atual,
+                &f.campo,
+                &m,
+                categoria_pedida,
+                sessao.cookie(),
+                &mut nav,
+            );
+            url_filtrada = nav.url_atual;
+            anterior_paginacao = nav.anterior_paginacao;
+            retorno = Some(nav.html_atual);
+            return resultado;
+        }
         let mut url_paginada = None;
         let seguinte = match pagina {
             Some((categoria, numero)) => obter_pagina_via_com_retorno(
@@ -217,7 +240,7 @@ pub(crate) fn executar(
         Err(erro) => return Err(erro),
     };
     drop(trava);
-    apresentar(json, &atual, &m, &leitura, pagina);
+    apresentar(json, &atual, &m, &leitura, pagina, todas);
     Ok(())
 }
 
@@ -227,6 +250,7 @@ fn apresentar(
     m: &Marcador,
     leitura: &Leitura,
     pagina: Option<(Categoria, usize)>,
+    todas: Option<Option<Categoria>>,
 ) {
     if json {
         let mut resultado = serde_json::json!({
@@ -236,6 +260,8 @@ fn apresentar(
         if let Some((categoria, numero)) = pagina {
             resultado["paginacao"] =
                 serde_json::json!({ "categoria": categoria, "pagina": numero });
+        } else if let Some(categoria) = todas {
+            resultado["paginacao"] = serde_json::json!({ "todas": true, "categoria": categoria });
         }
         println!("{resultado}");
     } else {
@@ -245,6 +271,11 @@ fn apresentar(
         );
         if let Some((categoria, numero)) = pagina {
             println!("Página {numero} de {} conferida.", categoria.rotulo());
+        } else if let Some(categoria) = todas {
+            match categoria {
+                Some(cat) => println!("Todas as páginas de {} conferidas.", cat.rotulo()),
+                None => println!("Todas as páginas de Recebidos e Gerados conferidas."),
+            }
         }
         println!(
             "Cobertura: {}",

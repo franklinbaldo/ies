@@ -121,8 +121,8 @@ legado do Todos faz parte do contrato público por pressuposição.
 - `ies unidade trocar SIGLA [--confirmar]` (troca a unidade da sessão para
   toda a conta, com prévia e verificação pelo Controle novo;
   [contrato](cli/unidade-trocar.md))
-- `ies marcador listar [--inativos]` (catálogo da unidade; GET na vista correspondente, troca e restauração temporária S/N quando necessário; não percorre páginas; [contrato](cli/marcador-listar.md))
-- `ies marcador listar-processos --id ID [--categoria recebidos|gerados --pagina N]` (visão R na bancada e treinamento de Goiás; consulta com POST de filtro, paginação opcional de uma categoria e restauração verificada do filtro anterior, não da posição da caixa; [contrato](cli/marcador-listar-processos.md))
+- `ies marcador listar [--inativos] [--pagina N|--todas]` (catálogo da unidade; GET na vista correspondente, troca e restauração S/N e varredura paginada opcionais; [contrato](cli/marcador-listar.md))
+- `ies marcador listar-processos --id ID [--categoria recebidos|gerados] [--pagina N|--todas]` (visão R; consulta com POST de filtro, paginação por categoria ou todas e restauração do filtro; [contrato](cli/marcador-listar-processos.md))
 - `ies marcador criar --nome N --cor C [--descricao D] [--confirmar]` (prévia experimental, confirmação sintética; [contrato](cli/marcador-criar.md))
 - `ies marcador alterar --id ID [--nome N] [--cor C] [--descricao D] [--confirmar]` (bancada sintética; [contrato](cli/marcador-alterar.md))
 - `ies marcador desativar|reativar --id ID [--confirmar]` (bancada sintética; [contrato](cli/marcador-estado.md))

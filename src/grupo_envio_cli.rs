@@ -8,7 +8,7 @@ use crate::tela_html::{Elemento, HtmlServido, arvore};
 use crate::transporte::envio_post::TelaDoControle;
 use crate::transporte::sessao::ReferenciasDaSessao;
 use crate::visao_do_controle::{EnvioContado, EnvioDoControle, EnvioHttps};
-use crate::{Cli, configuracao, transporte, unidade_lupa};
+use crate::{Cli, configuracao, unidade_lupa};
 use serde::Serialize;
 use std::collections::HashSet;
 
@@ -19,6 +19,7 @@ mod criar;
 mod excluir;
 mod paginacao;
 mod reuso;
+mod todas;
 use reuso::{abrir_lista_com_colheita, abrir_lista_com_controle};
 
 #[derive(Debug, clap::Subcommand)]
@@ -31,7 +32,7 @@ pub(crate) enum Acao {
         #[arg(long, conflicts_with = "pagina")]
         todas: bool,
     },
-    /// Consulta o grupo pelo ID publicado na página observada.
+    /// Consulta o grupo pelo ID publicado.
     Obter { id: String },
     /// Prepara alteração; --confirmar (ou --confirmar-previa) grava e valida por releitura.
     Alterar {
@@ -423,51 +424,8 @@ fn listar_via<V: EnvioDoControle>(
     Ok((unidade, url, legenda, linhas))
 }
 
-/// Consulta tipada pelo link publicado na página observada.
-pub(crate) fn obter_via<V: EnvioDoControle>(
-    sessao: &ReferenciasDaSessao,
-    unidade_esperada: Option<&str>,
-    id: &str,
-    colheita: &Colheita<'_>,
-    envio: &mut V,
-    receber_controle: impl FnOnce(TelaDoControle),
-) -> anyhow::Result<(String, Grupo)> {
-    if let Some(resultado) =
-        consulta_direta::tentar_obter(sessao, unidade_esperada, id, colheita, envio)?
-    {
-        return Ok(resultado);
-    }
-    let (unidade, url, _, linhas) = listar_via(
-        sessao,
-        unidade_esperada,
-        None,
-        false,
-        colheita,
-        envio,
-        receber_controle,
-    )?;
-    let grupo = obter_da_lista(sessao, &unidade, &url, &linhas, id, envio)?;
-    Ok((unidade, grupo))
-}
-
-fn obter_da_lista<V: EnvioDoControle>(
-    sessao: &ReferenciasDaSessao,
-    unidade: &str,
-    url: &str,
-    linhas: &[Linha],
-    id: &str,
-    envio: &mut V,
-) -> anyhow::Result<Grupo> {
-    let linha = linhas
-        .iter()
-        .find(|l| l.item.id == id)
-        .ok_or(ErroGrupo::GrupoNaoEncontradoNaPagina)?;
-    let consulta = consulta_da_linha(linha, url, sessao.origem())?;
-    let cookie = sessao.cookie().valor()?;
-    let html = transporte::decodificar_resposta(envio.get(&consulta, cookie)?)?;
-    conferir_unidade_publicada(&html, unidade)?;
-    Ok(ler_grupo(&html, id)?)
-}
+use todas::obter_da_lista;
+pub(crate) use todas::obter_via;
 
 fn ler_via<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
