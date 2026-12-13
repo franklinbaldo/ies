@@ -45,6 +45,7 @@ acoes_do_sei! {
         AcessoExternoCancelar => "acesso_externo_cancelar",
         AcessoExternoDisponibilizar => "acesso_externo_disponibilizar",
         AcessoExternoGerenciar => "acesso_externo_gerenciar",
+        AcessoExternoProtocoloSelecionar => "acesso_externo_protocolo_selecionar",
         AcompanhamentoCadastrar => "acompanhamento_cadastrar",
         AcompanhamentoExcluir => "acompanhamento_excluir",
         AcompanhamentoGerenciar => "acompanhamento_gerenciar",

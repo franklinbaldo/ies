@@ -116,6 +116,7 @@ fn replay_liberacao_integral_de_acesso_externo_pen1() {
             dias: 30,
             motivo: "Motivo da bancada",
             senha: &senha_da_bancada,
+            hdn_protocolos: None,
         },
     )
     .expect("formulário original precisa aceitar o candidato integral");

@@ -118,28 +118,8 @@ pub(crate) enum ProcessoAcao {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
         numero: crate::processo::NumeroProcesso,
     },
-    /// Libera acesso Integral ao processo para um contato do SEI.
-    LiberarAcessoExterno {
-        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
-        numero: crate::processo::NumeroProcesso,
-        /// Nome oferecido pelo autocomplete do SEI.
-        #[arg(long)]
-        destinatario: String,
-        /// E-mail, quando o contato não é usuário externo cadastrado.
-        #[arg(long)]
-        email: Option<String>,
-        /// Validade em dias.
-        #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
-        dias: u32,
-        /// Motivo da disponibilização.
-        #[arg(long)]
-        motivo: String,
-        /// ID ou rótulo do remetente oferecido pela unidade.
-        #[arg(long)]
-        de: Option<String>,
-        #[arg(long)]
-        confirmar: bool,
-    },
+    /// Libera acesso externo (integral ou parcial) ao processo para um contato do SEI.
+    LiberarAcessoExterno(crate::processo_acessos_externos::LiberarAcessoExternoArgs),
     /// Prevê e confirma o cancelamento de uma disponibilização de acesso externo.
     CancelarAcessoExterno {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
