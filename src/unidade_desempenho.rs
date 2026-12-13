@@ -18,7 +18,7 @@ use anyhow::{Context, ensure};
 use serde::Serialize;
 
 mod detalhe;
-mod filtros;
+pub(crate) mod filtros;
 
 const ACAO: AcaoDoSei = AcaoDoSei::GerarEstatisticasDesempenho;
 const FORM: &str = "frmEstatisticasDesempenho";

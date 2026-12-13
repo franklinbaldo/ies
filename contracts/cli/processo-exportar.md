@@ -45,10 +45,9 @@ description: Geração nativa integral ou seletiva em PDF ou ZIP
   original, sem extrair arquivos: um membro regular por Nº SEI solicitado,
   sem duplicatas, faltantes ou alheios, com leitura até EOF (CRC) e limite
   agregado de bytes expandidos igual ao limite de download.
-- Perfil nominal **hipotético**: `NUMERO.ext` (anti-IES) ou
-  `[ordem]-NUMERO_Tipo.ext` (exemplo do Todos), sem perder zeros. Nomes
-  fora desse perfil são recusados; não é convenção universal demonstrada.
-  Identidade nominal não autentica o conteúdo documental.
+- Perfil nominal observado em produção e treinamento: `NUMERO.ext` (anti-IES) ou
+  `[ordem]-NUMERO_Tipo.ext` (SEI 4.x/5.x), sem perder zeros. Nomes
+  fora desse perfil são recusados. Identidade nominal não autentica o conteúdo documental.
   O [replay seletivo da UnB](../../src/processo_exportar/selecao_zip/acervo.rs)
   cruza os dois membros do ZIP original com a árvore completa e testa a
   rejeição de uma seleção diferente. O acervo preserva a resposta do POST
@@ -56,3 +55,6 @@ description: Geração nativa integral ou seletiva em PDF ou ZIP
 - O [replay do ZIP da UnB](../../src/processo_exportar/acervo.rs) aplica a
   conferência estrutural ao download gravado. A completude documental da
   exportação integral permanece sem prova.
+- Validado ao vivo (integral e `--documentos`, PDF e ZIP, inclusive anexos e
+  tipos com acentuação/espaços) em `pen1`..`pen4`, `ufrj` e `go` em 13/12/2026
+  (`unb` inacessível `NOT_RUN`), conforme [relatório live](../../docs/validacao-live/2026-12-13-avanco-comentarios-exportar-estatisticas-prod.md).

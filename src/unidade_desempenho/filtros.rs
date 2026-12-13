@@ -20,9 +20,9 @@ const AUTOCOMPLETAR_TIPO: ConsultaAjax = ConsultaAjax {
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct OrgaoSelecionado {
-    pub(super) valor: String,
-    pub(super) sigla: String,
+pub(crate) struct OrgaoSelecionado {
+    pub(crate) valor: String,
+    pub(crate) sigla: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -41,12 +41,12 @@ fn selecionar_orgao(form: Elemento<'_>) -> anyhow::Result<Elemento<'_>> {
         .filter(|no| no.atributo("name") == Some("selOrgao"));
     let sel = selects
         .next()
-        .context("Seletor selOrgao ausente no formulário de desempenho")?;
+        .context("Seletor selOrgao ausente no formulário")?;
     ensure!(selects.next().is_none(), "Seletor selOrgao ambíguo");
     Ok(sel)
 }
 
-pub(super) fn resolver_orgao(
+pub(crate) fn resolver_orgao(
     html: &HtmlServido,
     form_nome: &str,
     solicitado: &str,
@@ -105,7 +105,7 @@ pub(super) fn resolver_orgao(
     Ok(insensiveis.into_iter().next().expect("órgão único"))
 }
 
-pub(super) fn confirmar_orgao(
+pub(crate) fn confirmar_orgao(
     form: Elemento<'_>,
     esperado: &OrgaoSelecionado,
 ) -> anyhow::Result<()> {
@@ -117,7 +117,7 @@ pub(super) fn confirmar_orgao(
         .collect();
     ensure!(
         selecionadas.as_slice() == [esperado.valor.as_str()],
-        "A resposta de desempenho não confirmou o órgão selecionado"
+        "A resposta não confirmou o órgão selecionado"
     );
     Ok(())
 }

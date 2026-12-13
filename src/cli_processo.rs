@@ -83,6 +83,15 @@ pub(crate) enum ProcessoAcao {
     Comentarios {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
         numero: crate::processo::NumeroProcesso,
+        /// Alterna para a visão completa (`Ver todos`), incluindo comentários de documentos
+        #[arg(long)]
+        todos: bool,
+        /// Número da página (1-based) quando a lista estiver paginada
+        #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+        pagina: Option<u32>,
+        /// Lê todas as páginas publicadas até o fim e restaura a página inicial
+        #[arg(long, conflicts_with = "pagina")]
+        todas: bool,
     },
     /// Consulta o ponto de controle atual, as opções e o histórico do processo.
     PontosDeControle {

@@ -12,13 +12,23 @@ use serde_json::json;
 
 pub(crate) fn tentar_ler(cli: &Cli) -> Option<anyhow::Result<()>> {
     let Domain::Processo(Processo {
-        acao: Some(ProcessoAcao::Comentarios { numero }),
+        acao:
+            Some(ProcessoAcao::Comentarios {
+                numero,
+                todos,
+                pagina,
+                todas,
+            }),
         ..
     }) = &cli.command
     else {
         return None;
     };
     let nup = numero.clone();
+    let opcoes = processo_comentarios_web::OpcoesDeComentarios {
+        todos: *todos,
+        alcance: crate::paginacao_infra::AlcanceDaLista::de_opcoes(*pagina, *todas),
+    };
     Some((|| {
         let arquivos = configuracao::arquivos_de_acesso()?;
         let indice = IndiceLocal::da_configuracao(&arquivos);
@@ -38,11 +48,12 @@ pub(crate) fn tentar_ler(cli: &Cli) -> Option<anyhow::Result<()>> {
                 origem: referencias.origem(),
                 cookie: referencias.cookie(),
             };
-            processo_comentarios_web::ler(
+            processo_comentarios_web::ler_com_opcoes(
                 &sessao,
                 &nup,
                 cli.unidade.as_deref(),
                 &indice,
+                opcoes,
                 &mut EnvioHttps,
                 controle_do_relogin,
             )
@@ -86,10 +97,19 @@ pub(crate) fn tentar_ler(cli: &Cli) -> Option<anyhow::Result<()>> {
                     },
                     "total": resultado.total_declarado,
                     "comentarios": itens,
-                    "lista_completa": true,
+                    "lista_completa": resultado.lista_completa,
                     "origem": "web",
                     "requisicoes": resultado.requisicoes,
                 });
+                if let Some(faixa) = resultado.faixa_observada {
+                    valor["faixa_observada"] = json!({
+                        "inicio": faixa.inicio,
+                        "fim": faixa.fim,
+                    });
+                }
+                if let Some(pagina) = resultado.pagina_atual {
+                    valor["pagina"] = json!(pagina);
+                }
                 relogin_cli::anotar(&mut valor, nota.as_ref());
                 crate::indice_local::anexar_avisos(&mut valor, &indice);
                 println!("{valor}");
@@ -99,9 +119,14 @@ pub(crate) fn tentar_ler(cli: &Cli) -> Option<anyhow::Result<()>> {
                     resultado.numero, resultado.total_declarado
                 );
                 for item in &resultado.itens {
+                    let alvo = match (&item.protocolo, &item.tipo) {
+                        (Some(p), Some(t)) => format!(" [{p} — {t}]"),
+                        (Some(p), None) => format!(" [{p}]"),
+                        _ => String::new(),
+                    };
                     println!(
-                        "{} | {} | {} | {} | {}",
-                        item.id, item.data_hora, item.unidade, item.usuario, item.texto
+                        "{} | {} | {} | {}{} | {}",
+                        item.id, item.data_hora, item.unidade, item.usuario, alvo, item.texto
                     );
                 }
             }

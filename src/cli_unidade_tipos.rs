@@ -154,6 +154,12 @@ pub(crate) enum UnidadeAcao {
         /// Último dia do período (AAAA-MM-DD)
         #[arg(long, value_name = "AAAA-MM-DD", value_parser = cli_unidade_aux::data_do_acervo)]
         ate: unidade_retornos::DataCivil,
+        /// Filtra por órgão publicado no seletor da consulta
+        #[arg(long)]
+        orgao: Option<String>,
+        /// Inclui o detalhamento por tipo de processo e documento publicado na resposta
+        #[arg(long)]
+        detalhar: bool,
     },
     /// Consulta o desempenho dos processos no período.
     Desempenho {

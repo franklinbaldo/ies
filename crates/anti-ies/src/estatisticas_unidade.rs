@@ -42,26 +42,47 @@ pub(crate) fn acrescentar_menu(
     resposta
 }
 
-fn tela(unidade: &str, de: &str, ate: &str, resumo: Option<&Resumo>) -> Resposta {
+fn tela(
+    unidade: &str,
+    de: &str,
+    ate: &str,
+    orgao_selecionado: &str,
+    resumo: Option<&Resumo>,
+) -> Resposta {
+    let sel_todos = if orgao_selecionado.is_empty() {
+        " selected"
+    } else {
+        ""
+    };
+    let sel_unidade = if orgao_selecionado == "0" {
+        " selected"
+    } else {
+        ""
+    };
     let mut html = format!(
         r#"<html><body><a id="lnkInfraUnidade">{}</a>
 <form id="frmEstatisticas" method="post" action="{}">
-<select name="selOrgao"><option value="" selected>Todos</option></select>
+<select id="selOrgao" name="selOrgao"><option value="null">&nbsp;</option><option value=""{sel_todos}>Todos</option><option value="0"{sel_unidade}>{}</option></select>
 <input name="txtPeriodoDe" value="{}">
 <input name="txtPeriodoA" value="{}">
 <input type="submit" name="sbmPesquisar" value="Pesquisar">
 </form>"#,
         escapar(unidade),
         escapar(&endereco()),
+        escapar(unidade),
         escapar(de),
         escapar(ate),
     );
     if let Some(r) = resumo {
-        let tabela = |html: &mut String, titulo: &str, rotulo: &str, valor: &str| {
-            write!(
+        let tabela_qtd = |html: &mut String, titulo: &str, total: i64| {
+            html.push_str(&format!("<table><caption>{titulo}:</caption>"));
+            if total > 0 {
+                let _ = write!(html, "<tr><td>Tipo Sintético</td><td>{total}</td></tr>",);
+            }
+            let _ = write!(
                 html,
-                "<table><caption>{titulo}:</caption><tr class='totalEstatisticas'><td>{rotulo}</td><td>{valor}</td></tr></table>",
-            ).expect("formatação de String");
+                "<tr class='totalEstatisticas'><td>TOTAL:</td><td>{total}</td></tr></table>",
+            );
         };
         for (titulo, total) in [
             (GERADOS, Some(r.processos_gerados)),
@@ -72,14 +93,13 @@ fn tela(unidade: &str, de: &str, ate: &str, resumo: Option<&Resumo>) -> Resposta
             (EXTERNOS, r.documentos_externos),
         ] {
             if let Some(total) = total {
-                tabela(&mut html, titulo, "TOTAL:", &total.to_string());
+                tabela_qtd(&mut html, titulo, total);
             }
         }
-        tabela(
-            &mut html,
-            TEMPO,
-            "GERAL:",
-            &escapar(&r.tempo_medio_de_tramitacao),
+        let tempo = escapar(&r.tempo_medio_de_tramitacao);
+        let _ = write!(
+            html,
+            "<table><caption>{TEMPO}:</caption><tr><td>Tipo Sintético</td><td>{tempo}</td></tr><tr class='totalEstatisticas'><td>GERAL:</td><td>{tempo}</td></tr></table>",
         );
     }
     html.push_str("</body></html>");
@@ -99,7 +119,7 @@ pub(crate) fn responder(
     let unidade = controle.unidade.as_str();
     match metodo {
         "GET" => match estatisticas_unidade::tem_observacao(banco, instalacao, cenario, unidade) {
-            Ok(true) => tela(unidade, "", "", None),
+            Ok(true) => tela(unidade, "", "", "", None),
             Ok(false) => Resposta::nova(Estado::NaoEncontrado),
             Err(_) => Resposta::nova(Estado::DadosInsuficientes),
         },
@@ -113,11 +133,11 @@ pub(crate) fn responder(
             ) else {
                 return Resposta::nova(Estado::RequisicaoInvalida);
             };
-            if !orgao.is_empty() || botao != "Pesquisar" {
+            if (!orgao.is_empty() && orgao != "0") || botao != "Pesquisar" {
                 return Resposta::nova(Estado::RequisicaoInvalida);
             }
             match estatisticas_unidade::ler(banco, instalacao, cenario, unidade, (&de, &ate)) {
-                Ok(Some(r)) => tela(unidade, &de, &ate, Some(&r)),
+                Ok(Some(r)) => tela(unidade, &de, &ate, &orgao, Some(&r)),
                 Ok(None) => Resposta::nova(Estado::NaoEncontrado),
                 Err(_) => Resposta::nova(Estado::DadosInsuficientes),
             }

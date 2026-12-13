@@ -1,7 +1,10 @@
 //! Leitura somente GET da lista de comentários com identidade do processo.
 //! A fonte da URL é a barra da árvore validada, nunca um endereço sintetizado.
+mod navegacao;
 mod validacao;
 use crate::indice_local::IndiceLocal;
+use crate::legenda::Faixa;
+use crate::paginacao_infra::AlcanceDaLista;
 use crate::processo::NumeroProcesso;
 use crate::processo_comentarios::{
     ComentarioLido, ErroComentarios, ErroLinkDosComentarios, TelaDosComentarios,
@@ -12,6 +15,7 @@ use crate::processo_obter::{
     EnvioDoProcesso, ErroProcessoObter, SessaoDoProcesso, abrir_para_escrever_com_controle,
 };
 use crate::transporte::FalhaTransporte;
+pub(crate) use navegacao::OpcoesDeComentarios;
 pub(crate) use validacao::{endereco_do_cadastro_vazio, formulario_confirma_escopo};
 
 pub(crate) struct Resultado {
@@ -20,6 +24,9 @@ pub(crate) struct Resultado {
     pub(crate) visao: VisaoDosComentarios,
     pub(crate) itens: Vec<ComentarioLido>,
     pub(crate) total_declarado: usize,
+    pub(crate) faixa_observada: Option<Faixa>,
+    pub(crate) pagina_atual: Option<usize>,
+    pub(crate) lista_completa: bool,
     pub(crate) requisicoes: u8,
 }
 
@@ -31,6 +38,9 @@ pub(crate) enum ErroProcessoComentarios {
     Transporte(#[from] FalhaTransporte),
     Leitura(#[from] ErroComentarios),
     ComentariosNaoOferecidos,
+    VisualizacaoTodosNaoOferecida,
+    PaginaSolicitadaNaoOferecida,
+    Paginacao(#[source] anyhow::Error),
     RedirecionamentoNaoComprovado,
     SessaoEncerrada(#[source] crate::erro_publico::SessaoEncerrada),
 }
@@ -40,10 +50,16 @@ impl ErroProcessoComentarios {
         match self {
             Self::Abertura(erro) => erro.sessao_encerrada(),
             Self::Transporte(erro) => erro.sessao_encerrada(),
+            Self::Paginacao(erro) => erro.chain().any(|c| {
+                c.downcast_ref::<FalhaTransporte>()
+                    .is_some_and(FalhaTransporte::sessao_encerrada)
+            }),
             Self::SessaoEncerrada(_) => true,
             Self::Barra(_)
             | Self::Leitura(_)
             | Self::ComentariosNaoOferecidos
+            | Self::VisualizacaoTodosNaoOferecida
+            | Self::PaginaSolicitadaNaoOferecida
             | Self::RedirecionamentoNaoComprovado => false,
         }
     }
@@ -141,12 +157,42 @@ pub(crate) fn esquecer_link_guardado(
     );
 }
 
+fn resultado_vazio(
+    nup: &NumeroProcesso,
+    id_procedimento: String,
+    opcoes: OpcoesDeComentarios,
+    requisicoes: u8,
+) -> Result<Resultado, ErroProcessoComentarios> {
+    if opcoes.todos {
+        return Err(ErroProcessoComentarios::VisualizacaoTodosNaoOferecida);
+    }
+    let pagina_atual = match opcoes.alcance {
+        AlcanceDaLista::Pagina(1) => Some(1),
+        AlcanceDaLista::Pagina(_) => {
+            return Err(ErroProcessoComentarios::PaginaSolicitadaNaoOferecida);
+        }
+        AlcanceDaLista::Padrao | AlcanceDaLista::Todas => None,
+    };
+    Ok(Resultado {
+        numero: nup.as_str().to_owned(),
+        id_procedimento,
+        visao: VisaoDosComentarios::Processo,
+        itens: Vec::new(),
+        total_declarado: 0,
+        faixa_observada: None,
+        pagina_atual,
+        lista_completa: true,
+        requisicoes,
+    })
+}
+
 fn tentar_link_direto<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
     nup: &NumeroProcesso,
     unidade: Option<&str>,
     indice: &IndiceLocal,
     instalacao: &crate::instalacao::Instalacao,
+    opcoes: OpcoesDeComentarios,
     rede: &mut Contador<'_, V>,
 ) -> Result<Option<Resultado>, ErroProcessoComentarios> {
     let Some(link) = link_guardado(sessao, nup, unidade, indice, instalacao)? else {
@@ -209,15 +255,9 @@ fn tentar_link_direto<V: EnvioDoProcesso>(
         ) {
             return Err(ErroProcessoComentarios::RedirecionamentoNaoComprovado);
         }
-        return Ok(Some(Resultado {
-            numero: nup.as_str().to_owned(),
-            id_procedimento: link.id,
-            visao: VisaoDosComentarios::Processo,
-            itens: Vec::new(),
-            total_declarado: 0,
-            requisicoes: rede.feitas(),
-        }));
+        return resultado_vazio(nup, link.id, opcoes, rede.feitas()).map(Some);
     }
+    let mime = resposta.resposta.mime.clone();
     let html = match crate::transporte::decodificar_resposta(resposta.resposta) {
         Ok(html) => html,
         Err(FalhaTransporte::PaginaDeLoginRecebidaNoControle) => {
@@ -238,28 +278,35 @@ fn tentar_link_direto<V: EnvioDoProcesso>(
         esquecer_link_guardado(indice, instalacao, &link);
         return Ok(None);
     }
-    let TelaDosComentarios::Lista(lista) = crate::processo_comentarios::ler_tela(&html)? else {
-        return Err(ErroProcessoComentarios::RedirecionamentoNaoComprovado);
-    };
-    Ok(Some(Resultado {
-        numero: nup.as_str().to_owned(),
-        id_procedimento: link.id,
-        visao: lista.visao,
-        itens: lista.itens,
-        total_declarado: lista.total_declarado,
-        requisicoes: rede.feitas(),
-    }))
+    navegacao::finalizar_lista(
+        navegacao::ContextoDaLista {
+            instalacao,
+            cookie: sessao.cookie,
+            unidade_id: Some(link.unidade.as_str()),
+            nup,
+            id_procedimento: link.id,
+        },
+        opcoes,
+        crate::paginacao_infra::TelaPaginavel {
+            url: link.url,
+            mime,
+            html,
+        },
+        rede,
+    )
+    .map(Some)
 }
 
 /// Exige uma lista completa, sem supor lista vazia quando a URL está ausente.
 ///
 /// # Errors
 /// Recusa link não publicado, resposta diferente da lista completa e falhas da fonte.
-pub(crate) fn ler<V: EnvioDoProcesso>(
+pub(crate) fn ler_com_opcoes<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
     nup: &NumeroProcesso,
     unidade: Option<&str>,
     indice: &IndiceLocal,
+    opcoes: OpcoesDeComentarios,
     envio: &mut V,
     controle: Option<crate::transporte::envio_post::TelaDoControle>,
 ) -> Result<Resultado, ErroProcessoComentarios> {
@@ -268,7 +315,7 @@ pub(crate) fn ler<V: EnvioDoProcesso>(
     )?;
     let mut rede = Contador::novo(envio);
     if let Some(resultado) =
-        tentar_link_direto(sessao, nup, unidade, indice, &instalacao, &mut rede)?
+        tentar_link_direto(sessao, nup, unidade, indice, &instalacao, opcoes, &mut rede)?
     {
         return Ok(resultado);
     }
@@ -336,15 +383,9 @@ pub(crate) fn ler<V: EnvioDoProcesso>(
         else {
             return Err(ErroProcessoComentarios::RedirecionamentoNaoComprovado);
         };
-        return Ok(Resultado {
-            numero: nup.as_str().to_owned(),
-            id_procedimento: id,
-            visao: VisaoDosComentarios::Processo,
-            itens: Vec::new(),
-            total_declarado: 0,
-            requisicoes: rede.feitas(),
-        });
+        return resultado_vazio(nup, id, opcoes, rede.feitas());
     }
+    let mime = resposta.resposta.mime.clone();
     let html = crate::transporte::decodificar_resposta(resposta.resposta).map_err(|falha| {
         if matches!(falha, FalhaTransporte::PaginaDeLoginRecebidaNoControle) {
             ErroProcessoComentarios::SessaoEncerrada(crate::erro_publico::SessaoEncerrada)
@@ -352,17 +393,22 @@ pub(crate) fn ler<V: EnvioDoProcesso>(
             ErroProcessoComentarios::Transporte(falha)
         }
     })?;
-    let TelaDosComentarios::Lista(lista) = crate::processo_comentarios::ler_tela(&html)? else {
-        return Err(ErroProcessoComentarios::RedirecionamentoNaoComprovado);
-    };
-    Ok(Resultado {
-        numero: nup.as_str().to_owned(),
-        id_procedimento: id,
-        visao: lista.visao,
-        itens: lista.itens,
-        total_declarado: lista.total_declarado,
-        requisicoes: rede.feitas(),
-    })
+    navegacao::finalizar_lista(
+        navegacao::ContextoDaLista {
+            instalacao: &instalacao,
+            cookie: sessao.cookie,
+            unidade_id: unidade_id.as_deref(),
+            nup,
+            id_procedimento: id,
+        },
+        opcoes,
+        crate::paginacao_infra::TelaPaginavel {
+            url: endereco.as_str().to_owned(),
+            mime,
+            html,
+        },
+        &mut rede,
+    )
 }
 
 #[cfg(test)]

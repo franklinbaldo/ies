@@ -41,45 +41,18 @@ mod total;
 use total::total_do_resultado;
 
 // Derivação confrontada com o Todos.
+#[cfg_attr(not(test), allow(dead_code))]
 fn formulario_do_acervo(
     instalacao: &crate::instalacao::Instalacao,
     tela: &crate::formulario_web::TelaServida<'_>,
     unidade: &str,
-    (de, ate): (
+    periodo: (
         crate::unidade_retornos::DataCivil,
         crate::unidade_retornos::DataCivil,
     ),
 ) -> Result<crate::formulario_web::SubmissaoDerivada, crate::formulario_web::ErroSubmissaoFormulario>
 {
-    use crate::acao_do_sei::AcaoDoSei;
-    use crate::formulario_web::{
-        ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, OperacaoDeFormulario,
-        ResultadoDoEnvio, derivar_submissao,
-    };
-    const CONSULTAR: OperacaoDeFormulario = OperacaoDeFormulario {
-        acao: AcaoDoSei::GerarEstatisticasUnidade,
-        formulario: "frmEstatisticas",
-        envio: EnvioDoFormulario::BotaoDeEnvio("sbmPesquisar"),
-        campos_ocultos_exigidos: &[],
-        campos_ocultos_reescritos: &[],
-        campos_usuario: &["selOrgao", "txtPeriodoDe", "txtPeriodoA"],
-        resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
-        unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
-        efeito: EfeitoAvaliado::ConsultaSemEfeitoObservado {
-            evidencia: "Todos estatisticas.py: consulta historica, sem escrita observada",
-        },
-    };
-    derivar_submissao(
-        &CONSULTAR,
-        instalacao,
-        tela,
-        Some(unidade),
-        &[
-            ("selOrgao", ""),
-            ("txtPeriodoDe", &de.to_string()),
-            ("txtPeriodoA", &ate.to_string()),
-        ],
-    )
+    web::formulario_com_orgao(instalacao, tela, unidade, periodo, "")
 }
 
 #[test]
@@ -138,7 +111,7 @@ fn data_iso_reusa_calendario_civil() {
 }
 
 mod web;
-pub(crate) use web::{consultar_via, link_para_indice, listar};
+pub(crate) use web::{consultar_estatisticas_via, link_para_indice, listar};
 
 fn publicar(
     unidade: &str,

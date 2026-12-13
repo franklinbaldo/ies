@@ -285,3 +285,25 @@ fn separador_com_texto_ou_classe_parecida_e_recusado() {
         );
     }
 }
+
+#[test]
+fn pagina_parcial_com_faixa_valida_preserva_total_e_itens_da_pagina() {
+    let html =
+        HtmlServido::de_teste(&lista_41().replace("(1 registro)", "(55 registros - 51 a 51)"));
+    let pagina = ler_pagina_da_lista(&html).unwrap();
+    assert_eq!(pagina.legenda.total, 55);
+    assert_eq!(
+        pagina.legenda.faixa,
+        Some(crate::legenda::Faixa {
+            inicio: 51,
+            fim: 51,
+        })
+    );
+    assert_eq!(pagina.itens.len(), 1);
+    assert_eq!(pagina.itens[0].id, "42");
+    let TelaDosComentarios::Lista(lista) = ler_tela(&html).unwrap() else {
+        panic!("esperava Lista");
+    };
+    assert_eq!(lista.total_declarado, 55);
+    assert_eq!(lista.itens.len(), 1);
+}

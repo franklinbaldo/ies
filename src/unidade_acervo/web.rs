@@ -1,8 +1,5 @@
 //! Travessia da consulta de acervo com o envio nativo, sem retry de POST.
-use super::{
-    ErroAcervo, ProcessoDoAcervo, conferir_pagina, detalhe, formulario_do_acervo,
-    total_do_resultado,
-};
+use super::{ErroAcervo, ProcessoDoAcervo, conferir_pagina, detalhe, total_do_resultado};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::id_decimal;
@@ -138,13 +135,52 @@ fn post<V: EnvioDoControle>(
     Ok(TelaAtual { url, html, mime })
 }
 
-pub(crate) fn consultar_via<V: EnvioDoControle>(
+pub(super) fn formulario_com_orgao(
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    unidade: &str,
+    (de, ate): (DataCivil, DataCivil),
+    orgao: &str,
+) -> Result<SubmissaoDerivada, ErroSubmissaoFormulario> {
+    const CONSULTAR: OperacaoDeFormulario = OperacaoDeFormulario {
+        acao: AcaoDoSei::GerarEstatisticasUnidade,
+        formulario: "frmEstatisticas",
+        envio: EnvioDoFormulario::BotaoDeEnvio("sbmPesquisar"),
+        campos_ocultos_exigidos: &[],
+        campos_ocultos_reescritos: &[],
+        campos_usuario: &["selOrgao", "txtPeriodoDe", "txtPeriodoA"],
+        resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
+        unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
+        efeito: EfeitoAvaliado::ConsultaSemEfeitoObservado {
+            evidencia: "Todos estatisticas.py: consulta historica, sem escrita observada",
+        },
+    };
+    derivar_submissao(
+        &CONSULTAR,
+        instalacao,
+        tela,
+        Some(unidade),
+        &[
+            ("selOrgao", orgao),
+            ("txtPeriodoDe", &de.to_string()),
+            ("txtPeriodoA", &ate.to_string()),
+        ],
+    )
+}
+
+pub(crate) fn consultar_estatisticas_via<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     unidade_esperada: Option<&str>,
     periodo: (DataCivil, DataCivil),
+    orgao: Option<&str>,
     colheita: &Colheita<'_>,
     envio: &mut V,
-) -> anyhow::Result<(String, Instalacao, TelaAtual)> {
+) -> anyhow::Result<(
+    String,
+    Instalacao,
+    Option<crate::unidade_desempenho::filtros::OrgaoSelecionado>,
+    TelaAtual,
+)> {
     let inst = Instalacao::interpretar(sessao.origem())
         .ok_or(crate::transporte::FalhaTransporte::OrigemNaoAutorizada)?;
     let guardada = colheita.tentar_lista(
@@ -155,18 +191,40 @@ pub(crate) fn consultar_via<V: EnvioDoControle>(
             if crate::controle_contexto::unidade_html(&arvore(&tela.html)).ok()?? != unidade {
                 return None;
             }
-            let consulta =
-                formulario_do_acervo(&inst, &tela_servida(&tela).ok()?, unidade, periodo).ok()?;
+            let servida = tela_servida(&tela).ok()?;
             for chave in ["infra_sistema", "infra_unidade_atual"] {
-                if id_decimal(&tela.url, chave).ok()? != id_decimal(consulta.url(), chave).ok()? {
-                    return None;
-                }
+                id_decimal(&tela.url, chave).ok()?;
             }
-            Some(consulta)
+            let tentativa = (|| -> anyhow::Result<_> {
+                let selecionado = orgao
+                    .map(|pedido| {
+                        crate::unidade_desempenho::filtros::resolver_orgao(
+                            &tela.html,
+                            "frmEstatisticas",
+                            pedido,
+                        )
+                    })
+                    .transpose()?;
+                let valor_orgao = selecionado.as_ref().map_or("", |s| s.valor.as_str());
+                let consulta =
+                    formulario_com_orgao(&inst, &servida, unidade, periodo, valor_orgao)?;
+                for chave in ["infra_sistema", "infra_unidade_atual"] {
+                    if id_decimal(&tela.url, chave)? != id_decimal(consulta.url(), chave)? {
+                        anyhow::bail!("Escopo divergente");
+                    }
+                }
+                Ok((selecionado, consulta))
+            })();
+            match tentativa {
+                Ok(par) => Some(Ok(par)),
+                Err(erro) if orgao.is_some() => Some(Err(erro)),
+                Err(_) => None,
+            }
         },
     )?;
-    if let Some((unidade, consulta)) = guardada {
-        return Ok((unidade, inst, post(envio, sessao, consulta)?));
+    if let Some((unidade, tentativa)) = guardada {
+        let (selecionado, consulta) = tentativa?;
+        return Ok((unidade, inst, selecionado, post(envio, sessao, consulta)?));
     }
     let controle = ler_tela_via(
         sessao.url_do_controle(),
@@ -181,9 +239,32 @@ pub(crate) fn consultar_via<V: EnvioDoControle>(
     colheita.colher(&controle.html, Some(&controle.mime));
     let url = link_do_menu(&inst, &controle.html)?;
     let tela = get(envio, sessao, url)?;
-    let consulta = formulario_do_acervo(&inst, &tela_servida(&tela)?, &unidade, periodo)?;
+    let selecionado = orgao
+        .map(|pedido| {
+            crate::unidade_desempenho::filtros::resolver_orgao(
+                &tela.html,
+                "frmEstatisticas",
+                pedido,
+            )
+        })
+        .transpose()?;
+    let valor_orgao = selecionado.as_ref().map_or("", |s| s.valor.as_str());
+    let consulta =
+        formulario_com_orgao(&inst, &tela_servida(&tela)?, &unidade, periodo, valor_orgao)?;
     let resultado = post(envio, sessao, consulta)?;
-    Ok((unidade, inst, resultado))
+    Ok((unidade, inst, selecionado, resultado))
+}
+
+pub(crate) fn consultar_via<V: EnvioDoControle>(
+    sessao: &ReferenciasDaSessao,
+    unidade_esperada: Option<&str>,
+    periodo: (DataCivil, DataCivil),
+    colheita: &Colheita<'_>,
+    envio: &mut V,
+) -> anyhow::Result<(String, Instalacao, TelaAtual)> {
+    let (unidade, inst, _, tela) =
+        consultar_estatisticas_via(sessao, unidade_esperada, periodo, None, colheita, envio)?;
+    Ok((unidade, inst, tela))
 }
 
 fn ler_via<V: EnvioDoControle>(
