@@ -11,7 +11,9 @@ use crate::{Cli, Domain, Processo, ProcessoAcao};
 use anyhow::{Context as _, ensure};
 use std::collections::HashSet;
 
+mod cli;
 mod confirmacao;
+pub(crate) use cli::ArgsDuplicar;
 
 #[derive(Debug, PartialEq, Eq)]
 struct Documento {
@@ -107,6 +109,7 @@ fn ler_oferta(html: &HtmlServido) -> anyhow::Result<Vec<Documento>> {
     Ok(oferecidos)
 }
 
+#[cfg(test)]
 fn selecionar<'a>(oferta: &'a [Documento], numero: &str) -> anyhow::Result<&'a Documento> {
     oferta
         .iter()
@@ -114,11 +117,44 @@ fn selecionar<'a>(oferta: &'a [Documento], numero: &str) -> anyhow::Result<&'a D
         .context("DocumentoNaoOferecidoParaDuplicar")
 }
 
+fn selecionar_varios<'a>(
+    oferta: &'a [Documento],
+    numeros: &[String],
+) -> anyhow::Result<Vec<&'a Documento>> {
+    ensure!(!numeros.is_empty(), "SelecaoDeDuplicacaoVazia");
+    let mut pedidos = HashSet::new();
+    for numero in numeros {
+        ensure!(
+            pedidos.insert(numero.as_str()),
+            "DocumentoDuplicadoParaDuplicar"
+        );
+        ensure!(
+            oferta.iter().any(|doc| doc.numero == *numero),
+            "DocumentoNaoOferecidoParaDuplicar"
+        );
+    }
+    // Preserva a ordem publicada na tabela de seleção do formulário.
+    Ok(oferta
+        .iter()
+        .filter(|doc| pedidos.contains(doc.numero.as_str()))
+        .collect())
+}
+
+#[cfg(test)]
 fn conferir_formulario(
     instalacao: &Instalacao,
     html: &HtmlServido,
     id: &str,
     escolhido: &Documento,
+) -> anyhow::Result<()> {
+    conferir_formulario_varios(instalacao, html, id, &[escolhido])
+}
+
+fn conferir_formulario_varios(
+    instalacao: &Instalacao,
+    html: &HtmlServido,
+    id: &str,
+    escolhidos: &[&Documento],
 ) -> anyhow::Result<()> {
     let dom = arvore(html);
     let forms: Vec<_> = dom
@@ -132,28 +168,25 @@ fn conferir_formulario(
         .atributo("action")
         .context("ActionDeDuplicacaoAusente")?;
     conferir_endereco_relativo(instalacao, action, AcaoDoSei::ProcedimentoDuplicar, id)?;
-    let caixas: Vec<_> = form
-        .descendentes()
-        .filter(|e| e.atributo("name") == Some(escolhido.campo.as_str()))
-        .collect();
-    ensure!(
-        matches!(caixas.as_slice(), [caixa] if caixa.nome() == "input"
-            && caixa.atributo("type") == Some("checkbox")
-            && caixa.atributo("value") == Some(escolhido.id.as_str())
-            && !caixa.presente("disabled")),
-        "CaixaEscolhidaNaoPertenceAoFormulario"
-    );
+    for escolhido in escolhidos {
+        let caixas: Vec<_> = form
+            .descendentes()
+            .filter(|e| e.atributo("name") == Some(escolhido.campo.as_str()))
+            .collect();
+        ensure!(
+            matches!(caixas.as_slice(), [caixa] if caixa.nome() == "input"
+                && caixa.atributo("type") == Some("checkbox")
+                && caixa.atributo("value") == Some(escolhido.id.as_str())
+                && !caixa.presente("disabled")),
+            "CaixaEscolhidaNaoPertenceAoFormulario"
+        );
+    }
     Ok(())
 }
 
 pub(crate) fn tentar_duplicar(cli: &Cli) -> Option<anyhow::Result<()>> {
     let Domain::Processo(Processo {
-        acao:
-            Some(ProcessoAcao::Duplicar {
-                numero,
-                documento,
-                confirmar,
-            }),
+        acao: Some(ProcessoAcao::Duplicar(args)),
         ..
     }) = &cli.command
     else {
@@ -162,7 +195,7 @@ pub(crate) fn tentar_duplicar(cli: &Cli) -> Option<anyhow::Result<()>> {
     Some(crate::processo_concluir_cli::com_sessao(
         cli,
         |sessao, indice| {
-            if *confirmar {
+            if args.confirmar {
                 crate::origem_de_treinamento::exigir(
                     crate::origem_de_treinamento::Escrita::ProcessoDuplicar,
                     sessao.origem,
@@ -174,7 +207,7 @@ pub(crate) fn tentar_duplicar(cli: &Cli) -> Option<anyhow::Result<()>> {
             let mut rede = Contador::novo(&mut envio);
             let (aberto, acoes) = abrir_para_escrever(
                 sessao,
-                &leitura(numero, cli.unidade.as_deref(), true),
+                &leitura(&args.numero, cli.unidade.as_deref(), true),
                 indice,
                 &mut rede,
             )?;
@@ -183,28 +216,28 @@ pub(crate) fn tentar_duplicar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 .context("DuplicacaoNaoOferecida")?;
             let (html, mime) = obter_tela(&mut rede, &acoes.cookie, link.as_str())?;
             let oferta = ler_oferta(&html)?;
-            let escolhido = selecionar(&oferta, documento)?;
-            conferir_formulario(&instalacao, &html, &id, escolhido)?;
+            let escolhidos = selecionar_varios(&oferta, &args.documentos)?;
+            conferir_formulario_varios(&instalacao, &html, &id, &escolhidos)?;
             let tela = crate::formulario_web::TelaServida {
                 url: link.as_str(),
                 html: &html,
                 codificacao: crate::pagina_do_controle::codificacao_da_tela(&mime)
                     .context("CharsetDeDuplicacaoNaoSuportado")?,
             };
-            let post = confirmacao::derivar(
+            let post = confirmacao::derivar_varios(
                 &instalacao,
                 &tela,
                 &id,
-                escolhido,
+                &escolhidos,
                 aberto.unidade.as_deref(),
             )?;
-            let novo = if *confirmar {
+            let novo = if args.confirmar {
                 let resposta =
                     enviar_duplicacao(post, sessao.cookie, |post, cookie| rede.post(post, cookie))?;
                 let crate::formulario_web::RespostaDoEnvio::Html(html) = resposta else {
                     anyhow::bail!("DuplicacaoIncerta");
                 };
-                let destino = confirmacao::aceitar(&instalacao, &html, &id, escolhido)
+                let destino = confirmacao::aceitar_varios(&instalacao, &html, &id, &escolhidos)
                     .context("DuplicacaoIncerta")?;
                 let (trabalho, _) = obter_tela(&mut rede, &acoes.cookie, &destino.url)
                     .context("DuplicacaoIncerta")?;
@@ -217,12 +250,12 @@ pub(crate) fn tentar_duplicar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 .context("DuplicacaoIncerta")?;
                 let (arvore, _) = obter_tela(&mut rede, &acoes.cookie, tela.arvore.as_str())
                     .context("DuplicacaoIncerta")?;
-                let novo = confirmacao::conferir_copia(
+                let novo = confirmacao::conferir_copia_varios(
                     &arvore,
                     &destino.id,
-                    numero.as_str(),
+                    args.numero.as_str(),
                     &oferta,
-                    escolhido,
+                    &escolhidos,
                 )
                 .context("DuplicacaoIncerta")?;
                 let colheita = crate::colheita_do_controle::Colheita::do_cookie(
@@ -237,47 +270,25 @@ pub(crate) fn tentar_duplicar(cli: &Cli) -> Option<anyhow::Result<()>> {
                     &destino.url,
                     tela.arvore.as_str(),
                 );
-                indice.registrar_documentos(
-                    &instalacao,
-                    &novo.id,
-                    &[(&novo.numero_da_copia, &novo.id_da_copia)],
-                );
+                let registros: Vec<_> = novo
+                    .documentos
+                    .iter()
+                    .map(|doc| (doc.numero.as_str(), doc.id.as_str()))
+                    .collect();
+                indice.registrar_documentos(&instalacao, &novo.id, &registros);
                 Some(novo)
             } else {
                 None
             };
-            if cli.json {
-                let mut valor = serde_json::json!({
-                    "nup": numero.as_str(),
-                    "id_procedimento": id,
-                    "documento": escolhido.numero,
-                    "id_documento": escolhido.id,
-                    "nome": escolhido.nome,
-                    "confirmado": novo.is_some(),
-                    "origem": "web",
-                    "requisicoes": rede.feitas(),
-                });
-                if let Some(novo) = &novo {
-                    valor["novo_nup"] = serde_json::json!(novo.nup);
-                    valor["novo_id_procedimento"] = serde_json::json!(novo.id);
-                    valor["novo_documento"] = serde_json::json!(novo.numero_da_copia);
-                    valor["novo_id_documento"] = serde_json::json!(novo.id_da_copia);
-                }
-                crate::indice_local::anexar_avisos(&mut valor, indice);
-                println!("{valor}");
-            } else if let Some(novo) = novo {
-                println!(
-                    "Processo {} criado com o documento {}.",
-                    novo.nup, novo.numero_da_copia
-                );
-            } else {
-                println!(
-                    "Prévia: duplicar {} com {} ({}). Nenhuma duplicação enviada.",
-                    numero.as_str(),
-                    escolhido.numero,
-                    escolhido.nome
-                );
-            }
+            cli::imprimir(
+                cli.json,
+                args.numero.as_str(),
+                &id,
+                &escolhidos,
+                novo.as_ref(),
+                rede.feitas(),
+                indice,
+            );
             Ok(())
         },
     ))

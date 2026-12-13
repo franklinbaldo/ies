@@ -66,7 +66,7 @@ fn despachar_processo(cli: &Cli, processo: &Processo) -> anyhow::Result<()> {
         ProcessoAcao::Juntar(_) => documento_externo_incluir_cli::tentar_incluir(cli),
         ProcessoAcao::Excluir { .. } => processo_excluir::tentar_excluir(cli),
         ProcessoAcao::EnviarEmail { .. } => processo_email::tentar_enviar(cli),
-        ProcessoAcao::Duplicar { .. } => processo_duplicar::tentar_duplicar(cli),
+        ProcessoAcao::Duplicar(_) => processo_duplicar::tentar_duplicar(cli),
         ProcessoAcao::Alterar { .. } => propriedades_processo::tentar_alterar(cli),
         ProcessoAcao::Exportar { .. } => processo_exportar::tentar_exportar(cli),
         ProcessoAcao::AcessosExternos { .. } => processo_acessos_externos::tentar_ler(cli),

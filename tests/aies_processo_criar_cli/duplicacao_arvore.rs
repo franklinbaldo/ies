@@ -133,3 +133,66 @@ fn duplicacao_guarda_a_arvore_para_abrir_a_copia_na_mesma_sessao() {
         assert_eq!(novo.documentos[0].id_documento, recibo["novo_id_documento"]);
     }
 }
+
+#[test]
+fn duplicacao_multiplos_documentos_confere_todos_os_novos_documentos() {
+    let args_previa = [
+        "--json",
+        "processo",
+        "duplicar",
+        NUP,
+        "--documento",
+        super::NUMERO_B,
+        "--documento",
+        super::NUMERO_A,
+    ];
+    let (previa, _, trilha_previa, antes_previa, depois_previa) =
+        super::super::executar_em_bancada(&args_previa, false, false, preparar, observar);
+    assert!(previa.status.success(), "{previa:?}");
+    assert!(trilha_previa.iter().all(|p| !p.starts_with("POST ")));
+    assert_eq!(antes_previa, depois_previa);
+    let pj: Value = serde_json::from_slice(&previa.stdout).unwrap();
+    assert_eq!(pj["confirmado"], false);
+    assert_eq!(pj["documentos"].as_array().unwrap().len(), 2);
+
+    let mut args_conf = args_previa.to_vec();
+    args_conf.push("--confirmar");
+    let (conf, consulta, (escrita, leitura), antes, depois) = super::super::executar_em_bancada_com_jornada(
+        &args_conf,
+        false,
+        preparar,
+        observar,
+        |_, _| {},
+        OrigemNaBancada {
+            url: super::super::ORIGEM,
+            corpo_post: None,
+        },
+        |executar, saida, _, _| {
+            let recibo = serde_json::from_slice::<Value>(&saida.stdout).ok()?;
+            let nup = recibo["novo_nup"].as_str()?;
+            Some(executar(&[
+                "--json",
+                "processo",
+                nup,
+                "--sem-andamentos",
+                "--sem-marcadores",
+                "--sem-propriedades",
+            ]))
+        },
+    );
+    assert!(conf.status.success(), "{conf:?} {escrita:?}");
+    let recibo: Value = serde_json::from_slice(&conf.stdout).unwrap();
+    assert_eq!(recibo["confirmado"], true);
+    let novos = recibo["novos_documentos"].as_array().unwrap();
+    assert_eq!(novos.len(), 2);
+    assert_ne!(novos[0]["id_documento"], novos[1]["id_documento"]);
+    assert_ne!(novos[0]["documento"], novos[1]["documento"]);
+    assert_eq!(antes.len(), 1);
+    assert_eq!(depois.len(), 2);
+
+    let consulta = consulta.unwrap();
+    assert!(consulta.status.success(), "{leitura:?}");
+    let lido: Value = serde_json::from_slice(&consulta.stdout).unwrap();
+    assert_eq!(lido["documentos"].as_array().unwrap().len(), 2);
+}
+
