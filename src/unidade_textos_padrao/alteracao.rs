@@ -1,4 +1,4 @@
-use super::{CHAVE_UNIDADE, Catalogo, TextoPadrao, catalogo_via, ler_lista};
+use super::{CHAVE_UNIDADE, Catalogo, TextoPadrao, catalogo_completo_via, completar_da_tela};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
 use crate::catalogo_criacao::observacao;
@@ -235,18 +235,16 @@ fn alterar_via<V: EnvioDoControle>(
     colheita: &Colheita<'_>,
     envio: &mut V,
 ) -> anyhow::Result<Resultado> {
-    let mut requisicoes = 0usize;
-    let catalogo = catalogo_via(
+    let mut envio = crate::visao_do_controle::EnvioContado::novo(envio);
+    let catalogo = catalogo_completo_via(
         referencias.url_do_controle(),
         referencias.origem(),
         referencias.cookie(),
         unidade,
         colheita,
-        |url, ck| {
-            requisicoes += 1;
-            envio.get(url, ck)
-        },
+        &mut envio,
     )?;
+    let mut requisicoes = 0usize;
     let item = catalogo
         .lista
         .itens
@@ -256,7 +254,7 @@ fn alterar_via<V: EnvioDoControle>(
     let url_alterar = url_da_alteracao(&catalogo, item)?;
     let cookie_val = referencias.cookie().valor()?;
     let tela = ler_tela_sessao(
-        envio,
+        &mut envio,
         &mut requisicoes,
         &catalogo.instalacao,
         &url_alterar,
@@ -286,7 +284,7 @@ fn alterar_via<V: EnvioDoControle>(
             descricao: esperado.descricao,
             conteudo_bytes: esperado.conteudo.len(),
             observacao: None,
-            requisicoes,
+            requisicoes: envio.pedidos.total(),
         });
     }
 
@@ -314,27 +312,20 @@ fn alterar_via<V: EnvioDoControle>(
 
     let releitura = (|| -> anyhow::Result<Option<String>> {
         let tela_lista = ler_tela_sessao(
-            envio,
+            &mut envio,
             &mut requisicoes,
             &catalogo.instalacao,
             &catalogo.url,
             cookie_val,
         )?;
-        let lista_relida = ler_lista(
-            &catalogo.instalacao,
-            &tela_lista.html,
-            &catalogo.unidade_id,
+        let catalogo_relido = completar_da_tela(
+            tela_lista,
+            catalogo.unidade_id.clone(),
             catalogo.lista.unidade.clone(),
+            referencias.cookie(),
+            colheita,
+            &mut envio,
         )?;
-        let catalogo_relido = Catalogo {
-            instalacao: catalogo.instalacao.clone(),
-            unidade_id: catalogo.unidade_id.clone(),
-            lista: lista_relida,
-            url: tela_lista.url,
-            html: tela_lista.html,
-            mime: tela_lista.mime,
-        };
-        super::detalhe::guardar_ofertas(&catalogo_relido, colheita);
         let item_relido = catalogo_relido
             .lista
             .itens
@@ -353,7 +344,7 @@ fn alterar_via<V: EnvioDoControle>(
         );
         let url_consulta = super::detalhe::link_do_texto(&catalogo_relido, item_relido)?;
         let tela_detalhe = ler_tela_sessao(
-            envio,
+            &mut envio,
             &mut requisicoes,
             &catalogo.instalacao,
             &url_consulta,
@@ -392,7 +383,7 @@ fn alterar_via<V: EnvioDoControle>(
         descricao: esperado.descricao,
         conteudo_bytes: esperado.conteudo.len(),
         observacao: Some(obs),
-        requisicoes,
+        requisicoes: envio.pedidos.total(),
     })
 }
 

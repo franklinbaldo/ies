@@ -74,20 +74,28 @@ pub(crate) fn responder(
     if parametro_unico(alvo, "acao") == Some(exclusao::EXCLUIR) {
         return exclusao::responder(metodo, alvo, corpo, banco, instalacao, cenario);
     }
-    if metodo != "GET" {
+    if metodo != "GET"
+        && (metodo != "POST" || parametro_unico(alvo, "acao") != Some(criacao::LISTAR))
+    {
         return Resposta::nova(Estado::MetodoNaoPermitido);
     }
     let Some((unidade, grupos)) = grupos(banco, instalacao, cenario) else {
         return Resposta::nova(Estado::DadosInsuficientes);
     };
-    let unidade = escapar(&unidade);
     let total = grupos.len();
-    let sufixo = if total == 1 { "registro" } else { "registros" };
+    let Some(indice) = crate::infra_paginacao::pagina_do_pedido(metodo, corpo, total) else {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    };
+    let (inicio, fim) = crate::infra_paginacao::intervalo(total, indice);
+    let tamanho = fim - inicio;
+    let unidade = escapar(&unidade);
+    let legenda =
+        crate::infra_paginacao::legenda("Lista de Grupos de Acompanhamento", total, inicio, fim);
     let mut html = format!(
         r#"<html><body><a id='lnkInfraUnidade'>{unidade}</a>
           <form id='frmGrupoAcompanhamentoLista' method='post' action='{}'>
           <button id='btnNovo' type='button' onclick="location.href='{}'">Novo</button>
-          <input type='hidden' id='hdnInfraNroItens' name='hdnInfraNroItens' value='{total}'>
+          <input type='hidden' id='hdnInfraNroItens' name='hdnInfraNroItens' value='{tamanho}'>
           <div id='divInfraAreaTabela'>"#,
         escapar(&format!(
             "controlador.php?acao={}&{}",
@@ -97,11 +105,13 @@ pub(crate) fn responder(
         escapar(&criacao::novo())
     );
     if total > 0 {
-        write!(html,
-            "<table summary='Tabela de Grupos de Acompanhamento.'><caption>Lista de Grupos de Acompanhamento ({total} {sufixo}):</caption><tr><th></th><th>Nome</th><th>Ações</th></tr>"
-        ).expect("formatação String");
+        write!(
+            html,
+            "<table summary='Tabela de Grupos de Acompanhamento.'><caption>{legenda}</caption><tr><th></th><th>Nome</th><th>Ações</th></tr>"
+        )
+        .expect("formatação String");
     }
-    for grupo in grupos {
+    for grupo in &grupos[inicio..fim] {
         write!(
             html,
             r##"<tr><td><input type='checkbox' value='{id}'></td><td>{}</td><td>
@@ -120,6 +130,7 @@ pub(crate) fn responder(
     html.push_str("</div><input type='hidden' name='hdnInfraTipoPagina' value='1'>");
     html.push_str("<input type='hidden' id='hdnInfraItemId' name='hdnInfraItemId' value=''>");
     html.push_str("<input type='hidden' id='hdnInfraItensSelecionados' name='hdnInfraItensSelecionados' value=''>");
+    crate::infra_paginacao::controles(&mut html, total, indice);
     html.push_str("</form>");
     exclusao::publicar_script(&mut html);
     html.push_str("</body></html>");

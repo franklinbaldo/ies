@@ -208,17 +208,29 @@ fn id_redirecionado(
 fn conferir_releitura<V: EnvioDoControle>(
     mut catalogo: Catalogo,
     id: Option<&str>,
+    cookie_sessao: &CookieDaSessao,
     cookie: &str,
     pedido: &Pedido<'_>,
     colheita: &Colheita<'_>,
     envio: &mut V,
 ) -> anyhow::Result<Option<String>> {
-    let html = transporte::decodificar_resposta(envio.get(&catalogo.url, cookie)?)?;
-    let depois = ler_lista(
+    let (html, mime) = transporte::envio_post::decodificar_tela_get(
         &catalogo.instalacao,
-        &html,
-        &catalogo.unidade_id,
+        &catalogo.url,
+        envio.get(&catalogo.url, cookie)?,
+    )?;
+    let depois = super::completar_da_tela(
+        TelaDoControle {
+            instalacao: catalogo.instalacao.clone(),
+            url: catalogo.url.clone(),
+            html,
+            mime,
+        },
+        catalogo.unidade_id.clone(),
         catalogo.lista.unidade.clone(),
+        cookie_sessao,
+        colheita,
+        envio,
     )?;
     let id = if let Some(id) = id {
         id
@@ -230,6 +242,7 @@ fn conferir_releitura<V: EnvioDoControle>(
                 .iter()
                 .map(|i| Linha::nova(&i.id, &i.nome, &i.descricao)),
             depois
+                .lista
                 .itens
                 .iter()
                 .map(|i| Linha::nova(&i.id, &i.nome, &i.descricao)),
@@ -242,7 +255,7 @@ fn conferir_releitura<V: EnvioDoControle>(
         id
     };
     let id = id.to_owned();
-    catalogo.lista = depois;
+    catalogo.lista = depois.lista;
     let item = catalogo
         .lista
         .itens
@@ -276,9 +289,8 @@ fn cadastrar_via<'a, V: EnvioDoControle>(
     colheita: &Colheita<'_>,
     envio: &mut V,
 ) -> anyhow::Result<Resultado<'a>> {
-    let catalogo = catalogo_via(url_controle, origem, cookie, unidade, colheita, |url, c| {
-        envio.get(url, c)
-    })?;
+    let catalogo =
+        super::catalogo_completo_via(url_controle, origem, cookie, unidade, colheita, envio)?;
     let cookie_valor = cookie.valor()?;
     let item = pedido
         .alvo
@@ -339,12 +351,21 @@ fn cadastrar_via<'a, V: EnvioDoControle>(
         )
     });
     resultado.id = match aceite {
-        Ok(id) => conferir_releitura(catalogo, Some(&id), cookie_valor, pedido, colheita, envio)
-            .context(aviso)?,
+        Ok(id) => conferir_releitura(
+            catalogo,
+            Some(&id),
+            cookie,
+            cookie_valor,
+            pedido,
+            colheita,
+            envio,
+        )
+        .context(aviso)?,
         Err(causa) => {
             let releitura = conferir_releitura(
                 catalogo,
                 pedido.alvo,
+                cookie,
                 cookie_valor,
                 pedido,
                 &Colheita::nenhuma(),

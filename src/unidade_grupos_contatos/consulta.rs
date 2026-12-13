@@ -266,13 +266,13 @@ pub(crate) fn obter(cli: &crate::Cli, args: &GrupoContato) -> anyhow::Result<()>
     let detalhes = if let Some((_, detalhes)) = detalhes {
         detalhes
     } else {
-        let (unidade, lista, _) = web::ler_listagem_via(
+        let (unidade, lista, _) = web::ler_listagem_completa(
             sessao.url_do_controle(),
             sessao.origem(),
             sessao.cookie(),
             cli.unidade.as_deref(),
             &colheita,
-            transporte::get_https,
+            &mut crate::visao_do_controle::EnvioHttps,
         )?;
         super::ofertas::guardar(&indice, &sessao, &unidade, &lista.grupos);
         obter_detalhes(

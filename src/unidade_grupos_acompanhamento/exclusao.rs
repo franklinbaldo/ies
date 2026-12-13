@@ -1,5 +1,5 @@
 //! Exclusão publicada na linha, com prévia e releitura integral do catálogo.
-use super::{Catalogo, Grupo, abrir_catalogo, criacao, reler_catalogo};
+use super::{Catalogo, Grupo, abrir_catalogo_completo, criacao, reler_catalogo_completo};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
 use crate::formulario_web::{
@@ -37,7 +37,11 @@ struct Resultado {
     excluido: bool,
 }
 
-fn preparar(catalogo: &Catalogo, grupo: &Grupo) -> anyhow::Result<SubmissaoDerivada> {
+fn preparar(
+    catalogo: &Catalogo,
+    pagina: &crate::visao_do_controle::TelaAtual,
+    grupo: &Grupo,
+) -> anyhow::Result<SubmissaoDerivada> {
     let [(ancora, chamada)] = grupo.exclusoes.as_slice() else {
         anyhow::bail!("A linha precisa oferecer uma única exclusão individual");
     };
@@ -49,7 +53,7 @@ fn preparar(catalogo: &Catalogo, grupo: &Grupo) -> anyhow::Result<SubmissaoDeriv
                 .is_some_and(|resto| resto.starts_with('\'') && resto.ends_with("');")),
         "Oferta de exclusão aponta para outro ID"
     );
-    let dom = arvore(&catalogo.html);
+    let dom = arvore(&pagina.html);
     let form = crate::formulario_web::localizar_formulario(&dom, OPERACAO.formulario)?;
     for nome in [ID, SELECIONADOS] {
         let mut controles = form.com_id(nome);
@@ -78,14 +82,14 @@ fn preparar(catalogo: &Catalogo, grupo: &Grupo) -> anyhow::Result<SubmissaoDeriv
             && criacao::consulta(&action)?.unico("acao_origem")? == criacao::LISTAR.como_na_url(),
         "A exclusão foi publicada fora do catálogo da unidade"
     );
-    let codificacao = crate::pagina_do_controle::codificacao_da_tela(&catalogo.mime)
+    let codificacao = crate::pagina_do_controle::codificacao_da_tela(&pagina.mime)
         .context("Codificação do formulário de exclusão desconhecida")?;
     Ok(derivar_submissao_com_action(
         &OPERACAO,
         &catalogo.instalacao,
         &TelaServida {
-            url: &catalogo.url,
-            html: &catalogo.html,
+            url: &pagina.url,
+            html: &pagina.html,
             codificacao,
         },
         Some(&catalogo.lista.unidade),
@@ -143,12 +147,17 @@ fn excluir_via<V: EnvioDoControle>(
     colheita: &crate::colheita_do_controle::Colheita<'_>,
     envio: &mut V,
 ) -> anyhow::Result<Resultado> {
-    let catalogo = abrir_catalogo(url_controle, origem, cookie, unidade, colheita, |url, c| {
-        envio.get(url, c)
-    })?;
+    let catalogo = abrir_catalogo_completo(url_controle, origem, cookie, unidade, colheita, envio)?;
     criacao::completo(&catalogo)?;
     let grupo = criacao::escolher(&catalogo, alvo)?;
-    let submissao = preparar(&catalogo, grupo)?;
+    let pos = catalogo
+        .lista
+        .itens
+        .iter()
+        .position(|g| g.id == grupo.id)
+        .context("Grupo ausente após paginação")?;
+    let pagina = &catalogo.paginas[catalogo.pagina_do_item[pos]];
+    let submissao = preparar(&catalogo, pagina, grupo)?;
     if confirmar {
         let aviso = "Exclusão sem confirmação por releitura. Confira o catálogo antes de repetir";
         let resposta = match tentar_submissao_via(submissao, cookie, |s, c| envio.post(s, c)) {
@@ -170,10 +179,8 @@ fn excluir_via<V: EnvioDoControle>(
             )
         });
         let releitura =
-            reler_catalogo(&catalogo, url_controle, origem, cookie, colheita, |u, c| {
-                envio.get(u, c)
-            })
-            .and_then(|depois| conferir_lista(&catalogo, &depois, &grupo.id));
+            reler_catalogo_completo(&catalogo, url_controle, origem, cookie, colheita, envio)
+                .and_then(|depois| conferir_lista(&catalogo, &depois, &grupo.id));
         if let Err(causa) = aceite {
             return Err(causa.context(format!(
                 "{aviso}. Releitura: {}",

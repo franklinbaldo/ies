@@ -1,19 +1,25 @@
 //! Seleção da rota de leitura e apresentação do resultado pela CLI.
-use super::{ACAO, ErroLista, Lista, ler};
+use super::{ACAO, ErroLista, FORM, Lista, ler_pagina_com_legenda};
 use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
 use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::{ConsultaDoControlador, menciona_acao};
 use crate::indice_local::{self, IndiceLocal};
 use crate::instalacao::Instalacao;
+use crate::paginacao_infra_lista::{PedidoPaginacao, ler_todas};
 use crate::tela_html::{HtmlServido, arvore};
+use crate::transporte::FalhaTransporte;
+#[cfg(test)]
+use crate::transporte::RespostaWeb;
 use crate::transporte::contagem::ContagemDeRequisicoes;
 use crate::transporte::envio_post::{decodificar_tela_get, ler_tela_via};
 use crate::transporte::sessao::{CookieDaSessao, ReferenciasDaSessao};
-use crate::transporte::{self, FalhaTransporte, RespostaWeb};
 use crate::url_observada::UrlHttps;
+use crate::visao_do_controle::{EnvioDoControle, EnvioHttps, TelaAtual};
 use crate::{configuracao, controle_reconhecido, relogin_cli};
 use serde_json::{json, to_value};
+#[cfg(test)]
 use std::cell::Cell;
+#[cfg(test)]
 use std::io::Read;
 
 #[derive(Debug, thiserror::Error)]
@@ -22,6 +28,7 @@ pub(super) enum ErroLeitura {
     Transporte(#[from] FalhaTransporte),
     Controle(#[from] crate::erro_web::ErroCaixa),
     Lista(#[from] ErroLista),
+    Paginacao(anyhow::Error),
     UnidadeDiferenteDaSolicitada,
     ContextoDoControleNaoReconhecido,
     MenuNaoOferecido,
@@ -32,6 +39,11 @@ pub(super) enum ErroLeitura {
 impl ErroLeitura {
     fn sessao_encerrada(&self) -> bool {
         matches!(self, Self::Transporte(erro) if erro.sessao_encerrada())
+            || matches!(self, Self::Paginacao(erro) if erro.chain().any(|causa| {
+                causa
+                    .downcast_ref::<FalhaTransporte>()
+                    .is_some_and(FalhaTransporte::sessao_encerrada)
+            }))
     }
 }
 
@@ -85,6 +97,7 @@ impl<'a> Contexto<'a> {
     }
 }
 
+#[cfg(test)]
 pub(super) fn ler_com(
     instalacao: &Instalacao,
     url_controle: &str,
@@ -94,7 +107,7 @@ pub(super) fn ler_com(
 ) -> Result<(String, Lista), ErroLeitura> {
     let (unidade, contexto, url) = menu(instalacao, url_controle, controle, esperada)?;
     let html = consultar(&url)?;
-    let resultado = ler(instalacao, &html, &unidade, &contexto)?;
+    let resultado = super::ler(instalacao, &html, &unidade, &contexto)?;
     Ok((unidade, resultado))
 }
 
@@ -135,6 +148,7 @@ pub(crate) fn link_para_indice(
         .map(|(_, _, url)| url)
 }
 
+#[cfg(test)]
 pub(super) fn ler_listagem_via<R: Read>(
     url_controle: &str,
     origem: &str,
@@ -146,6 +160,7 @@ pub(super) fn ler_listagem_via<R: Read>(
     ler_listagem_via_controle(url_controle, origem, cookie, unidade, colheita, None, get)
 }
 
+#[cfg(test)]
 fn ler_listagem_via_controle<R: Read>(
     url_controle: &str,
     origem: &str,
@@ -171,7 +186,7 @@ fn ler_listagem_via_controle<R: Read>(
                 decodificar_tela_get(&instalacao, url, requisitar(url, cookie.valor()?)?)
                     .map(|(html, _)| html)
             },
-            |html, unidade| ler(&instalacao, &html, unidade, &contexto).ok(),
+            |html, unidade| super::ler(&instalacao, &html, unidade, &contexto).ok(),
         )?
     {
         return Ok((unidade, lista, requisicoes.total_u8()));
@@ -198,6 +213,118 @@ fn ler_listagem_via_controle<R: Read>(
         },
     )?;
     Ok((unidade, lista, requisicoes.total_u8()))
+}
+
+pub(super) fn ler_listagem_completa<V: EnvioDoControle>(
+    url_controle: &str,
+    origem: &str,
+    cookie: &CookieDaSessao,
+    unidade: Option<&str>,
+    colheita: &Colheita<'_>,
+    envio: &mut V,
+) -> Result<(String, Lista, u8), ErroLeitura> {
+    ler_listagem_completa_via_controle(url_controle, origem, cookie, unidade, colheita, None, envio)
+}
+
+fn ler_listagem_completa_via_controle<V: EnvioDoControle>(
+    url_controle: &str,
+    origem: &str,
+    cookie: &CookieDaSessao,
+    unidade: Option<&str>,
+    colheita: &Colheita<'_>,
+    controle_login: Option<crate::transporte::envio_post::TelaDoControle>,
+    envio: &mut V,
+) -> Result<(String, Lista, u8), ErroLeitura> {
+    let instalacao = Instalacao::interpretar(origem).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
+    let mut requisicoes = ContagemDeRequisicoes::default();
+    let mut tentou_oferta = false;
+    let abertura = if let Some(contexto) = Contexto::do_controle(&instalacao, url_controle) {
+        colheita.tentar_lista(
+            ACAO,
+            unidade,
+            |url| {
+                tentou_oferta = true;
+                requisicoes.registrar();
+                decodificar_tela_get(&instalacao, url, envio.get(url, cookie.valor()?)?)
+                    .map(|(html, mime)| (url.to_owned(), html, mime))
+            },
+            |(url, html, mime), unidade| {
+                let (legenda, grupos) =
+                    ler_pagina_com_legenda(&instalacao, &html, unidade, &contexto).ok()?;
+                Some((
+                    TelaAtual { url, mime, html },
+                    legenda,
+                    grupos,
+                    Contexto {
+                        sistema: contexto.sistema,
+                        unidade: contexto.unidade,
+                    },
+                ))
+            },
+        )?
+    } else {
+        None
+    };
+    let (unidade, tela, legenda, grupos) = if let Some((unidade, (tela, legenda, grupos, _))) =
+        abertura
+    {
+        (unidade, tela, legenda, grupos)
+    } else {
+        let controle_login =
+            (!tentou_oferta)
+                .then_some(controle_login)
+                .flatten()
+                .filter(|controle| {
+                    menu(&controle.instalacao, &controle.url, &controle.html, unidade).is_ok()
+                });
+        let controle = match controle_login {
+            Some(controle) => controle,
+            None => ler_tela_via(url_controle, cookie, origem, |url, cookie| {
+                requisicoes.registrar();
+                envio.get(url, cookie)
+            })?,
+        };
+        colheita.colher(&controle.html, Some(&controle.mime));
+        let (unidade, contexto, url) =
+            menu(&controle.instalacao, &controle.url, &controle.html, unidade)?;
+        requisicoes.registrar();
+        let (html, mime) =
+            decodificar_tela_get(&instalacao, &url, envio.get(&url, cookie.valor()?)?)?;
+        let (legenda, grupos) = ler_pagina_com_legenda(&instalacao, &html, &unidade, &contexto)?;
+        (unidade, TelaAtual { url, mime, html }, legenda, grupos)
+    };
+    let url_inicial = tela.url.clone();
+    let contexto = Contexto::do_controle(&instalacao, &url_inicial)
+        .ok_or(ErroLeitura::ContextoDoControleNaoReconhecido)?;
+    let completa = ler_todas(
+        PedidoPaginacao {
+            acao: ACAO,
+            formulario: FORM,
+        },
+        &instalacao,
+        cookie,
+        &unidade,
+        tela,
+        legenda,
+        grupos,
+        |html| ler_pagina_com_legenda(&instalacao, html, &unidade, &contexto).map_err(Into::into),
+        |g| g.id.as_str(),
+        envio,
+    )
+    .map_err(ErroLeitura::Paginacao)?;
+    let total_observado = completa.itens.len();
+    let total_declarado = legenda.total;
+    let lista = Lista {
+        total_declarado,
+        total_observado,
+        faixa_observada: completa.faixa_observada,
+        grupos: completa.itens,
+    };
+    Ok((
+        unidade,
+        lista,
+        requisicoes.total_u8().saturating_add(completa.requisicoes),
+    ))
 }
 
 pub(crate) fn listar(unidade: Option<&str>, json_mode: bool) -> anyhow::Result<()> {
@@ -256,14 +383,14 @@ fn listar_na_sessao(
         })
         .map(|_| relogin_cli::tela_do_controle(&sessao, controle_login))
         .transpose()?;
-    let (unidade, lista, requisicoes) = ler_listagem_via_controle(
+    let (unidade, lista, requisicoes) = ler_listagem_completa_via_controle(
         sessao.url_do_controle(),
         sessao.origem(),
         sessao.cookie(),
         unidade,
         &colheita,
         controle,
-        transporte::get_https,
+        &mut EnvioHttps,
     )?;
     super::ofertas::guardar(indice, &sessao, &unidade, &lista.grupos);
     Ok((unidade, lista, requisicoes))

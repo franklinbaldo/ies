@@ -7,7 +7,7 @@ use crate::legenda::{Legenda, ler_legenda};
 use crate::tela_html::{Elemento, HtmlServido, arvore, lista_vazia_sem_tabela};
 use crate::transporte::envio_post::ler_tela_via;
 use crate::transporte::sessao::{CookieDaSessao, ReferenciasDaSessao};
-use crate::transporte::{self, FalhaTransporte, RespostaWeb};
+use crate::transporte::{FalhaTransporte, RespostaWeb};
 use anyhow::{Context, ensure};
 use serde::Serialize;
 use std::collections::HashSet;
@@ -253,6 +253,7 @@ fn abrir_lista_via<R: Read>(
     })
 }
 
+#[cfg(test)]
 fn ler_via<R: Read>(
     url_controle: &str,
     origem: &str,
@@ -290,6 +291,69 @@ fn ler_via<R: Read>(
     })
 }
 
+fn mime_da_codificacao(codificacao: Option<crate::formulario_web::CodificacaoDaTela>) -> String {
+    match codificacao {
+        Some(crate::formulario_web::CodificacaoDaTela::Iso88591) => {
+            "text/html; charset=iso-8859-1".to_owned()
+        }
+        Some(crate::formulario_web::CodificacaoDaTela::Utf8) => {
+            "text/html; charset=utf-8".to_owned()
+        }
+        None => String::new(),
+    }
+}
+
+fn ler_completo_via<V: crate::visao_do_controle::EnvioDoControle>(
+    url_controle: &str,
+    origem: &str,
+    cookie: &CookieDaSessao,
+    unidade_pedida: Option<&str>,
+    colheita: &Colheita<'_>,
+    envio: &mut V,
+) -> anyhow::Result<Lista> {
+    let unidade_pedida = unidade_pedida.map(|u| u.split_whitespace().collect::<Vec<_>>().join(" "));
+    let unidade_pedida = unidade_pedida.as_deref();
+    let mut requisicoes = 0usize;
+    let pagina = abrir_lista_via(
+        url_controle,
+        origem,
+        cookie,
+        unidade_pedida,
+        colheita,
+        |u, c| {
+            requisicoes += 1;
+            envio.get(u, c)
+        },
+    )?;
+    let (legenda, itens) = ler_pagina(&pagina.html)?;
+    let completa = crate::paginacao_infra_lista::ler_todas(
+        crate::paginacao_infra_lista::PedidoPaginacao {
+            acao: reuso::LISTAR_GRUPOS,
+            formulario: "frmGrupoBlocoLista",
+        },
+        &pagina.instalacao,
+        cookie,
+        &pagina.unidade,
+        crate::visao_do_controle::TelaAtual {
+            url: pagina.url,
+            mime: mime_da_codificacao(pagina.codificacao),
+            html: pagina.html,
+        },
+        legenda,
+        itens,
+        ler_pagina,
+        |g| g.id.as_str(),
+        envio,
+    )?;
+    Ok(Lista {
+        unidade: pagina.unidade,
+        requisicoes: requisicoes + usize::from(completa.requisicoes),
+        total_declarado: legenda.total,
+        faixa_observada: completa.faixa_observada,
+        itens: completa.itens,
+    })
+}
+
 fn conferir_unidade(html: &HtmlServido, unidade: &str) -> anyhow::Result<()> {
     ensure!(
         crate::controle_contexto::unidade_publicada_compativel(&arvore(html), unidade)?,
@@ -304,13 +368,13 @@ pub(crate) fn executar(unidade: Option<&str>, json: bool) -> anyhow::Result<()> 
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
     let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
     let colheita = Colheita::das_referencias(&indice, &sessao);
-    let lista = ler_via(
+    let lista = ler_completo_via(
         sessao.url_do_controle(),
         sessao.origem(),
         sessao.cookie(),
         unidade,
         &colheita,
-        transporte::get_https,
+        &mut crate::visao_do_controle::EnvioHttps,
     )?;
     if json {
         println!("{}", serde_json::to_string(&lista)?);
