@@ -55,6 +55,7 @@ fn rodar(
             unidade: None,
             acao,
             motivo,
+            vincular: None,
             confirmar,
         };
         executar(sessao, &pedido, indice, envio)

@@ -243,3 +243,31 @@ fn ler_linha(linha: Elemento<'_>) -> Result<Sobrestado, ErroLista> {
         vinculacao: vinculo(*vinculacao)?,
     })
 }
+
+pub(crate) enum VinculoObservado {
+    Encontrado(Option<String>),
+    AusenteEmListaCompleta,
+    ListaParcial,
+}
+
+pub(crate) fn ler_vinculo_na_lista(
+    html: &HtmlServido,
+    unidade: &str,
+    id_proc: &str,
+) -> Option<VinculoObservado> {
+    let lista = ler(html, unidade).ok()?;
+    if let Some(item) = lista
+        .sobrestados
+        .into_iter()
+        .find(|s| s.processo.id.as_str() == id_proc)
+    {
+        return Some(VinculoObservado::Encontrado(
+            item.vinculacao.map(|v| v.id.as_str().to_owned()),
+        ));
+    }
+    if lista.total_observado == lista.total_declarado {
+        Some(VinculoObservado::AusenteEmListaCompleta)
+    } else {
+        Some(VinculoObservado::ListaParcial)
+    }
+}

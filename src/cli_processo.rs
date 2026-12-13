@@ -376,6 +376,9 @@ pub(crate) enum ProcessoAcao {
         numero: crate::processo::NumeroProcesso,
         #[arg(long, value_parser = crate::processo_sobrestar::motivo_do_sobrestamento)]
         motivo: String,
+        /// NUP do processo ao qual o sobrestamento será vinculado
+        #[arg(long, value_parser = crate::processo::NumeroProcesso::novo)]
+        vincular: Option<crate::processo::NumeroProcesso>,
         #[arg(long)]
         confirmar: bool,
     },

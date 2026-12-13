@@ -33,7 +33,7 @@ pub(crate) const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
         "hdnIdProtocolos",
         "hdnIdProcedimentoDestino",
     ],
-    campos_ocultos_reescritos: &[],
+    campos_ocultos_reescritos: &["hdnIdProcedimentoDestino"],
     campos_usuario: &[
         "rdoSobrestar",
         "txtProcedimentoDestino",
@@ -46,6 +46,17 @@ pub(crate) const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
         o_que: EstadoDoProcesso::Sobrestamento,
     },
 };
+
+/// URL do AJAX `protocolo_RI1023` publicada no script de `procedimento_sobrestar`.
+pub(crate) fn url_consulta_destino(html: &str) -> Option<&str> {
+    let mut partes = html
+        .split("new infraAjaxComplementar('txtProcedimentoDestino','")
+        .skip(1);
+    let url = partes
+        .next()
+        .and_then(|p| p.split_once('\'').map(|(url, _)| url))?;
+    (partes.next().is_none() && url.starts_with("controlador_ajax.php?")).then_some(url)
+}
 
 /// Confere os controles antes de derivar um único POST.
 pub(crate) fn conferir_formulario(

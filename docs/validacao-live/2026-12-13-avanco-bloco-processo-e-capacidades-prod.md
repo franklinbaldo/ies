@@ -35,9 +35,18 @@ Ensaios nas instalações públicas de treinamento ([credenciais públicas](../i
   - `go`: PASS (`assinatura #275436`, `interno #275437`, `reuniao #275438` — prévia, `--para`, `--descricao`, idempotência, `--retirar-para` e `excluir`).
   - `unb`: `NOT_RUN` (timeout `HTTP 000`).
 
-### 2. `ies processo sobrestar --vincular NUP_DESTINO` (`rdoSobrestar=V`) — EM DESENVOLVIMENTO
+### 2. `ies processo sobrestar --vincular NUP_DESTINO` (`rdoSobrestar=V`) — CONCLUÍDA E LIBERADA EM PRODUÇÃO
 
-- **Descoberta ao vivo (`pen1`, `ufrj`, `go`):** `procedimento_sobrestar` resolve o destino via `protocolo_RI1023`, preenche `hdnIdProcedimentoDestino`, `txtProcedimentoDestino`, `txtIdentificacaoProcedimentoDestino`, redireciona por 302 para `arvore_visualizar` e publica `vinculacao` na tela `procedimento_sobrestado_listar` (`ies unidade sobrestados`).
+- **Descoberta ao vivo (`pen1`, `ufrj`, `go`):** `procedimento_sobrestar` (`frmDesentranharDocumento`) resolve o destino via `protocolo_RI1023`, preenche `hdnIdProcedimentoDestino`, `txtProcedimentoDestino`, `txtIdentificacaoProcedimentoDestino`, redireciona por 302 para `arvore_visualizar` e publica `vinculacao` na tela `procedimento_sobrestado_listar` (`ies unidade sobrestados`).
+- **Implementação e testes:** adicionada a opção `--vincular <NUP>` em `ies processo sobrestar` (com rejeição offline de autovinculação `VincularAoProprioProcesso`), resolução AJAX na prévia e na confirmação, envio de `rdoSobrestar=V`, reconciliação dupla (`arvore_visualizar` + `procedimento_sobrestado_listar` quando publicada pelo Controle), suporte no `iesei`/`anti-ies` (migração `0098_sobrestamento_vinculo.sql` + rota `procedimento_sobrestado_listar`), E2E em `tests/aies_sobrestamento_cli.rs` (`bdd_269_04_sobrestar_vinculado_e_retomar_com_releitura`), contrato em `contracts/cli/processo-sobrestar.md` e matriz em `docs/performance/matriz-requisicoes-processos-situacao.md`.
+- **Validação ao vivo (13/12/2026, sessões temporárias com dois processos descartáveis por instalação, prévia, `--confirmar`, conferência em `unidade sobrestados`, `retomar --confirmar` e `concluir --confirmar`):**
+  - `pen1`: PASS (`043688/2026-60` -> `043689/2026-12`, `reqs=9`, `vinculacao` conferida em `unidade sobrestados`).
+  - `pen2`: PASS (`98290.000205/2026-19` -> `98290.000206/2026-63`, `reqs=9`, `vinculacao` conferida em `unidade sobrestados`).
+  - `pen3`: PASS (`98390.000153/2026-52` -> `98390.000154/2026-05`, `reqs=9`, `vinculacao` conferida em `unidade sobrestados`).
+  - `pen4`: PASS (`98490.000174/2026-40` -> `98490.000175/2026-94`, `reqs=9`, `vinculacao` conferida em `unidade sobrestados`).
+  - `ufrj`: PASS (`99079.901892/2026-69` -> `99079.901893/2026-11`, `reqs=9`, `vinculacao` conferida em `unidade sobrestados`).
+  - `go`: PASS (`202611867000240` -> `202611867000241`, `reqs=9`, `vinculacao` conferida em `unidade sobrestados`).
+  - `unb`: `NOT_RUN` (timeout `HTTP 000`).
 
 ### 3. Outras capacidades em investigação
 
