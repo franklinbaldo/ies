@@ -1,5 +1,5 @@
 //! Edição do catálogo de grupos com prévia, um único POST e releitura.
-use super::{Catalogo, Grupo, abrir_catalogo, conferir_unidade, reler_catalogo};
+use super::{Catalogo, Grupo, abrir_catalogo_completo, conferir_unidade, reler_catalogo_completo};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
 use crate::consulta_do_controlador::ConsultaDoControlador;
@@ -120,9 +120,8 @@ pub(super) fn escopo(url: &str) -> anyhow::Result<(&str, &str)> {
 
 pub(super) fn completo(catalogo: &Catalogo) -> anyhow::Result<()> {
     ensure!(
-        catalogo.lista.itens.len() == catalogo.lista.total_declarado
-            && !crate::paginacao_controle::controles_de_paginacao(&catalogo.html),
-        "A operação exige um catálogo completo em uma página"
+        catalogo.lista.itens.len() == catalogo.lista.total_declarado,
+        "A operação exige um catálogo completo"
     );
     Ok(())
 }
@@ -338,9 +337,7 @@ fn editar_via<'a, V: EnvioDoControle>(
     colheita: &crate::colheita_do_controle::Colheita<'_>,
     envio: &mut V,
 ) -> anyhow::Result<Resultado<'a>> {
-    let catalogo = abrir_catalogo(url_controle, origem, cookie, unidade, colheita, |url, c| {
-        envio.get(url, c)
-    })?;
+    let catalogo = abrir_catalogo_completo(url_controle, origem, cookie, unidade, colheita, envio)?;
     completo(&catalogo)?;
     let Pedido {
         grupo,
@@ -419,14 +416,8 @@ fn editar_via<'a, V: EnvioDoControle>(
     });
     let releitura = (|| -> anyhow::Result<Catalogo> {
         let antes = escopo(&catalogo.url)?;
-        let relido = reler_catalogo(
-            &catalogo,
-            url_controle,
-            origem,
-            cookie,
-            colheita,
-            |url, c| envio.get(url, c),
-        )?;
+        let relido =
+            reler_catalogo_completo(&catalogo, url_controle, origem, cookie, colheita, envio)?;
         completo(&relido)?;
         ensure!(
             escopo(&relido.url)? == antes,

@@ -118,6 +118,7 @@ pub(crate) enum ErroConfirmacaoDaCriacao {
     NaoConfirmadoNaReleitura(#[source] ErroProcessoObter),
 }
 
+#[cfg(test)]
 pub(super) fn postar_e_verificar<T, R, P, L>(
     transporte: &mut T,
     submissao: SubmissaoDerivada,

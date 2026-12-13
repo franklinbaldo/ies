@@ -66,7 +66,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 - [Alterar propriedades cadastrais de um documento](cli/documento-alterar.md)
 - [Painel de Controle da unidade](cli/unidade-painel.md)
 
-- [`ies cadastro listar-tipos-processo`](cli/cadastro-listar-tipos-processo.md) e [`ies cadastro listar-tipos-documento`](cli/cadastro-listar-tipos-documento.md)
+- [`ies cadastro listar-tipos-processo`](cli/cadastro-listar-tipos-processo.md), [`ies cadastro listar-tipos-documento`](cli/cadastro-listar-tipos-documento.md), [`ies cadastro listar-tipos-documento-externo`](cli/cadastro-listar-tipos-documento-externo.md) e [`ies cadastro listar-hipoteses-legais`](cli/cadastro-listar-hipoteses-legais.md)
 - [`ies processo duplicar NUP --documento NUMERO [--documento NUMERO ...]`](cli/processo-duplicar.md)
 - `ies processo NUP`
 - `ies processo buscar TERMO [--pagina N]` (pesquisa Web: GET + GET + POST;
@@ -107,7 +107,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 - [`ies grupo-email criar`](cli/grupo-email-criar.md) cadastra um grupo e relê seus membros.
 - [`ies unidade listar-grupos-email`](cli/unidade-listar-grupos-email.md)
 - [`ies unidade listar-prazos`](cli/unidade-listar-prazos.md)
-- [`ies unidade desempenho`](cli/unidade-desempenho.md)
+- [`ies unidade desempenho`](cli/unidade-desempenho.md) (`--orgao`, `--tipo`, `--detalhar [--pagina|--todas]`) e [`ies base-conhecimento buscar`](cli/base-conhecimento-buscar.md) (`--pagina|--todas`, `--abrir`)
   (`listar-prazos` aceita `--pagina` e `--todas`)
 - [`ies unidade listar-acompanhamentos`](cli/unidade-listar-acompanhamentos.md)
 - [`ies grupo-acompanhamento excluir`](cli/grupo-acompanhamento-excluir.md)

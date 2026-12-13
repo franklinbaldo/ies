@@ -81,15 +81,18 @@ pub(crate) fn acrescentar_menu(
     resposta
 }
 
-fn lista(unidade: &str, itens: &[Registro]) -> Resposta {
+fn lista(unidade: &str, itens: &[Registro], indice: usize) -> Resposta {
     let listar = escapar(&url(LISTAR, ""));
     let excluir = url(EXCLUIR, &format!("acao_origem={LISTAR}&"));
     let novo = escapar(&url(
         CADASTRAR,
         &format!("acao_origem={LISTAR}&acao_retorno={LISTAR}&"),
     ));
-    let n = itens.len();
-    let palavra = if n == 1 { "registro" } else { "registros" };
+    let total = itens.len();
+    let (inicio, fim) = crate::infra_paginacao::intervalo(total, indice);
+    let tamanho = fim - inicio;
+    let legenda =
+        crate::infra_paginacao::legenda("Lista de Textos Padrão da Unidade", total, inicio, fim);
     let mut corpo = format!(
         r#"<html><head><script>
         function acaoExcluir(id,desc){{
@@ -102,7 +105,7 @@ fn lista(unidade: &str, itens: &[Registro]) -> Resposta {
         </script></head><body><a id='lnkInfraUnidade'>{}</a>
         <button id='btnNovo' type='button' onclick="location.href='{novo}'">Novo</button>
         <form id='frmTextoPadraoInternoLista' method='post' action='{listar}'>
-        <table><caption>Lista de Textos Padrão da Unidade ({n} {palavra}):</caption>
+        <table><caption>{legenda}</caption>
         <tr><th></th><th>ID</th><th>Nome</th><th>Descrição</th><th>Ações</th></tr>"#,
         escapar(unidade)
     );
@@ -111,7 +114,7 @@ fn lista(unidade: &str, itens: &[Registro]) -> Resposta {
         nome,
         descricao,
         conteudo,
-    } in itens
+    } in &itens[inicio..fim]
     {
         let consulta = escapar(&url(
             CONSULTAR,
@@ -144,12 +147,13 @@ fn lista(unidade: &str, itens: &[Registro]) -> Resposta {
     write!(
         corpo,
         "</table><input type='hidden' id='hdnInfraTipoPagina' name='hdnInfraTipoPagina' value='1'>
-        <input type='hidden' id='hdnInfraNroItens' name='hdnInfraNroItens' value='{n}'>
+        <input type='hidden' id='hdnInfraNroItens' name='hdnInfraNroItens' value='{tamanho}'>
         <input type='hidden' id='hdnInfraItemId' name='hdnInfraItemId' value=''>
-        <input type='hidden' id='hdnInfraItensSelecionados' name='hdnInfraItensSelecionados' value=''>
-        </form></body></html>"
+        <input type='hidden' id='hdnInfraItensSelecionados' name='hdnInfraItensSelecionados' value=''>"
     )
     .expect("String");
+    crate::infra_paginacao::controles(&mut corpo, total, indice);
+    corpo.push_str("</form></body></html>");
     html(corpo)
 }
 
@@ -312,7 +316,12 @@ pub(crate) fn responder(
         return Resposta::nova(Estado::DadosInsuficientes);
     }
     match (metodo, parametro_unico(alvo, "acao")) {
-        ("GET", Some(LISTAR)) => lista(e.unidade, &itens),
+        ("GET" | "POST", Some(LISTAR)) => {
+            match crate::infra_paginacao::pagina_do_pedido(metodo, corpo, itens.len()) {
+                Some(indice) => lista(e.unidade, &itens, indice),
+                None => Resposta::nova(Estado::RequisicaoInvalida),
+            }
+        }
         ("GET", Some(CADASTRAR)) => formulario(e.unidade, CADASTRAR, None),
         ("POST", Some(EXCLUIR)) => excluir(banco, &e, corpo),
         ("POST", Some(acao @ (CADASTRAR | ALTERAR))) => gravar(banco, &e, corpo, acao),

@@ -364,7 +364,7 @@ pub(super) fn ler_todas_paginas<V: EnvioDoControle>(
         guardada,
     } = aberta;
     let total = lista.lista.total_declarado;
-    let Some(faixa_inicial) = lista.lista.faixa_observada.clone() else {
+    let Some(faixa_inicial) = lista.lista.faixa_observada else {
         return Ok(lista.lista);
     };
     if faixa_inicial.inicio == 1 && faixa_inicial.fim == total {

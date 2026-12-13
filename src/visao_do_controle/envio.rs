@@ -114,6 +114,30 @@ impl<V: EnvioDoControle> EnvioDoControle for EnvioContado<V> {
     }
 }
 
+impl<V: EnvioDoControle + ?Sized> EnvioDoControle for &mut V {
+    type Corpo = V::Corpo;
+
+    fn post(
+        &mut self,
+        submissao: SubmissaoDerivada,
+        cookie: &str,
+    ) -> Result<RespostaDoPost<Self::Corpo>, FalhaTransporte> {
+        (**self).post(submissao, cookie)
+    }
+
+    fn get(
+        &mut self,
+        url: &str,
+        cookie: &str,
+    ) -> Result<RespostaWeb<Self::Corpo>, FalhaTransporte> {
+        (**self).get(url, cookie)
+    }
+
+    fn colher_controle(&mut self, html: &crate::tela_html::HtmlServido, mime: Option<&str>) {
+        (**self).colher_controle(html, mime);
+    }
+}
+
 /// O que um POST da troca de visão produz em caso de 302.
 #[derive(Clone, Copy)]
 pub(super) enum Redirecionado {

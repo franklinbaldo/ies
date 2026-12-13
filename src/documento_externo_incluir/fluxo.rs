@@ -283,31 +283,27 @@ fn recarregar_tipo<V: EnvioDoProcesso>(
     Ok(recarregado)
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn preparar_previa_com_opcoes<V: EnvioDoProcesso>(
+pub(crate) struct CadastroInicial {
+    pub(crate) unidade: String,
+    pub(crate) cookie: crate::transporte::sessao::CookieLido,
+    pub(crate) destino: String,
+    pub(crate) html: crate::tela_html::HtmlServido,
+    pub(crate) mime: String,
+    pub(crate) arvore: crate::arvore_processo::ArvoreLida,
+    pub(crate) endereco_da_arvore: Option<crate::arvore_processo::EnderecoDaArvore>,
+}
+
+pub(crate) fn abrir_cadastro_inicial<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
     nup: &NumeroProcesso,
     unidade_pedida: Option<&str>,
-    tipo: &str,
-    pdf: &PdfLocal,
-    acesso: NivelAcessoExterno<'_>,
-    opcoes: OpcoesCadastro<'_>,
     indice: &IndiceLocal,
-    envio: &mut V,
-) -> Result<CadastroPreparado, ErroIncluirExterno> {
-    validar_opcoes_externas(opcoes)?;
-    if acesso.hipotese_legal.is_some() && acesso.nivel != crate::dominio::NivelDeCriacao::Restrito {
-        return Err(ErroIncluirExterno::HipoteseExigeNivelRestrito);
-    }
+    rede: &mut Contador<'_, V>,
+) -> Result<CadastroInicial, ErroIncluirExterno> {
     let instalacao =
         Instalacao::interpretar(sessao.origem).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
-    let mut rede = Contador::novo(envio);
-    let (aberto, acoes) = abrir_para_escrever(
-        sessao,
-        &leitura(nup, unidade_pedida, true),
-        indice,
-        &mut rede,
-    )?;
+    let (aberto, acoes) =
+        abrir_para_escrever(sessao, &leitura(nup, unidade_pedida, true), indice, rede)?;
     let unidade = aberto
         .unidade
         .ok_or(ErroIncluirExterno::UnidadeNaoPublicada)?;
@@ -318,7 +314,7 @@ pub(crate) fn preparar_previa_com_opcoes<V: EnvioDoProcesso>(
     }
     let link = acoes.incluir?.ok_or(ErroIncluirExterno::LinkNaoPublicado)?;
     let cookie = acoes.cookie.clone();
-    let (lista, mime_lista) = obter_tela(&mut rede, &cookie, link.as_str())?;
+    let (lista, mime_lista) = obter_tela(rede, &cookie, link.as_str())?;
     let id_procedimento = &aberto.arvore.processo.id;
     let destino = match escolher_externo(&lista).map_err(ErroIncluirExterno::EscolhaNaoConferida)? {
         EscolhaExterna::Url(relativo) => conferir_destino(&instalacao, &relativo, id_procedimento)?,
@@ -352,7 +348,43 @@ pub(crate) fn preparar_previa_com_opcoes<V: EnvioDoProcesso>(
             )?
         }
     };
-    let (cadastro, mime_cadastro) = obter_tela(&mut rede, &cookie, &destino)?;
+    let (html, mime) = obter_tela(rede, &cookie, &destino)?;
+    Ok(CadastroInicial {
+        unidade,
+        cookie,
+        destino,
+        html,
+        mime,
+        arvore: aberto.arvore,
+        endereco_da_arvore: acoes.endereco_da_arvore,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn preparar_previa_com_opcoes<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    nup: &NumeroProcesso,
+    unidade_pedida: Option<&str>,
+    tipo: &str,
+    pdf: &PdfLocal,
+    acesso: NivelAcessoExterno<'_>,
+    opcoes: OpcoesCadastro<'_>,
+    indice: &IndiceLocal,
+    envio: &mut V,
+) -> Result<CadastroPreparado, ErroIncluirExterno> {
+    validar_opcoes_externas(opcoes)?;
+    if acesso.hipotese_legal.is_some() && acesso.nivel != crate::dominio::NivelDeCriacao::Restrito {
+        return Err(ErroIncluirExterno::HipoteseExigeNivelRestrito);
+    }
+    let instalacao =
+        Instalacao::interpretar(sessao.origem).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
+    let mut rede = Contador::novo(envio);
+    let inicial = abrir_cadastro_inicial(sessao, nup, unidade_pedida, indice, &mut rede)?;
+    let unidade = inicial.unidade;
+    let cookie = inicial.cookie;
+    let destino = inicial.destino;
+    let cadastro = inicial.html;
+    let mime_cadastro = inicial.mime;
     let id_tipo =
         identificar_tipo(&cadastro, tipo).map_err(ErroIncluirExterno::TipoNaoOferecido)?;
     let codificacao =
@@ -404,7 +436,7 @@ pub(crate) fn preparar_previa_com_opcoes<V: EnvioDoProcesso>(
     } else {
         None
     };
-    let foto_antes = FotoProcesso::da_arvore(&aberto.arvore);
+    let foto_antes = FotoProcesso::da_arvore(&inicial.arvore);
     let previa = PreviaExterna {
         unidade,
         id_tipo: observado.id_tipo.clone(),
@@ -423,7 +455,7 @@ pub(crate) fn preparar_previa_com_opcoes<V: EnvioDoProcesso>(
         html_cadastro: recarregado,
         codificacao,
         foto_antes,
-        endereco_da_arvore: acoes.endereco_da_arvore,
+        endereco_da_arvore: inicial.endereco_da_arvore,
         id_hipotese_legal,
     })
 }

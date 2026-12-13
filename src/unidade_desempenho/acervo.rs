@@ -98,12 +98,20 @@ fn replay_original_unidade_desempenho() {
                 ate: data_da_cli("30/09/2026").unwrap(),
                 concluidos,
             };
+            let consulta = ConsultaDesempenho {
+                periodo,
+                orgao: None,
+                tipos: &[],
+                detalhar: false,
+                pagina: None,
+                todas: false,
+            };
             let resultado = ler_via(
                 url,
                 &instalacao.url_base(),
                 &cookie,
                 None,
-                periodo,
+                &consulta,
                 &colheita,
                 &mut roteiro,
             )
@@ -117,7 +125,7 @@ fn replay_original_unidade_desempenho() {
                 &instalacao.url_base(),
                 &cookie,
                 None,
-                periodo,
+                &consulta,
                 &colheita,
                 &mut roteiro,
             )

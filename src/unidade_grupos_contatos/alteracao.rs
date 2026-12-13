@@ -277,10 +277,13 @@ fn alterar<'a, V: EnvioDoControle>(
     let contexto = web::Contexto::do_controle(&antes.instalacao, &antes.url)
         .context("CatalogoDeContatosSemContexto")?;
     let grupo = recibo::encontrar_grupo(&antes, &alteracao.id)?;
+    let (tela_alvo, _) = antes
+        .pagina_do(&grupo.id)
+        .context("GrupoDeContatosAusenteNaUnidade")?;
     let url = oferta(
         &antes.instalacao,
-        &antes.url,
-        &antes.html,
+        &tela_alvo.url,
+        &tela_alvo.html,
         &grupo.id,
         &contexto,
     )?;

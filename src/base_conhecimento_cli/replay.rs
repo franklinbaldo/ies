@@ -1,4 +1,5 @@
 use super::*;
+use crate::transporte::RespostaWeb;
 use std::{fs, io::Cursor, path::Path};
 
 fn tela(pasta: &Path, arquivo: &str) -> HtmlServido {

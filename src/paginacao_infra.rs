@@ -137,7 +137,7 @@ fn validar_forma_paginada<T>(
     let dom = arvore(&tela.html);
     let form = crate::formulario_web::localizar_formulario(&dom, operacao.formulario)?;
     let indice = indice_atual(form)?.context("Paginação sem hdnInfraPaginaAtual")?;
-    let faixa = legenda.faixa.clone().context("Paginação sem faixa")?;
+    let faixa = legenda.faixa.context("Paginação sem faixa")?;
     ensure!(
         faixa.inicio > 0
             && faixa.fim >= faixa.inicio
@@ -263,7 +263,7 @@ fn ir_para_indice<R: Read, T>(
         } else {
             atual.indice - 1
         };
-        let anterior_faixa = atual.faixa.clone();
+        let anterior_faixa = atual.faixa;
         let indice_antes = atual.indice;
         let seguinte = mover_pagina(ctx, &atual, proximo, ler_pagina, post)?;
         if proximo == indice_antes + 1 {
@@ -401,7 +401,7 @@ pub(crate) fn coletar_alcance<R: Read, T>(
                     break;
                 }
                 let proximo = atual.indice + 1;
-                let faixa_antes = atual.faixa.clone();
+                let faixa_antes = atual.faixa;
                 let seguinte = mover_pagina(&ctx, &atual, proximo, &mut ler_pagina, &mut post)?;
                 ensure!(
                     faixa_antes.fim.checked_add(1) == Some(seguinte.faixa.inicio),

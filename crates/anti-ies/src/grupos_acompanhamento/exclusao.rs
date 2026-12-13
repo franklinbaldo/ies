@@ -29,7 +29,9 @@ fn id_individual(corpo: &str) -> Option<&str> {
     let total = campo_unico(&campos, "hdnInfraNroItens")?
         .parse::<usize>()
         .ok()?;
-    if campos.len() != 4
+    let ok_campos = campos.len() == 4
+        || (campos.len() == 5 && campo_unico(&campos, "hdnInfraPaginaAtual").is_some());
+    if !ok_campos
         || total == 0
         || campo_unico(&campos, "hdnInfraTipoPagina") != Some("1")
         || campo_unico(&campos, "hdnInfraItensSelecionados") != Some("")

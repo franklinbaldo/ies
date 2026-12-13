@@ -111,7 +111,11 @@ pub fn disponivel(
     unidade: &str,
 ) -> rusqlite::Result<bool> {
     banco.query_row(
-        "SELECT EXISTS(SELECT 1 FROM sim_desempenho_observado WHERE origem=?1 AND cenario=?2 AND unidade=?3)",
+        "SELECT EXISTS(
+            SELECT 1 FROM sim_desempenho_observado WHERE origem=?1 AND cenario=?2 AND unidade=?3
+            UNION ALL
+            SELECT 1 FROM sim_desempenho_consulta WHERE origem=?1 AND cenario=?2 AND unidade=?3
+        )",
         params![instalacao.url_base(), cenario, unidade],
         |linha| linha.get(0),
     )
@@ -155,6 +159,344 @@ pub fn ler(
         })
     })?;
     itens.collect::<rusqlite::Result<Vec<_>>>().map(Some)
+}
+
+pub struct Orgao {
+    pub valor: String,
+    pub sigla: String,
+}
+
+pub struct TipoCatalogo {
+    pub id_tipo: String,
+    pub descricao: String,
+}
+
+pub struct ItemComDetalhe {
+    pub tipo: String,
+    pub quantidade: u32,
+    pub tempo_medio: String,
+    pub id_estatisticas: Option<String>,
+    pub id_tipo_procedimento: Option<String>,
+}
+
+pub struct LinhaDetalhe {
+    pub processo: String,
+    pub id_procedimento: String,
+    pub abertura: String,
+    pub conclusao: String,
+    pub tempo: String,
+}
+
+/// Registra opções de órgão para `selOrgao` na consulta de desempenho.
+///
+/// # Errors
+/// Propaga falhas SQLite.
+pub fn registrar_orgaos(
+    banco: &mut Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    unidade: &str,
+    orgaos: &[Orgao],
+) -> rusqlite::Result<()> {
+    let tx = banco.transaction()?;
+    let origem = instalacao.url_base();
+    tx.execute(
+        "DELETE FROM sim_desempenho_orgao WHERE origem=?1 AND cenario=?2 AND unidade=?3",
+        params![origem, cenario, unidade],
+    )?;
+    for (idx, orgao) in orgaos.iter().enumerate() {
+        let pos = i64::try_from(idx).map_err(|_| rusqlite::Error::InvalidQuery)?;
+        tx.execute(
+            "INSERT INTO sim_desempenho_orgao (origem, cenario, unidade, valor, sigla, posicao) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![origem, cenario, unidade, orgao.valor, orgao.sigla, pos],
+        )?;
+    }
+    tx.commit()
+}
+
+/// Lê os órgãos registrados para a unidade.
+///
+/// # Errors
+/// Propaga falhas SQLite.
+pub fn ler_orgaos(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    unidade: &str,
+) -> rusqlite::Result<Vec<Orgao>> {
+    let mut stmt = banco.prepare(
+        "SELECT valor, sigla FROM sim_desempenho_orgao WHERE origem=?1 AND cenario=?2 AND unidade=?3 ORDER BY posicao",
+    )?;
+    let linhas = stmt.query_map(params![instalacao.url_base(), cenario, unidade], |linha| {
+        Ok(Orgao {
+            valor: linha.get(0)?,
+            sigla: linha.get(1)?,
+        })
+    })?;
+    linhas.collect()
+}
+
+/// Registra catálogo de tipos de processo para o autocompletar de desempenho.
+///
+/// # Errors
+/// Propaga falhas SQLite.
+pub fn registrar_tipos_catalogo(
+    banco: &mut Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    tipos: &[TipoCatalogo],
+) -> rusqlite::Result<()> {
+    let tx = banco.transaction()?;
+    let origem = instalacao.url_base();
+    tx.execute(
+        "DELETE FROM sim_desempenho_tipo_catalogo WHERE origem=?1 AND cenario=?2",
+        params![origem, cenario],
+    )?;
+    for tipo in tipos {
+        tx.execute(
+            "INSERT INTO sim_desempenho_tipo_catalogo (origem, cenario, id_tipo, descricao) VALUES (?1, ?2, ?3, ?4)",
+            params![origem, cenario, tipo.id_tipo, tipo.descricao],
+        )?;
+    }
+    tx.commit()
+}
+
+/// Busca tipos no catálogo de autocompletar de desempenho.
+///
+/// # Errors
+/// Propaga falhas SQLite.
+pub fn buscar_tipos_catalogo(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    termo: &str,
+) -> rusqlite::Result<Vec<TipoCatalogo>> {
+    let mut stmt = banco.prepare(
+        "SELECT id_tipo, descricao FROM sim_desempenho_tipo_catalogo WHERE origem=?1 AND cenario=?2 ORDER BY id_tipo",
+    )?;
+    let padrao = termo.trim().to_lowercase();
+    let linhas = stmt.query_map(params![instalacao.url_base(), cenario], |linha| {
+        Ok(TipoCatalogo {
+            id_tipo: linha.get(0)?,
+            descricao: linha.get(1)?,
+        })
+    })?;
+    let mut saida = Vec::new();
+    for item in linhas {
+        let item = item?;
+        if padrao.is_empty()
+            || item.id_tipo.eq_ignore_ascii_case(&padrao)
+            || item.descricao.to_lowercase().contains(&padrao)
+        {
+            saida.push(item);
+        }
+    }
+    Ok(saida)
+}
+
+/// Registra consulta de desempenho com filtros (`selOrgao` e `hdnTiposProcedimento`) e referências de detalhe.
+///
+/// # Errors
+/// Propaga falhas SQLite e critérios inválidos.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Chave da consulta de desempenho inclui filtros de órgão e tipos"
+)]
+pub fn registrar_filtrado(
+    banco: &mut Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    unidade: &str,
+    periodo: Periodo<'_>,
+    orgao: &str,
+    tipos_hdn: &str,
+    itens: &[ItemComDetalhe],
+) -> rusqlite::Result<()> {
+    if !periodo.valido()
+        || itens
+            .iter()
+            .any(|item| item.tipo.trim().is_empty() || item.tempo_medio.trim().is_empty())
+    {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    let tx = banco.transaction()?;
+    let origem = instalacao.url_base();
+    tx.execute(
+        "INSERT OR REPLACE INTO sim_desempenho_consulta (origem, cenario, unidade, de, ate, concluidos, orgao, tipos_hdn)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![
+            origem,
+            cenario,
+            unidade,
+            periodo.de,
+            periodo.ate,
+            periodo.concluidos,
+            orgao,
+            tipos_hdn,
+        ],
+    )?;
+    tx.execute(
+        "DELETE FROM sim_desempenho_consulta_item WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND de=?4 AND ate=?5 AND concluidos=?6 AND orgao=?7 AND tipos_hdn=?8",
+        params![
+            origem,
+            cenario,
+            unidade,
+            periodo.de,
+            periodo.ate,
+            periodo.concluidos,
+            orgao,
+            tipos_hdn,
+        ],
+    )?;
+    for (idx, item) in itens.iter().enumerate() {
+        let pos = i64::try_from(idx).map_err(|_| rusqlite::Error::InvalidQuery)?;
+        tx.execute(
+            "INSERT INTO sim_desempenho_consulta_item (origem, cenario, unidade, de, ate, concluidos, orgao, tipos_hdn, posicao, tipo, quantidade, tempo_medio, id_estatisticas, id_tipo_procedimento)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+            params![
+                origem,
+                cenario,
+                unidade,
+                periodo.de,
+                periodo.ate,
+                periodo.concluidos,
+                orgao,
+                tipos_hdn,
+                pos,
+                item.tipo,
+                item.quantidade,
+                item.tempo_medio,
+                item.id_estatisticas,
+                item.id_tipo_procedimento,
+            ],
+        )?;
+    }
+    tx.commit()
+}
+
+/// Lê consulta de desempenho filtrada por órgão e tipos.
+///
+/// # Errors
+/// Propaga falhas SQLite.
+pub fn ler_filtrado(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    unidade: &str,
+    periodo: Periodo<'_>,
+    orgao: &str,
+    tipos_hdn: &str,
+) -> rusqlite::Result<Option<Vec<ItemComDetalhe>>> {
+    let chave = params![
+        instalacao.url_base(),
+        cenario,
+        unidade,
+        periodo.de,
+        periodo.ate,
+        periodo.concluidos,
+        orgao,
+        tipos_hdn,
+    ];
+    let conhecido: bool = banco.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sim_desempenho_consulta WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND de=?4 AND ate=?5 AND concluidos=?6 AND orgao=?7 AND tipos_hdn=?8)",
+        chave,
+        |linha| linha.get(0),
+    )?;
+    if !conhecido {
+        return Ok(None);
+    }
+    let mut stmt = banco.prepare(
+        "SELECT tipo, quantidade, tempo_medio, id_estatisticas, id_tipo_procedimento
+         FROM sim_desempenho_consulta_item
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND de=?4 AND ate=?5 AND concluidos=?6 AND orgao=?7 AND tipos_hdn=?8
+         ORDER BY posicao",
+    )?;
+    let itens = stmt.query_map(chave, |linha| {
+        Ok(ItemComDetalhe {
+            tipo: linha.get(0)?,
+            quantidade: linha.get(1)?,
+            tempo_medio: linha.get(2)?,
+            id_estatisticas: linha.get(3)?,
+            id_tipo_procedimento: linha.get(4)?,
+        })
+    })?;
+    itens.collect::<rusqlite::Result<Vec<_>>>().map(Some)
+}
+
+/// Registra as linhas do modal `estatisticas_detalhar_desempenho`.
+///
+/// # Errors
+/// Propaga falhas SQLite.
+pub fn registrar_detalhes(
+    banco: &mut Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    id_estatisticas: &str,
+    id_tipo_procedimento: &str,
+    linhas: &[LinhaDetalhe],
+) -> rusqlite::Result<()> {
+    let tx = banco.transaction()?;
+    let origem = instalacao.url_base();
+    tx.execute(
+        "DELETE FROM sim_desempenho_detalhe WHERE origem=?1 AND cenario=?2 AND id_estatisticas=?3 AND id_tipo_procedimento=?4",
+        params![origem, cenario, id_estatisticas, id_tipo_procedimento],
+    )?;
+    for (idx, linha) in linhas.iter().enumerate() {
+        let pos = i64::try_from(idx).map_err(|_| rusqlite::Error::InvalidQuery)?;
+        tx.execute(
+            "INSERT INTO sim_desempenho_detalhe (origem, cenario, id_estatisticas, id_tipo_procedimento, posicao, processo, id_procedimento, abertura, conclusao, tempo)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            params![
+                origem,
+                cenario,
+                id_estatisticas,
+                id_tipo_procedimento,
+                pos,
+                linha.processo,
+                linha.id_procedimento,
+                linha.abertura,
+                linha.conclusao,
+                linha.tempo,
+            ],
+        )?;
+    }
+    tx.commit()
+}
+
+/// Lê linhas de detalhamento de uma combinação `id_estatisticas` / `id_tipo_procedimento`.
+///
+/// # Errors
+/// Propaga falhas SQLite.
+pub fn ler_detalhes(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    id_estatisticas: &str,
+    id_tipo_procedimento: &str,
+) -> rusqlite::Result<Option<Vec<LinhaDetalhe>>> {
+    let chave = params![
+        instalacao.url_base(),
+        cenario,
+        id_estatisticas,
+        id_tipo_procedimento
+    ];
+    let mut stmt = banco.prepare(
+        "SELECT processo, id_procedimento, abertura, conclusao, tempo
+         FROM sim_desempenho_detalhe
+         WHERE origem=?1 AND cenario=?2 AND id_estatisticas=?3 AND id_tipo_procedimento=?4
+         ORDER BY posicao",
+    )?;
+    let linhas = stmt.query_map(chave, |linha| {
+        Ok(LinhaDetalhe {
+            processo: linha.get(0)?,
+            id_procedimento: linha.get(1)?,
+            abertura: linha.get(2)?,
+            conclusao: linha.get(3)?,
+            tempo: linha.get(4)?,
+        })
+    })?;
+    let vec: Vec<_> = linhas.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok((!vec.is_empty()).then_some(vec))
 }
 
 #[cfg(test)]

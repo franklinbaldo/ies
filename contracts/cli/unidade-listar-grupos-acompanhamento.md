@@ -11,8 +11,10 @@ O comando consulta o Controle, abre Acompanhamento Especial e segue
 o destino publicado no botão **Listar Grupos**. As três requisições são GETs.
 
 Use `--json` para obter a unidade, o total declarado pelo SEI e o ID
-e nome de cada grupo da página. Quando a legenda publica um intervalo,
-a saída inclui `faixa_observada`.
+e nome de cada grupo. Quando a tabela é paginada pelo SEI, o IES
+percorre todas as páginas por `hdnInfraPaginaAtual`, restaura a página
+inicial e publica `faixa_observada` cobrindo o intervalo completo; as
+operações de cadastro, alteração e exclusão também operam sobre todas as páginas.
 
 A bancada projeta a lista a partir dos grupos semeados no SQLite da unidade.
 Os replays originais cobrem uma página com registros em cada instalação.

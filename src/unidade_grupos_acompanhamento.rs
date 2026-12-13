@@ -17,7 +17,10 @@ use std::io::Read;
 mod criacao;
 #[path = "unidade_grupos_acompanhamento/exclusao.rs"]
 mod exclusao;
+#[path = "unidade_grupos_acompanhamento/paginacao.rs"]
+mod paginacao;
 pub(crate) use criacao::{GrupoAcompanhamento, criar};
+use paginacao::{abrir_catalogo_completo, reler_catalogo_completo};
 
 const LISTAR_ACOMPANHAMENTOS: AcaoDoSei = AcaoDoSei::AcompanhamentoListar;
 const LISTAR_GRUPOS: AcaoDoSei = AcaoDoSei::GrupoAcompanhamentoListar;
@@ -209,6 +212,8 @@ struct Catalogo {
     html: HtmlServido,
     mime: String,
     lista: Lista,
+    paginas: Vec<crate::visao_do_controle::TelaAtual>,
+    pagina_do_item: Vec<usize>,
 }
 
 fn montar_catalogo(
@@ -222,6 +227,12 @@ fn montar_catalogo(
     if escopo_dos_grupos(&tela, &unidade).is_some() {
         colheita.guardar_menu_contextual(LISTAR_GRUPOS, &tela.url, &unidade);
     }
+    let n = itens.len();
+    let pagina = crate::visao_do_controle::TelaAtual {
+        url: tela.url.clone(),
+        mime: tela.mime.clone(),
+        html: tela.html.clone(),
+    };
     let lista = Lista {
         unidade,
         total_declarado: legenda.total,
@@ -235,6 +246,8 @@ fn montar_catalogo(
         html: tela.html,
         mime: tela.mime,
         lista,
+        paginas: vec![pagina],
+        pagina_do_item: vec![0; n],
     })
 }
 
@@ -491,6 +504,7 @@ fn tentar_catalogo_guardado<R: Read>(
         .map(|(_, catalogo)| catalogo))
 }
 
+#[cfg(test)]
 fn ler_via<R: Read>(
     url_controle: &str,
     origem: &str,
@@ -508,14 +522,15 @@ pub(super) fn executar(unidade: Option<&str>, json: bool) -> anyhow::Result<()> 
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
     let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
     let colheita = Colheita::das_referencias(&indice, &sessao);
-    let lista = ler_via(
+    let lista = abrir_catalogo_completo(
         sessao.url_do_controle(),
         sessao.origem(),
         sessao.cookie(),
         unidade,
         &colheita,
-        transporte::get_https,
-    )?;
+        &mut crate::visao_do_controle::EnvioHttps,
+    )?
+    .lista;
     if json {
         println!("{}", serde_json::to_string(&lista)?);
     } else {

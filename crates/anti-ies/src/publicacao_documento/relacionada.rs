@@ -30,18 +30,34 @@ fn contem_parametro(alvo: &str, nome: &str) -> bool {
 }
 
 fn conferir_cadastro(corpo: &str, processo: &str) -> Option<(String, String, String)> {
-    let campos = [
-        ("hdnIdProcedimento", processo),
-        ("hdnFlagDocumentoCadastro", "2"),
-        ("rdoNivelAcesso", "0"),
-        ("rdoTextoInicial", "N"),
-    ];
-    if corpo.split('&').count() != 7
-        || !campos
-            .iter()
-            .all(|(nome, valor)| campo_formulario_unico(corpo, nome).as_deref() == Some(*valor))
+    if campo_formulario_unico(corpo, "hdnIdProcedimento").as_deref() != Some(processo)
+        || campo_formulario_unico(corpo, "hdnFlagDocumentoCadastro").as_deref() != Some("2")
     {
         return None;
+    }
+    let permitidos = [
+        "hdnIdProcedimento",
+        "hdnFlagDocumentoCadastro",
+        "hdnIdDocumento",
+        "hdnIdSerie",
+        "txtDescricao",
+        "txtNumero",
+        "txtNomeArvore",
+        "txaObservacoes",
+        "rdoNivelAcesso",
+        "selHipoteseLegal",
+        "rdoTextoInicial",
+        "txtTextoPadrao",
+        "hdnIdTextoPadrao",
+        "txtProtocoloDocumentoTextoBase",
+        "hdnIdDocumentoTextoBase",
+    ];
+    let mut vistos = std::collections::HashSet::new();
+    for par in corpo.split('&') {
+        let (nome, _) = par.split_once('=')?;
+        if !permitidos.contains(&nome) || !vistos.insert(nome) {
+            return None;
+        }
     }
     let documento = campo_formulario_unico(corpo, "hdnIdDocumento").filter(|id| decimal(id))?;
     let serie = campo_formulario_unico(corpo, "hdnIdSerie").filter(|id| decimal(id))?;
@@ -100,6 +116,16 @@ pub(crate) fn responder(
             let Some((documento, serie, descricao)) = conferir_cadastro(corpo, processo) else {
                 return Resposta::nova(Estado::RequisicaoInvalida);
             };
+            let Some((nivel, hipotese_escolhida)) =
+                crate::documentos::hipotese::extrair_do_post(corpo)
+            else {
+                return Resposta::nova(Estado::RequisicaoInvalida);
+            };
+            if let Err(estado) = crate::documentos::trabalho::validar_texto_inicial(
+                corpo, banco, instalacao, cenario,
+            ) {
+                return Resposta::nova(estado);
+            }
             match crate::documento_cancelar::estado(
                 banco, instalacao, cenario, &documento, processo,
             ) {
@@ -113,10 +139,50 @@ pub(crate) fn responder(
                 descricao: &descricao,
             };
             match modelo::criar(banco, instalacao, cenario, processo, cadastro) {
-                Ok(Some(criado)) => Resposta::redirecionar(format!(
-                    "{}&atualizar_arvore=1",
-                    url("arvore_visualizar", GERAR, processo, &criado.id.to_string())
-                )),
+                Ok(Some(criado)) => {
+                    let hipotese_ref = hipotese_escolhida
+                        .as_ref()
+                        .map(|(h_id, h_nome)| (h_id.as_str(), *h_nome));
+                    if iesei::documento_nivel::gravar(
+                        banco,
+                        instalacao,
+                        cenario,
+                        'I',
+                        criado.id,
+                        nivel,
+                        hipotese_ref,
+                    )
+                    .is_err()
+                    {
+                        return Resposta::nova(Estado::DadosInsuficientes);
+                    }
+                    let nome_na_arvore =
+                        campo_formulario_unico(corpo, "txtNomeArvore").unwrap_or_default();
+                    let observacoes = campo_formulario_unico(corpo, "txaObservacoes")
+                        .unwrap_or_default()
+                        .replace("\r\n", "\n");
+                    if (!nome_na_arvore.is_empty() || !observacoes.is_empty())
+                        && iesei::documentos_simulados::alterar_cadastro(
+                            banco,
+                            instalacao,
+                            cenario,
+                            processo,
+                            criado.id,
+                            &descricao,
+                            &iesei::documentos_simulados::CadastroDocumento {
+                                nome_na_arvore,
+                                observacoes,
+                            },
+                        )
+                        .is_err()
+                    {
+                        return Resposta::nova(Estado::DadosInsuficientes);
+                    }
+                    Resposta::redirecionar(format!(
+                        "{}&atualizar_arvore=1",
+                        url("arvore_visualizar", GERAR, processo, &criado.id.to_string())
+                    ))
+                }
                 Ok(None) => Resposta::nova(Estado::NaoEncontrado),
                 Err(erro) => erros_de_modelo(&erro),
             }

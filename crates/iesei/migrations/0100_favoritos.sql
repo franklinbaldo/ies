@@ -12,4 +12,4 @@ CREATE TABLE sim_favorito (
     PRIMARY KEY (origem, cenario, unidade, id_favorito)
 ) STRICT;
 
-PRAGMA user_version = 99;
+PRAGMA user_version = 100;

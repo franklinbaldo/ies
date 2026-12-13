@@ -19,9 +19,10 @@ mesma instalação, geração e unidade, confirmadas pela sigla e pelo
 formulário assinado na resposta. Em Goiás, a CLI aceita dois botões
 quando os dois publicam o mesmo destino autorizado.
 
-A resposta cobre a página publicada. Se faltarem a tabela, a contagem ou
-as identidades, a CLI recusa a leitura. A gravação original de Goiás
-demonstra a navegação e listas com 10 e 11 grupos.
+A resposta cobre todas as páginas publicadas quando a lista é paginada por
+`hdnInfraPaginaAtual` (restaurando a página inicial). Se faltarem a tabela, a
+contagem ou as identidades, a CLI recusa a leitura. A gravação original de
+Goiás demonstra a navegação e listas com 10 e 11 grupos.
 
 [Cassette de Goiás](../../cassettes/go/grupo-bloco-ciclo-go--d36dfa53eaf9.md)
 · [Evidências por instalação](../evidencias/unidade-listar_grupos_bloco.md)

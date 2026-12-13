@@ -58,12 +58,11 @@ pub(crate) fn botao_lista() -> String {
     )
 }
 
-fn pagina_lista(unidade: &str, grupos: &[Grupo]) -> Resposta {
+fn pagina_lista(unidade: &str, grupos: &[Grupo], indice: usize) -> Resposta {
     let novo = escapar(&url(CADASTRO, LISTA, &format!("&acao_retorno={LISTA}")));
     let action_lista = escapar(&url(LISTA, BLOCOS, &format!("&acao_retorno={BLOCOS}")));
     let unidade = escapar(unidade);
     let total = grupos.len();
-    let palavra = if total == 1 { "registro" } else { "registros" };
     let mut pagina = format!(
         r#"<html><body><a id="lnkInfraUnidade">{unidade}</a>
         <form id="frmGrupoBlocoLista" method="post" action="{action_lista}">
@@ -80,13 +79,16 @@ fn pagina_lista(unidade: &str, grupos: &[Grupo]) -> Resposta {
         );
         return Resposta::html(pagina);
     }
+    let (inicio, fim) = crate::infra_paginacao::intervalo(total, indice);
+    let tamanho = fim - inicio;
+    let legenda = crate::infra_paginacao::legenda("Lista de Grupos de Blocos", total, inicio, fim);
     write!(
         pagina,
-        "<table><caption>Lista de Grupos de Blocos ({total} {palavra}):</caption>\
+        "<table><caption>{legenda}</caption>\
         <tr><th></th><th>Nome</th><th>Ações</th></tr>"
     )
     .expect("escrever em String");
-    for grupo in grupos {
+    for grupo in &grupos[inicio..fim] {
         let destino = escapar(&url(
             ALTERAR,
             LISTA,
@@ -97,20 +99,26 @@ fn pagina_lista(unidade: &str, grupos: &[Grupo]) -> Resposta {
           <a href="#ID-{id}" onclick="acaoExcluir('{id}','Grupo de Blocos');">Excluir</a></td></tr>"##,
              id = escapar(&grupo.id), nome = escapar(&grupo.nome)).expect("escrever em String");
     }
-    let ids = ids_da_lista(grupos);
+    let ids = ids_da_lista(&grupos[inicio..fim]);
     let excluir = url(EXCLUIR, LISTA, "");
     write!(
         pagina,
         r#"</table>
         <input type="hidden" name="hdnInfraTipoPagina" value="1">
-        <input type="hidden" name="hdnInfraNroItens" value="{total}">
+        <input type="hidden" name="hdnInfraNroItens" value="{tamanho}">
         <input type="hidden" id="hdnInfraItemId" name="hdnInfraItemId" value="">
         <input type="hidden" name="hdnInfraItens" value="{ids}">
         <input type="hidden" name="hdnInfraItensHash" value="{INFRA_HASH}">
         <input type="hidden" name="hdnInfraItensSelecionados" value="">
         <input type="hidden" name="hdnInfraSelecoes" value="Infra">
         <input type="hidden" name="hdnInfraCampoOrd" value="Nome">
-        <input type="hidden" name="hdnInfraTipoOrd" value="ASC"></form>
+        <input type="hidden" name="hdnInfraTipoOrd" value="ASC">"#
+    )
+    .expect("escrever em String");
+    crate::infra_paginacao::controles(&mut pagina, total, indice);
+    write!(
+        pagina,
+        r#"</form>
         <script>function acaoExcluir(id,desc){{
             if (confirm(desc)){{
                 document.getElementById('hdnInfraItemId').value=id;
@@ -175,7 +183,7 @@ fn operacao<'a>(metodo: &str, alvo: &'a str) -> Option<Operacao<'a>> {
         return None;
     }
     match (metodo, campo("acao")?, campo("acao_origem")?, pares.len()) {
-        ("GET", LISTA, BLOCOS, 6) if campo("acao_retorno") == Some(BLOCOS) => {
+        ("GET" | "POST", LISTA, BLOCOS, 6) if campo("acao_retorno") == Some(BLOCOS) => {
             Some(Operacao::Lista(None))
         }
         ("GET", LISTA, CADASTRO, 6) => {
@@ -225,17 +233,29 @@ fn id_de_exclusao<'a>(corpo: &'a str, grupos: &[Grupo]) -> Option<&'a str> {
     let campos = pares(corpo)?;
     let campo = |chave| campo_unico(&campos, chave);
     let id = campo("hdnInfraItemId").filter(|v| decimal(v))?;
-    let n = grupos.len().to_string();
+    let pagina_grupos = if grupos.len() <= crate::infra_paginacao::TAMANHO_PAGINA {
+        if campos.len() != 9 {
+            return None;
+        }
+        grupos
+    } else {
+        if campos.len() != 10 {
+            return None;
+        }
+        let indice = campo("hdnInfraPaginaAtual")?.parse::<usize>().ok()?;
+        let (inicio, fim) = crate::infra_paginacao::intervalo(grupos.len(), indice);
+        &grupos[inicio..fim]
+    };
+    let n = pagina_grupos.len().to_string();
     let ids = decodificar_formulario(campo("hdnInfraItens")?)?;
-    (campos.len() == 9
-        && campo("hdnInfraTipoPagina") == Some("1")
+    (campo("hdnInfraTipoPagina") == Some("1")
         && campo("hdnInfraNroItens") == Some(n.as_str())
         && campo("hdnInfraItensHash") == Some(INFRA_HASH)
         && campo("hdnInfraItensSelecionados") == Some("")
         && campo("hdnInfraSelecoes") == Some("Infra")
         && campo("hdnInfraCampoOrd") == Some("Nome")
         && campo("hdnInfraTipoOrd") == Some("ASC")
-        && ids == ids_da_lista(grupos))
+        && ids == ids_da_lista(pagina_grupos))
     .then_some(id)
 }
 
@@ -254,7 +274,7 @@ pub(crate) fn responder(
         && (metodo != "POST"
             || !matches!(
                 crate::parametro_unico(alvo, "acao"),
-                Some(CADASTRO | ALTERAR | EXCLUIR)
+                Some(LISTA | CADASTRO | ALTERAR | EXCLUIR)
             ))
     {
         return Resposta::nova(Estado::MetodoNaoPermitido);
@@ -293,7 +313,10 @@ pub(crate) fn responder(
             if id.is_some_and(|id| !grupos.iter().any(|g| g.id == id)) {
                 return Resposta::nova(Estado::NaoEncontrado);
             }
-            pagina_lista(&unidade, &grupos)
+            match crate::infra_paginacao::pagina_do_pedido(metodo, corpo, grupos.len()) {
+                Some(indice) => pagina_lista(&unidade, &grupos, indice),
+                None => return Resposta::nova(Estado::RequisicaoInvalida),
+            }
         }
         Operacao::Formulario(None) => pagina_cadastro(&unidade, None),
         Operacao::Formulario(Some(id)) => {

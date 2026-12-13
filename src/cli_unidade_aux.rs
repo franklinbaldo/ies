@@ -95,13 +95,25 @@ pub(crate) fn executar(cli: &Cli, acao: &UnidadeAcao) -> anyhow::Result<()> {
             de,
             ate,
             concluidos,
+            orgao,
+            tipos,
+            detalhar,
+            pagina,
+            todas,
         } => crate::unidade_desempenho::executar(
             unidade,
             cli.json,
-            crate::unidade_desempenho::Periodo {
-                de: *de,
-                ate: *ate,
-                concluidos: *concluidos,
+            crate::unidade_desempenho::ConsultaDesempenho {
+                periodo: crate::unidade_desempenho::Periodo {
+                    de: *de,
+                    ate: *ate,
+                    concluidos: *concluidos,
+                },
+                orgao: orgao.as_deref(),
+                tipos,
+                detalhar: *detalhar,
+                pagina: *pagina,
+                todas: *todas,
             },
         ),
         UnidadeAcao::ListarPrazos { pagina, todas } => {

@@ -195,3 +195,247 @@ fn conferir_criacao_relacionada(com_indice: bool, unidade_explicita: bool) {
         "Criação relacionada: índice={com_indice}; unidade explícita={unidade_explicita}; prévia={fim_da_previa}; confirmação={confirmacao_esperada}; HTTP={pedidos:?}"
     );
 }
+
+#[test]
+fn cli_cria_relacionada_com_restrito_hipotese_texto_padrao_e_observacao() {
+    let pasta = Pasta::nova();
+    let previa = [
+        "--json",
+        "documento",
+        "criar-relacionada",
+        "1000001",
+        "--processo",
+        NUP,
+        "--descricao",
+        "Relacionada restrita",
+        "--observacao",
+        "Obs\nLinha 2",
+        "--nivel",
+        "restrito",
+        "--hipotese-legal",
+        "31#Base B",
+        "--texto-padrao",
+        "Minuta Padrão & B",
+    ];
+    let confirmar = [
+        "--json",
+        "documento",
+        "criar-relacionada",
+        "1000001",
+        "--processo",
+        NUP,
+        "--descricao",
+        "Relacionada restrita",
+        "--observacao",
+        "Obs\nLinha 2",
+        "--nivel",
+        "restrito",
+        "--hipotese-legal",
+        "31#Base B",
+        "--texto-padrao",
+        "Minuta Padrão & B",
+        "--confirmar",
+    ];
+    let leitura = [
+        "--json",
+        "documento",
+        "1000002",
+        "--processo",
+        NUP,
+        "--com-propriedades",
+    ];
+    let (saidas, trilha, _) = executar_jornada(
+        &pasta,
+        false,
+        FalhaEdicao::Nenhuma,
+        false,
+        false,
+        |banco, origem| {
+            documentos::registrar_tipo(
+                banco,
+                origem,
+                CENARIO,
+                "10",
+                &Tipo {
+                    id: "292".into(),
+                    nome: "Retificação".into(),
+                },
+            )
+            .unwrap();
+            publicacao_documento::registrar(
+                banco,
+                origem,
+                CENARIO,
+                "10",
+                "1",
+                &Publicacao {
+                    numero: "1000001".into(),
+                    agendamento: None,
+                    tipo: "Despacho".into(),
+                    veiculo: "Boletim sintético".into(),
+                    data: "30/11/2026".into(),
+                    motivo: "Publicação".into(),
+                    resumo: "Ensaio sintético".into(),
+                },
+            )
+            .unwrap();
+            assert!(
+                relacionada::registrar_oferta(banco, origem, CENARIO, "10", "1", "292").unwrap()
+            );
+        },
+        |comando, _| [comando(&previa), comando(&confirmar), comando(&leitura)],
+    );
+    for (s, nome) in saidas.iter().zip(["prévia", "confirmar", "leitura"]) {
+        assert!(
+            s.status.success(),
+            "{nome}: {} trilha={trilha:?}",
+            String::from_utf8_lossy(&s.stderr)
+        );
+    }
+    let j_prev: Value = serde_json::from_slice(&saidas[0].stdout).unwrap();
+    assert_eq!(j_prev["confirmado"], false);
+    assert_eq!(j_prev["descricao"], "Relacionada restrita");
+    assert_eq!(j_prev["nivel"], "restrito");
+    assert_eq!(j_prev["hipotese_legal"], "31");
+    assert_eq!(j_prev["observacao"], "Obs\nLinha 2");
+    assert_eq!(j_prev["texto_padrao"]["id"], "007");
+
+    let j_conf: Value = serde_json::from_slice(&saidas[1].stdout).unwrap();
+    assert_eq!(j_conf["confirmado"], true);
+    assert_eq!(j_conf["numero_sei"], "1000002");
+    assert_eq!(j_conf["nivel"], "restrito");
+    assert_eq!(j_conf["hipotese_legal"], "31");
+
+    let j_ler: Value = serde_json::from_slice(&saidas[2].stdout).unwrap();
+    assert_eq!(
+        j_ler["documentos"][0]["propriedades"]["nivel_de_acesso"],
+        "restrito"
+    );
+}
+
+#[test]
+fn cli_cria_relacionada_com_modelo_e_recusa_flags_invalidas_antes_da_rede() {
+    let pasta = Pasta::nova();
+    let dir_copia = pasta.0.join("copia_previa");
+    std::fs::create_dir(&dir_copia).unwrap();
+    let previa_extras = [
+        "--json",
+        "documento",
+        "criar-relacionada",
+        "1000001",
+        "--processo",
+        NUP,
+        "--numero",
+        "007",
+        "--nome-arvore",
+        "Na arvore",
+        "--copia-editavel",
+        dir_copia.to_str().unwrap(),
+    ];
+    let confirmar_modelo = [
+        "--json",
+        "documento",
+        "criar-relacionada",
+        "1000001",
+        "--processo",
+        NUP,
+        "--modelo",
+        "1000001",
+        "--confirmar",
+    ];
+    let hip_sem_restrito = [
+        "--json",
+        "documento",
+        "criar-relacionada",
+        "1000001",
+        "--processo",
+        NUP,
+        "--nivel",
+        "publico",
+        "--hipotese-legal",
+        "31#Base B",
+    ];
+    let restrito_sem_hip = [
+        "--json",
+        "documento",
+        "criar-relacionada",
+        "1000001",
+        "--processo",
+        NUP,
+        "--nivel",
+        "restrito",
+        "--confirmar",
+    ];
+    let (saidas, trilha, _) = executar_jornada(
+        &pasta,
+        false,
+        FalhaEdicao::Nenhuma,
+        false,
+        false,
+        |banco, origem| {
+            documentos::registrar_tipo(
+                banco,
+                origem,
+                CENARIO,
+                "10",
+                &Tipo {
+                    id: "292".into(),
+                    nome: "Retificação".into(),
+                },
+            )
+            .unwrap();
+            publicacao_documento::registrar(
+                banco,
+                origem,
+                CENARIO,
+                "10",
+                "1",
+                &Publicacao {
+                    numero: "1000001".into(),
+                    agendamento: None,
+                    tipo: "Despacho".into(),
+                    veiculo: "Boletim sintético".into(),
+                    data: "30/11/2026".into(),
+                    motivo: "Publicação".into(),
+                    resumo: "Ensaio sintético".into(),
+                },
+            )
+            .unwrap();
+            assert!(
+                relacionada::registrar_oferta(banco, origem, CENARIO, "10", "1", "292").unwrap()
+            );
+        },
+        |comando, tr| {
+            let s_prev = comando(&previa_extras);
+            let s_mod = comando(&confirmar_modelo);
+            let antes_recusas = tr.lock().unwrap().len();
+            let s_h = comando(&hip_sem_restrito);
+            let s_r = comando(&restrito_sem_hip);
+            assert_eq!(tr.lock().unwrap().len(), antes_recusas);
+            [s_prev, s_mod, s_h, s_r]
+        },
+    );
+    assert!(
+        saidas[0].status.success(),
+        "{}",
+        String::from_utf8_lossy(&saidas[0].stderr)
+    );
+    let j_prev: Value = serde_json::from_slice(&saidas[0].stdout).unwrap();
+    assert_eq!(j_prev["confirmado"], false);
+    assert_eq!(j_prev["numero"], "007");
+    assert_eq!(j_prev["nome_arvore"], "Na arvore");
+    assert!(std::fs::read_dir(&dir_copia).unwrap().next().is_none());
+
+    assert!(
+        saidas[1].status.success(),
+        "{} trilha={trilha:?}",
+        String::from_utf8_lossy(&saidas[1].stderr)
+    );
+    let j_mod: Value = serde_json::from_slice(&saidas[1].stdout).unwrap();
+    assert_eq!(j_mod["confirmado"], true);
+    assert_eq!(j_mod["modelo_solicitado"], "1000001");
+    assert_eq!(j_mod["numero_sei"], "1000002");
+
+    assert!(!saidas[2].status.success());
+    assert!(!saidas[3].status.success());
+}

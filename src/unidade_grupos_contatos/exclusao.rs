@@ -1,21 +1,23 @@
 //! Exclusão singular com confirmação no catálogo publicado pela unidade.
-use super::{ACAO, FORM, Grupo, linha_por_id, oculto, unico, web};
+use super::{ACAO, FORM, Grupo, ler_pagina_com_legenda, linha_por_id, oculto, unico, web};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
-    CodificacaoDaTela, ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
-    FalhaNaTentativa, OperacaoDeFormulario, Redirecionamento302, RespostaDoEnvio, ResultadoDoEnvio,
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso, FalhaNaTentativa,
+    OperacaoDeFormulario, Redirecionamento302, RespostaDoEnvio, ResultadoDoEnvio,
     SubmissaoDerivada, TelaServida, consulta_do_controlador, decodificar_atributo,
     derivar_submissao_com_action, localizar_formulario, tentar_submissao_via,
 };
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
+use crate::legenda::Legenda;
+use crate::paginacao_infra_lista::{PedidoPaginacao, ler_todas};
 use crate::tela_html::{HtmlServido, arvore};
 use crate::transporte::FalhaTransporte;
 use crate::transporte::envio_post::{decodificar_tela_get, ler_tela_via};
-use crate::transporte::sessao::ReferenciasDaSessao;
-use crate::visao_do_controle::{EnvioContado, EnvioDoControle, EnvioHttps};
+use crate::transporte::sessao::{CookieDaSessao, ReferenciasDaSessao};
+use crate::visao_do_controle::{EnvioContado, EnvioDoControle, EnvioHttps, TelaAtual};
 use anyhow::{Context, ensure};
 use serde::Serialize;
 
@@ -121,8 +123,15 @@ pub(super) fn preparar(
         Some(&destino),
     )?;
     conferir_origem(&url, ACAO)?;
+    let nomes = s.nomes_dos_campos();
+    let campos_ok = nomes == CAMPOS
+        || (nomes.len() == CAMPOS.len() + 1
+            && CAMPOS
+                .iter()
+                .chain(std::iter::once(&"hdnInfraPaginaAtual"))
+                .all(|campo| nomes.iter().any(|n| n == campo)));
     ensure!(
-        s.url() == url && s.nomes_dos_campos() == CAMPOS,
+        s.url() == url && campos_ok,
         "FormularioDeExclusaoDeContatosDivergente"
     );
     Ok(s)
@@ -177,8 +186,20 @@ pub(super) struct Pagina {
     pub(super) url: String,
     pub(super) unidade: String,
     pub(super) html: HtmlServido,
-    pub(super) codificacao: Option<CodificacaoDaTela>,
     pub(super) grupos: Vec<Grupo>,
+    pub(super) paginas: Vec<TelaAtual>,
+    pub(super) grupos_da_pagina: Vec<Vec<Grupo>>,
+    pub(super) pagina_do_item: Vec<usize>,
+}
+
+impl Pagina {
+    pub(super) fn pagina_do(&self, id: &str) -> Option<(&TelaAtual, &[Grupo])> {
+        let pos = self.grupos.iter().position(|g| g.id == id)?;
+        let idx = *self.pagina_do_item.get(pos)?;
+        let tela = self.paginas.get(idx)?;
+        let grupos = self.grupos_da_pagina.get(idx)?;
+        Some((tela, grupos.as_slice()))
+    }
 }
 
 pub(super) fn abrir(
@@ -191,7 +212,7 @@ pub(super) fn abrir(
     let instalacao =
         Instalacao::interpretar(sessao.origem()).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
     if let Some(contexto) = web::Contexto::do_controle(&instalacao, sessao.url_do_controle())
-        && let Some((_, pagina)) = colheita.tentar_lista(
+        && let Some((unidade_lida, (tela, legenda, grupos))) = colheita.tentar_lista(
             ACAO,
             unidade,
             |url| {
@@ -201,7 +222,15 @@ pub(super) fn abrir(
             |tela, unidade| ler_pagina(&instalacao, &contexto, unidade, tela).ok(),
         )?
     {
-        return Ok(pagina);
+        return completar_pagina(
+            &instalacao,
+            sessao.cookie(),
+            &unidade_lida,
+            tela,
+            legenda,
+            grupos,
+            transporte,
+        );
     }
     let controle = ler_tela_via(
         sessao.url_do_controle(),
@@ -213,7 +242,16 @@ pub(super) fn abrir(
     let (unidade, contexto, url) =
         web::menu(&controle.instalacao, &controle.url, &controle.html, unidade)?;
     let (html, mime) = decodificar_tela_get(&instalacao, &url, transporte.get(&url, cookie)?)?;
-    ler_pagina(&instalacao, &contexto, &unidade, (url, html, mime))
+    let (tela, legenda, grupos) = ler_pagina(&instalacao, &contexto, &unidade, (url, html, mime))?;
+    completar_pagina(
+        &instalacao,
+        sessao.cookie(),
+        &unidade,
+        tela,
+        legenda,
+        grupos,
+        transporte,
+    )
 }
 
 /// Relê a lista na URL assinada que já confirmou a unidade antes da escrita.
@@ -236,11 +274,19 @@ pub(super) fn reler_publicada<V: EnvioDoControle>(
             envio.get(&anterior.url, cookie)?,
         ) {
             Ok((html, mime)) => {
-                if let Ok(relida) = ler_pagina(
+                if let Ok((tela, legenda, grupos)) = ler_pagina(
                     &instalacao,
                     &contexto,
                     &anterior.unidade,
                     (anterior.url.clone(), html, mime),
+                ) && let Ok(relida) = completar_pagina(
+                    &instalacao,
+                    sessao.cookie(),
+                    &anterior.unidade,
+                    tela,
+                    legenda,
+                    grupos,
+                    envio,
                 ) && web::Contexto::do_controle(&relida.instalacao, &relida.url)
                     == Some(contexto)
                 {
@@ -276,15 +322,54 @@ fn ler_pagina(
     contexto: &web::Contexto<'_>,
     unidade: &str,
     (url, html, mime): (String, HtmlServido, String),
+) -> anyhow::Result<(TelaAtual, Legenda, Vec<Grupo>)> {
+    let (legenda, grupos) = ler_pagina_com_legenda(instalacao, &html, unidade, contexto)?;
+    Ok((TelaAtual { url, mime, html }, legenda, grupos))
+}
+
+fn completar_pagina<V: EnvioDoControle>(
+    instalacao: &Instalacao,
+    cookie: &CookieDaSessao,
+    unidade: &str,
+    primeira_tela: TelaAtual,
+    primeira_legenda: Legenda,
+    primeiros_grupos: Vec<Grupo>,
+    envio: &mut V,
 ) -> anyhow::Result<Pagina> {
-    let grupos = super::ler(instalacao, &html, unidade, contexto)?.grupos;
+    let url = primeira_tela.url.clone();
+    let html = primeira_tela.html.clone();
+    let completa = ler_todas(
+        PedidoPaginacao {
+            acao: ACAO,
+            formulario: FORM,
+        },
+        instalacao,
+        cookie,
+        unidade,
+        primeira_tela,
+        primeira_legenda,
+        primeiros_grupos,
+        |html| {
+            let contexto =
+                web::Contexto::do_controle(instalacao, &url).context("ContextoDaListaAusente")?;
+            ler_pagina_com_legenda(instalacao, html, unidade, &contexto).map_err(Into::into)
+        },
+        |g| g.id.as_str(),
+        envio,
+    )?;
+    let mut grupos_da_pagina = vec![Vec::new(); completa.paginas.len()];
+    for (grupo, &pagina_idx) in completa.itens.iter().zip(&completa.pagina_do_item) {
+        grupos_da_pagina[pagina_idx].push(grupo.clone());
+    }
     Ok(Pagina {
         instalacao: instalacao.clone(),
         url,
         unidade: unidade.to_owned(),
         html,
-        codificacao: crate::pagina_do_controle::codificacao_da_tela(&mime),
-        grupos,
+        grupos: completa.itens,
+        paginas: completa.paginas,
+        grupos_da_pagina,
+        pagina_do_item: completa.pagina_do_item,
     })
 }
 
@@ -317,20 +402,16 @@ fn excluir<'a, V: EnvioDoControle>(
         .iter()
         .find(|g| g.id == id)
         .context("GrupoDeContatosAusenteNaUnidade")?;
+    let (tela_alvo, grupos_alvo) = pagina
+        .pagina_do(id)
+        .context("GrupoDeContatosAusenteNaUnidade")?;
     let tela = TelaServida {
-        url: &pagina.url,
-        html: &pagina.html,
-        codificacao: pagina
-            .codificacao
+        url: &tela_alvo.url,
+        html: &tela_alvo.html,
+        codificacao: crate::pagina_do_controle::codificacao_da_tela(&tela_alvo.mime)
             .context("CharsetDaListaDeContatosNaoConfirmado")?,
     };
-    let submissao = preparar(
-        &pagina.instalacao,
-        &tela,
-        &pagina.unidade,
-        &pagina.grupos,
-        id,
-    )?;
+    let submissao = preparar(&pagina.instalacao, &tela, &pagina.unidade, grupos_alvo, id)?;
     if confirmar {
         let aviso =
             "Exclusão do grupo de contatos não confirmada. Consulte o catálogo antes de repetir";

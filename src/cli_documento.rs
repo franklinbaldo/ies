@@ -101,12 +101,42 @@ pub(crate) enum DocumentoAcao {
         #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
         numero: crate::documento::NumeroDocumento,
     },
-    /// Prévia de documento relacionado a uma publicação na árvore.
+    /// Cria documento interno relacionado a uma publicação na árvore.
     CriarRelacionada {
         #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
         numero: crate::documento::NumeroDocumento,
         #[arg(long, required = true, value_name = "NUP", value_parser = crate::processo::NumeroProcesso::novo)]
         processo: crate::processo::NumeroProcesso,
+        #[arg(long)]
+        descricao: Option<String>,
+        /// Número ou código de identificação do documento (`txtNumero`).
+        #[arg(long = "numero", value_name = "TEXTO", value_parser = crate::documento_criar_cli::texto_campo_livre)]
+        numero_documento: Option<String>,
+        /// Complemento de exibição na árvore do processo (`txtNomeArvore`).
+        #[arg(long, value_name = "TEXTO", value_parser = crate::documento_criar_cli::texto_campo_livre)]
+        nome_arvore: Option<String>,
+        /// Observações internas da unidade no cadastro (`txaObservacoes`).
+        #[arg(long, value_name = "TEXTO", value_parser = crate::documento_criar_cli::texto_observacao)]
+        observacao: Option<String>,
+        #[arg(long, value_enum)]
+        nivel: Option<crate::dominio::NivelDeAcesso>,
+        /// Hipótese legal exatamente como publicada pelo SEI (`ID#NOME`), apenas com `--nivel restrito`.
+        #[arg(long, requires = "nivel", value_name = "ID#NOME", value_parser = crate::processo_criar_cli::hipotese_legal)]
+        hipotese_legal: Option<String>,
+        /// Resolve o nome exato de um texto padrão e aplica na criação.
+        #[arg(long, value_name = "NOME")]
+        texto_padrao: Option<String>,
+        /// Confere a oferta de modelo manual e aplica o número-base na criação.
+        #[arg(
+            long,
+            conflicts_with = "texto_padrao",
+            value_name = "NUMERO",
+            value_parser = crate::documento::NumeroDocumento::novo
+        )]
+        modelo: Option<crate::documento::NumeroDocumento>,
+        /// Prepara a cópia editável HTML no diretório informado após `--confirmar`.
+        #[arg(long, value_name = "PASTA")]
+        copia_editavel: Option<std::path::PathBuf>,
         /// Cria e confere o documento na árvore relida.
         #[arg(long)]
         confirmar: bool,

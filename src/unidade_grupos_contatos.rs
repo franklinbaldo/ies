@@ -3,7 +3,7 @@ use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
 use crate::consulta_do_controlador::menciona_acao;
 use crate::instalacao::Instalacao;
-use crate::legenda::{ErroLegenda, Faixa, ler_legenda};
+use crate::legenda::{ErroLegenda, Faixa, Legenda, ler_legenda};
 use crate::tela_html::{Elemento, HtmlServido, arvore};
 use serde::Serialize;
 use std::collections::HashSet;
@@ -27,7 +27,7 @@ const TITULO: &str = "Grupos de Contatos";
 const FORM: &str = "frmGrupoContatoLista";
 const TABELA: &str = "Tabela de Grupos de Contatos.";
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 struct Grupo {
     id: String,
     nome: String,
@@ -53,6 +53,7 @@ enum ErroLista {
     TabelaNaoReconhecida,
     CabecalhoNaoReconhecido,
     Legenda(#[from] ErroLegenda),
+    #[cfg_attr(not(test), expect(dead_code))]
     PaginacaoNaoSuportada,
     ContagemDivergente,
     LinhaNaoReconhecida,
@@ -83,12 +84,48 @@ fn linha_por_id<'d>(form: Elemento<'d>, id: &str) -> Option<Elemento<'d>> {
     }))
 }
 
+#[cfg(test)]
 fn ler(
     instalacao: &Instalacao,
     html: &HtmlServido,
     unidade: &str,
     contexto: &web::Contexto<'_>,
 ) -> Result<Lista, ErroLista> {
+    let dom = arvore(html);
+    let form = unico(dom.com_id(FORM)).filter(|e| e.nome() == "form");
+    if form.is_some_and(|form| {
+        [
+            "hdnInfraPaginaAtual",
+            "divInfraAreaPaginacaoSuperior",
+            "divInfraAreaPaginacaoInferior",
+        ]
+        .into_iter()
+        .any(|id| form.com_id(id).next().is_some())
+    }) {
+        return Err(ErroLista::PaginacaoNaoSuportada);
+    }
+    let (legenda, grupos) = ler_pagina_com_legenda(instalacao, html, unidade, contexto)?;
+    if legenda.faixa.is_some() {
+        return Err(ErroLista::PaginacaoNaoSuportada);
+    }
+    let total = grupos.len();
+    Ok(Lista {
+        total_declarado: total,
+        total_observado: total,
+        faixa_observada: (total > 0).then_some(Faixa {
+            inicio: 1,
+            fim: total,
+        }),
+        grupos,
+    })
+}
+
+fn ler_pagina_com_legenda(
+    instalacao: &Instalacao,
+    html: &HtmlServido,
+    unidade: &str,
+    contexto: &web::Contexto<'_>,
+) -> Result<(Legenda, Vec<Grupo>), ErroLista> {
     let dom = arvore(html);
     let titulo = unico(dom.com_id("divInfraBarraLocalizacao"));
     let form = unico(dom.com_id(FORM)).filter(|e| e.nome() == "form");
@@ -106,16 +143,6 @@ fn ler(
     {
         return Err(ErroLista::UnidadeDivergente);
     }
-    if [
-        "hdnInfraPaginaAtual",
-        "divInfraAreaPaginacaoSuperior",
-        "divInfraAreaPaginacaoInferior",
-    ]
-    .into_iter()
-    .any(|id| form.com_id(id).next().is_some())
-    {
-        return Err(ErroLista::PaginacaoNaoSuportada);
-    }
     let area = unico(form.com_id("divInfraAreaTabela"))
         .filter(|e| e.nome() == "div")
         .ok_or(ErroLista::TelaNaoReconhecida)?;
@@ -123,12 +150,13 @@ fn ler(
         if !vazio::reconhecer(instalacao, &destino, html, form, contexto) {
             return Err(ErroLista::VazioNaoComprovado);
         }
-        return Ok(Lista {
-            total_declarado: 0,
-            total_observado: 0,
-            faixa_observada: None,
-            grupos: Vec::new(),
-        });
+        return Ok((
+            Legenda {
+                total: 0,
+                faixa: None,
+            },
+            Vec::new(),
+        ));
     }
     let tabela = unico(area.elementos("table"))
         .filter(|e| e.atributo("summary") == Some(TABELA))
@@ -145,12 +173,9 @@ fn ler_tabela(
     instalacao: &Instalacao,
     tabela: Elemento<'_>,
     contador: usize,
-) -> Result<Lista, ErroLista> {
+) -> Result<(Legenda, Vec<Grupo>), ErroLista> {
     let legenda = unico(tabela.elementos("caption")).ok_or(ErroLista::TabelaNaoReconhecida)?;
     let legenda = ler_legenda(&legenda.texto())?;
-    if legenda.faixa.is_some() {
-        return Err(ErroLista::PaginacaoNaoSuportada);
-    }
     let mut linhas = tabela.elementos("tr");
     let cabecalho = linhas.next().ok_or(ErroLista::CabecalhoNaoReconhecido)?;
     let colunas: Vec<_> = cabecalho
@@ -167,23 +192,24 @@ fn ler_tabela(
     let grupos: Vec<_> = linhas
         .map(|linha| ler_grupo(instalacao, linha))
         .collect::<Result<_, _>>()?;
+    let esperado = match legenda.faixa {
+        Some(faixa)
+            if faixa.inicio >= 1 && faixa.fim >= faixa.inicio && faixa.fim <= legenda.total =>
+        {
+            faixa.fim - faixa.inicio + 1
+        }
+        Some(_) => return Err(ErroLista::ContagemDivergente),
+        None => legenda.total,
+    };
     let total = grupos.len();
-    if total == 0 || total != contador || total != legenda.total {
+    if total == 0 || total != contador || total != esperado {
         return Err(ErroLista::ContagemDivergente);
     }
     let mut ids = HashSet::with_capacity(total);
     if !grupos.iter().all(|g| ids.insert(g.id.as_str())) {
         return Err(ErroLista::IdRepetido);
     }
-    Ok(Lista {
-        total_declarado: total,
-        total_observado: total,
-        faixa_observada: Some(Faixa {
-            inicio: 1,
-            fim: total,
-        }),
-        grupos,
-    })
+    Ok((legenda, grupos))
 }
 
 fn ler_grupo(instalacao: &Instalacao, linha: Elemento<'_>) -> Result<Grupo, ErroLista> {
