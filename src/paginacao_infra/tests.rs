@@ -185,3 +185,88 @@ fn pagina_nao_oferecida_recusa_antes_do_post() {
     .unwrap();
     assert!(err.to_string().contains("não oferecida"), "{err}");
 }
+
+#[test]
+fn pagina_unica_sem_paginador_nem_hdn_aceita_todas_e_pagina_1_e_recusa_pagina_2() {
+    let instalacao = Instalacao::interpretar("https://sei.test/sei").unwrap();
+    let cookie = CookieDaSessao::sintetico("PHPSESSID=1");
+    let hash = "a".repeat(64);
+    let html = HtmlServido::de_teste(&format!(
+        "<html><body><a id='lnkInfraUnidade'>TESTE</a>
+         <form id='frmTesteLista' method='post' action='controlador.php?acao=controle_prazo_listar&amp;infra_sistema=1&amp;infra_unidade_atual=2&amp;infra_hash={hash}'>
+           <table><caption>Lista (2 registros - 1 a 2):</caption></table>
+           <div class='item'>10</div><div class='item'>20</div>
+         </form></body></html>"
+    ));
+    let url = "https://sei.test/sei/controlador.php?acao=controle_prazo_listar";
+    let (leg, it) = ler_fake(&html).unwrap();
+
+    let res_todas = coletar_alcance(
+        &OPERACAO,
+        &instalacao,
+        &cookie,
+        "TESTE",
+        AlcanceDaLista::Todas,
+        TelaPaginavel {
+            url: url.into(),
+            mime: "text/html; charset=utf-8".into(),
+            html: html.clone(),
+        },
+        leg.clone(),
+        it.clone(),
+        ler_fake,
+        |_, _| -> Result<RespostaDoPost<Cursor<Vec<u8>>>, FalhaTransporte> {
+            panic!("nao deve enviar POST em pagina unica")
+        },
+        Some(String::as_str),
+    )
+    .unwrap();
+    assert_eq!(res_todas.itens, vec!["10", "20"]);
+    assert_eq!(res_todas.total_declarado, 2);
+
+    let res_p1 = coletar_alcance(
+        &OPERACAO,
+        &instalacao,
+        &cookie,
+        "TESTE",
+        AlcanceDaLista::Pagina(1),
+        TelaPaginavel {
+            url: url.into(),
+            mime: "text/html; charset=utf-8".into(),
+            html: html.clone(),
+        },
+        leg.clone(),
+        it.clone(),
+        ler_fake,
+        |_, _| -> Result<RespostaDoPost<Cursor<Vec<u8>>>, FalhaTransporte> {
+            panic!("nao deve enviar POST para pagina 1 unica")
+        },
+        Some(String::as_str),
+    )
+    .unwrap();
+    assert_eq!(res_p1.pagina_atual, Some(1));
+    assert_eq!(res_p1.itens, vec!["10", "20"]);
+
+    let err_p2 = coletar_alcance(
+        &OPERACAO,
+        &instalacao,
+        &cookie,
+        "TESTE",
+        AlcanceDaLista::Pagina(2),
+        TelaPaginavel {
+            url: url.into(),
+            mime: "text/html; charset=utf-8".into(),
+            html,
+        },
+        leg,
+        it,
+        ler_fake,
+        |_, _| -> Result<RespostaDoPost<Cursor<Vec<u8>>>, FalhaTransporte> {
+            panic!("nao deve enviar POST para pagina 2 ausente")
+        },
+        Some(String::as_str),
+    )
+    .err()
+    .unwrap();
+    assert!(err_p2.to_string().contains("não oferecida"), "{err_p2}");
+}
