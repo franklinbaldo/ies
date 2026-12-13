@@ -87,3 +87,69 @@ fn goias_preserva_bytes_do_post_e_confirma_a_criacao_com_releitura() {
     assert_eq!(lido["propriedades"]["nivel_de_acesso"], "publico");
     assert_eq!(lido["propriedades"]["assuntos"][0]["codigo"], "03.07.01.03");
 }
+
+#[test]
+fn goias_processo_criar_com_observacao_envia_crlf_e_confere_na_releitura() {
+    let obs = "Linha 1\nLinha 2";
+    const CORPO_OBS: &str = concat!(
+        "hdnInfraTipoPagina=1&selTipoProcedimento=989&txtDescricao=Ensaio+de+paridade",
+        "&selTipoPrioridade=null&txtAssunto=&hdnIdAssunto=",
+        "&txtInteressadoProcedimento=&hdnIdInteressadoProcedimento=",
+        "&txtInteressadoUsuario=&hdnIdInteressadoUsuario=&txaObservacoes=Linha+1%0D%0ALinha+2",
+        "&selGrauSigilo=null&rdoNivelAcesso=0&selHipoteseLegal=null",
+        "&hdnFlagProcedimentoCadastro=2&hdnIdTipoProcedimento=989&hdnNomeTipoProcedimento=",
+        "&hdnAssuntos=465%B103.07.01.03+-+Responsabilidade+pelo+controle+patrimonial",
+        "&hdnInteressadosProcedimento=&hdnIdProcedimento=&hdnProtocoloFormatado=",
+        "&hdnStaNivelAcessoGlobal=&hdnSinIndividual=N&hdnIdHipoteseLegalSugestao=",
+        "&hdnDtaGeracao=06%2F12%2F2026&hdnContatoObject=&hdnContatoIdentificador=&hdnAssuntoIdentificador=",
+    );
+    let argumentos = [
+        "--json",
+        "processo",
+        "criar",
+        "--tipo",
+        TIPO_GO,
+        "--especificacao",
+        ESPECIFICACAO,
+        "--observacao",
+        obs,
+    ];
+    let (previa, _, (pedidos, _), antes, depois) = executar_em_bancada_na_origem(
+        &argumentos,
+        false,
+        false,
+        banco_goias,
+        observar_criacao,
+        |_, _| {},
+        OrigemNaBancada {
+            url: ORIGEM_GO,
+            corpo_post: Some(("procedimento_gerar", CORPO_OBS)),
+        },
+    );
+    assert!(previa.status.success(), "{previa:?}");
+    assert_eq!(antes, depois);
+    assert!(pedidos.iter().all(|p| !p.starts_with("POST ")));
+    let previa_json: serde_json::Value = serde_json::from_slice(&previa.stdout).unwrap();
+    assert_eq!(previa_json["observacao"], obs);
+
+    let mut confirmar = argumentos.to_vec();
+    confirmar.push("--confirmar");
+    let (resultado, releitura, (pedidos, _), antes, depois) = executar_em_bancada_na_origem(
+        &confirmar,
+        true,
+        false,
+        banco_goias,
+        observar_criacao,
+        |_, _| {},
+        OrigemNaBancada {
+            url: ORIGEM_GO,
+            corpo_post: Some(("procedimento_gerar", CORPO_OBS)),
+        },
+    );
+    assert!(resultado.status.success(), "{resultado:?} {pedidos:?}");
+    assert_eq!((antes.0, depois.0), (0, 1));
+    let criado: serde_json::Value = serde_json::from_slice(&resultado.stdout).unwrap();
+    assert_eq!(criado["observacao"], obs);
+    let lido: serde_json::Value = serde_json::from_slice(&releitura.unwrap().stdout).unwrap();
+    assert_eq!(lido["propriedades"]["observacoes"], obs);
+}

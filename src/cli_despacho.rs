@@ -66,7 +66,7 @@ fn despachar_processo(cli: &Cli, processo: &Processo) -> anyhow::Result<()> {
         ProcessoAcao::Juntar(_) => documento_externo_incluir_cli::tentar_incluir(cli),
         ProcessoAcao::Excluir { .. } => processo_excluir::tentar_excluir(cli),
         ProcessoAcao::EnviarEmail { .. } => processo_email::tentar_enviar(cli),
-        ProcessoAcao::Duplicar { .. } => processo_duplicar::tentar_duplicar(cli),
+        ProcessoAcao::Duplicar(_) => processo_duplicar::tentar_duplicar(cli),
         ProcessoAcao::Alterar { .. } => propriedades_processo::tentar_alterar(cli),
         ProcessoAcao::Exportar { .. } => processo_exportar::tentar_exportar(cli),
         ProcessoAcao::AcessosExternos { .. } => processo_acessos_externos::tentar_ler(cli),
@@ -124,7 +124,7 @@ fn despachar_documento(cli: &Cli, documento: &Documento) -> anyhow::Result<()> {
         DocumentoAcao::Buscar { .. } => {
             return esperar_despacho(documento_buscar_cli::tentar_buscar(cli));
         }
-        DocumentoAcao::Incluir { .. }
+        DocumentoAcao::Incluir(_)
         | DocumentoAcao::Criar { .. }
         | DocumentoAcao::CriarRelacionada { .. }
         | DocumentoAcao::IncluirExterno { .. } => {
@@ -155,7 +155,7 @@ fn despachar_documento(cli: &Cli, documento: &Documento) -> anyhow::Result<()> {
         }
     }
     let resultado = match acao {
-        DocumentoAcao::Incluir { .. } => documento_incluir::tentar_incluir(cli),
+        DocumentoAcao::Incluir(_) => documento_incluir::tentar_incluir(cli),
         DocumentoAcao::Excluir { .. } => documento_excluir::tentar_excluir(cli),
         DocumentoAcao::EnviarEmail { .. } => documento_email::tentar_enviar(cli),
         DocumentoAcao::Comentarios { .. } => documento_comentarios::tentar_listar(cli),

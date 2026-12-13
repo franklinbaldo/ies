@@ -1,5 +1,5 @@
 //! Envio seletivo e leitura independente do processo criado.
-use super::{Documento, aceite, conferir_formulario};
+use super::{Documento, aceite, conferir_formulario_varios};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::{ler_arvore, nup_declarado_na_arvore};
 use crate::formulario_web::{
@@ -52,6 +52,7 @@ fn controle<'a>(form: Elemento<'a>, nome: &str) -> anyhow::Result<Elemento<'a>> 
     Ok(encontrado)
 }
 
+#[cfg(test)]
 pub(super) fn derivar(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
@@ -59,6 +60,17 @@ pub(super) fn derivar(
     escolhido: &Documento,
     unidade: Option<&str>,
 ) -> anyhow::Result<SubmissaoDerivada> {
+    derivar_varios(instalacao, tela, id, &[escolhido], unidade)
+}
+
+pub(super) fn derivar_varios(
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    id: &str,
+    escolhidos: &[&Documento],
+    unidade: Option<&str>,
+) -> anyhow::Result<SubmissaoDerivada> {
+    ensure!(!escolhidos.is_empty(), "SelecaoDeDuplicacaoVazia");
     let dom = arvore(tela.html);
     let form = localizar_formulario(&dom, FORMULARIO)?;
     ensure!(
@@ -79,46 +91,74 @@ pub(super) fn derivar(
                 .is_some_and(|js| js.trim().trim_end_matches(';') == "duplicar()"),
         "EnvioDeDuplicacaoDesconhecido"
     );
+    let ids = escolhidos
+        .iter()
+        .map(|d| d.id.as_str())
+        .collect::<Vec<_>>()
+        .join(",");
+    let mut campos = vec![("txtInteressado", ""), (FLAG, "1"), (SELECAO, ids.as_str())];
+    for escolhido in escolhidos {
+        campos.push((escolhido.campo.as_str(), escolhido.id.as_str()));
+    }
     Ok(derivar_submissao(
-        &DUPLICAR,
-        instalacao,
-        tela,
-        unidade,
-        &[
-            ("txtInteressado", ""),
-            (FLAG, "1"),
-            (SELECAO, escolhido.id.as_str()),
-            (escolhido.campo.as_str(), escolhido.id.as_str()),
-        ],
+        &DUPLICAR, instalacao, tela, unidade, &campos,
     )?)
 }
 
+#[cfg(test)]
 pub(super) fn aceitar(
     instalacao: &Instalacao,
     resposta: &HtmlServido,
     id: &str,
     escolhido: &Documento,
 ) -> anyhow::Result<aceite::Destino> {
-    conferir_formulario(instalacao, resposta, id, escolhido)?;
+    aceitar_varios(instalacao, resposta, id, &[escolhido])
+}
+
+pub(super) fn aceitar_varios(
+    instalacao: &Instalacao,
+    resposta: &HtmlServido,
+    id: &str,
+    escolhidos: &[&Documento],
+) -> anyhow::Result<aceite::Destino> {
+    conferir_formulario_varios(instalacao, resposta, id, escolhidos)?;
     let dom = arvore(resposta);
     let form = localizar_formulario(&dom, FORMULARIO)?;
     let selecao = controle(form, SELECAO)?.atributo("value");
-    let mut marcados = form.elementos("input").filter(|e| {
-        e.atributo("type") == Some("checkbox")
-            && e.atributo("name")
-                .is_some_and(|nome| nome.starts_with("chkInfraItem"))
-            && e.presente("checked")
-            && !e.presente("disabled")
-    });
-    let marcado = marcados.next().context("DuplicacaoSemSelecaoNoAceite")?;
+    let esperado = escolhidos
+        .iter()
+        .map(|d| d.id.as_str())
+        .collect::<Vec<_>>()
+        .join(",");
+    let marcados: Vec<_> = form
+        .elementos("input")
+        .filter(|e| {
+            e.atributo("type") == Some("checkbox")
+                && e.atributo("name")
+                    .is_some_and(|nome| nome.starts_with("chkInfraItem"))
+                && e.presente("checked")
+                && !e.presente("disabled")
+        })
+        .collect();
+    ensure!(!marcados.is_empty(), "DuplicacaoSemSelecaoNoAceite");
     ensure!(
-        selecao == Some(escolhido.id.as_str())
-            && marcado.atributo("name") == Some(escolhido.campo.as_str())
-            && marcado.atributo("value") == Some(escolhido.id.as_str())
-            && marcados.next().is_none(),
+        selecao == Some(esperado.as_str())
+            && marcados.len() == escolhidos.len()
+            && escolhidos.iter().all(|doc| {
+                marcados.iter().any(|m| {
+                    m.atributo("name") == Some(doc.campo.as_str())
+                        && m.atributo("value") == Some(doc.id.as_str())
+                })
+            }),
         "DuplicacaoComSelecaoDivergente"
     );
     aceite::destino(instalacao, resposta, id)
+}
+
+pub(super) struct DocumentoCopiado {
+    pub(super) numero: String,
+    pub(super) id: String,
+    pub(super) nome: String,
 }
 
 pub(super) struct ProcessoDuplicado {
@@ -126,14 +166,26 @@ pub(super) struct ProcessoDuplicado {
     pub(super) id: String,
     pub(super) numero_da_copia: String,
     pub(super) id_da_copia: String,
+    pub(super) documentos: Vec<DocumentoCopiado>,
 }
 
+#[cfg(test)]
 pub(super) fn conferir_copia(
     html: &HtmlServido,
     id: &str,
     nup_origem: &str,
     oferta: &[Documento],
     escolhido: &Documento,
+) -> anyhow::Result<ProcessoDuplicado> {
+    conferir_copia_varios(html, id, nup_origem, oferta, &[escolhido])
+}
+
+pub(super) fn conferir_copia_varios(
+    html: &HtmlServido,
+    id: &str,
+    nup_origem: &str,
+    oferta: &[Documento],
+    escolhidos: &[&Documento],
 ) -> anyhow::Result<ProcessoDuplicado> {
     let nup = nup_declarado_na_arvore(html.as_str()).context("NupDaDuplicacaoAusente")?;
     ensure!(nup != nup_origem, "DuplicacaoRetornouOrigem");
@@ -145,32 +197,53 @@ pub(super) fn conferir_copia(
             .all(|pasta| pasta.verificacao.is_some()),
         "ArvoreDaDuplicacaoParcial"
     );
-    let [copia] = arvore.documentos.as_slice() else {
-        anyhow::bail!("QuantidadeDeDocumentosDaDuplicacaoDivergente");
-    };
-    let numero = copia
-        .numero_sei
-        .as_deref()
-        .context("NumeroDaCopiaAusente")?;
-    let sufixo = format!("({numero})");
-    let rotulo = copia
-        .rotulo
-        .strip_suffix(&sufixo)
-        .or_else(|| copia.rotulo.strip_suffix(numero))
-        .unwrap_or(&copia.rotulo)
-        .trim();
     ensure!(
-        mesmo_nome_ou_numeracao(rotulo, &escolhido.nome)
-            && oferta
-                .iter()
-                .all(|doc| doc.numero != numero && doc.id != copia.id),
-        "DocumentoDaDuplicacaoDivergente"
+        arvore.documentos.len() == escolhidos.len() && !arvore.documentos.is_empty(),
+        "QuantidadeDeDocumentosDaDuplicacaoDivergente"
     );
+    let mut usados = vec![false; escolhidos.len()];
+    let mut ids_vistos = std::collections::HashSet::new();
+    let mut numeros_vistos = std::collections::HashSet::new();
+    let mut documentos = Vec::with_capacity(escolhidos.len());
+    for copia in &arvore.documentos {
+        let numero = copia
+            .numero_sei
+            .as_deref()
+            .context("NumeroDaCopiaAusente")?;
+        let sufixo = format!("({numero})");
+        let rotulo = copia
+            .rotulo
+            .strip_suffix(&sufixo)
+            .or_else(|| copia.rotulo.strip_suffix(numero))
+            .unwrap_or(&copia.rotulo)
+            .trim();
+        ensure!(
+            ids_vistos.insert(copia.id.clone())
+                && numeros_vistos.insert(numero.to_owned())
+                && oferta
+                    .iter()
+                    .all(|doc| doc.numero != numero && doc.id != copia.id),
+            "DocumentoDaDuplicacaoDivergente"
+        );
+        let pos = escolhidos
+            .iter()
+            .enumerate()
+            .position(|(i, e)| !usados[i] && mesmo_nome_ou_numeracao(rotulo, &e.nome))
+            .context("DocumentoDaDuplicacaoDivergente")?;
+        usados[pos] = true;
+        documentos.push(DocumentoCopiado {
+            numero: numero.to_owned(),
+            id: copia.id.clone(),
+            nome: rotulo.to_owned(),
+        });
+    }
+    let primeiro = &documentos[0];
     Ok(ProcessoDuplicado {
         nup,
         id: id.to_owned(),
-        numero_da_copia: numero.to_owned(),
-        id_da_copia: copia.id.clone(),
+        numero_da_copia: primeiro.numero.clone(),
+        id_da_copia: primeiro.id.clone(),
+        documentos,
     })
 }
 

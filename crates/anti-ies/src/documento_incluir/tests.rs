@@ -158,3 +158,63 @@ fn endpoint_lote_reverte_falha_no_segundo_processo_e_depois_cria_ambos() {
         assert_eq!(revisao.revisoes[0].html_corpo, "<p>Modelo de ensaio</p>");
     }
 }
+
+#[test]
+fn endpoint_lote_aceita_texto_padrao_e_nivel_restrito() {
+    let (banco, origem) = banco_com_lote();
+    banco
+        .execute(
+            "INSERT INTO sim_texto_padrao (origem, cenario, unidade, id_texto, nome, conteudo_html)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            rusqlite::params![
+                origem.url_base(),
+                CENARIO,
+                "U",
+                "501",
+                "Texto Teste",
+                "<p>Texto padrao</p>"
+            ],
+        )
+        .unwrap();
+    let form = responder(
+        "POST",
+        "controlador.php?acao=documento_gerar_multiplo&acao_origem=procedimento_controlar",
+        "chkRecebidosItem1=7&chkRecebidosItem2=8&hdnRecebidosItensSelecionados=7,8&hdnGeradosItensSelecionados=",
+        &banco,
+        &origem,
+        CENARIO,
+    );
+    assert_eq!(form.estado, Estado::Ok);
+    assert!(form.corpo.contains("value='T'"));
+    assert!(form.corpo.contains("txtTextoPadrao"));
+    assert!(form.corpo.contains("selHipoteseLegal"));
+
+    let resposta = responder(
+        "POST",
+        "controlador.php?acao=documento_gerar_multiplo&acao_origem=documento_gerar_multiplo",
+        concat!(
+            "rdoTextoInicial=T&hdnIdTextoPadrao=501&txtTextoPadrao=Texto+Teste&",
+            "rdoNivelAcesso=1&selHipoteseLegal=31&sbmGerar=Salvar&",
+            "hdnProcedimentos=7%C2%B100001.000001/2026-01%C2%A58%C2%B100001.000002/2026-02&",
+            "selSerie=291"
+        ),
+        &banco,
+        &origem,
+        CENARIO,
+    );
+    assert_eq!(resposta.estado, Estado::Redirecionamento);
+    for id in ["7", "8"] {
+        let documentos = modelo::documentos(&banco, &origem, CENARIO, id).unwrap();
+        assert_eq!(documentos.len(), 1);
+        let novo = &documentos[0];
+        let revisao = documento_versoes::ler(&banco, &origem, CENARIO, &novo.id.to_string())
+            .unwrap()
+            .unwrap();
+        assert_eq!(revisao.revisoes[0].html_corpo, "<p>Texto padrao</p>");
+        let nivel = iesei::documento_nivel::ler(&banco, &origem, CENARIO, 'I', novo.id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(nivel.nivel, 1);
+        assert_eq!(nivel.hipotese_id.as_deref(), Some("31"));
+    }
+}

@@ -16,6 +16,12 @@ fn versoes(erro: documento_versoes::ErroDocumentoVersoes) -> ErroDocumentosSimul
     }
 }
 
+/// Origem de conteúdo usada na geração em lote.
+pub enum TextoInicialMultiplo<'a> {
+    Modelo(&'a str),
+    TextoPadrao { id: &'a str, nome: &'a str },
+}
+
 /// Cria um documento por processo e copia somente a revisão atual do modelo.
 ///
 /// # Errors
@@ -30,35 +36,98 @@ pub fn criar_multiplo(
     serie: &str,
     numero_modelo: &str,
 ) -> Result<Vec<Documento>, ErroDocumentosSimulados> {
+    criar_multiplo_opcoes(
+        banco,
+        origem,
+        cenario,
+        unidade,
+        processos,
+        serie,
+        TextoInicialMultiplo::Modelo(numero_modelo),
+        0,
+        None,
+    )
+}
+
+/// Cria documentos em lote com modelo ou texto padrão e nível de acesso (público ou restrito).
+///
+/// # Errors
+/// Recusa texto/modelo ausente, combinação inválida de nível/hipótese, processo fora da unidade
+/// e série divergente. Em erro, a transação reverte todo o lote.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "parâmetros explícitos do lote simulado em uma única transação"
+)]
+pub fn criar_multiplo_opcoes(
+    banco: &Connection,
+    origem: &Instalacao,
+    cenario: &str,
+    unidade: &str,
+    processos: &[&str],
+    serie: &str,
+    texto_inicial: TextoInicialMultiplo<'_>,
+    nivel: u8,
+    hipotese: Option<(&str, &str)>,
+) -> Result<Vec<Documento>, ErroDocumentosSimulados> {
     let ids: BTreeSet<_> = processos.iter().copied().collect();
     let invalido = ErroDocumentosSimulados::EntradaInvalida;
     if processos.len() < 2 || ids.len() != processos.len() {
         return Err(invalido);
     }
-    let tx = Transaction::new_unchecked(banco, TransactionBehavior::Immediate)?;
-    let modelos =
-        documento_versoes::ids_por_numero(&tx, origem, cenario, numero_modelo).map_err(versoes)?;
-    let [id_modelo] = modelos.as_slice() else {
-        return Err(invalido);
-    };
-    let modelo = documento_versoes::ler(&tx, origem, cenario, id_modelo)
-        .map_err(versoes)?
-        .ok_or(ErroDocumentosSimulados::EntradaInvalida)?;
-    let situacao = cancelamento_documento::consultar(
-        &tx,
-        origem,
-        cenario,
-        id_modelo,
-        &modelo.id_procedimento,
-    )?;
-    if !matches!(situacao, Some(cancelamento_documento::Situacao::Disponivel)) {
-        return Err(ErroDocumentosSimulados::EntradaInvalida);
+    match (nivel, hipotese) {
+        (0, None) => {}
+        (1, Some((h_id, h_nome))) if !h_id.is_empty() && !h_nome.is_empty() => {}
+        _ => return Err(invalido),
     }
-    let revisao = modelo
-        .revisoes
-        .iter()
-        .max_by_key(|r| r.versao)
-        .ok_or(ErroDocumentosSimulados::EntradaInvalida)?;
+    let tx = Transaction::new_unchecked(banco, TransactionBehavior::Immediate)?;
+    let (usuario, modificacao, html_corpo) = match texto_inicial {
+        TextoInicialMultiplo::Modelo(numero_modelo) => {
+            let modelos = documento_versoes::ids_por_numero(&tx, origem, cenario, numero_modelo)
+                .map_err(versoes)?;
+            let [id_modelo] = modelos.as_slice() else {
+                return Err(ErroDocumentosSimulados::EntradaInvalida);
+            };
+            let modelo = documento_versoes::ler(&tx, origem, cenario, id_modelo)
+                .map_err(versoes)?
+                .ok_or(ErroDocumentosSimulados::EntradaInvalida)?;
+            let situacao = cancelamento_documento::consultar(
+                &tx,
+                origem,
+                cenario,
+                id_modelo,
+                &modelo.id_procedimento,
+            )?;
+            if !matches!(situacao, Some(cancelamento_documento::Situacao::Disponivel)) {
+                return Err(ErroDocumentosSimulados::EntradaInvalida);
+            }
+            let revisao = modelo
+                .revisoes
+                .iter()
+                .max_by_key(|r| r.versao)
+                .ok_or(ErroDocumentosSimulados::EntradaInvalida)?;
+            (
+                revisao.usuario.clone(),
+                revisao.modificacao.clone(),
+                revisao.html_corpo.clone(),
+            )
+        }
+        TextoInicialMultiplo::TextoPadrao { id, nome } => {
+            let html: Option<String> = tx
+                .query_row(
+                    "SELECT conteudo_html FROM sim_texto_padrao
+                     WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_texto=?4 AND nome=?5",
+                    rusqlite::params![origem.url_base(), cenario, unidade, id, nome],
+                    |r| r.get(0),
+                )
+                .map(Some)
+                .or_else(|e| match e {
+                    rusqlite::Error::QueryReturnedNoRows => Ok(None),
+                    outro => Err(outro),
+                })?;
+            let html = html.ok_or(ErroDocumentosSimulados::EntradaInvalida)?;
+            (unidade.to_owned(), "12/12/2026".to_owned(), html)
+        }
+    };
     let mut todos = Vec::new();
     let mut tipo_do_lote = None;
     for id in processos {
@@ -77,6 +146,7 @@ pub fn criar_multiplo(
         }
         tipo_do_lote = Some(tipo.nome);
         let documento = criar_no_banco(&tx, origem, cenario, id, serie, "")?;
+        crate::documento_nivel::gravar(&tx, origem, cenario, 'I', documento.id, nivel, hipotese)?;
         documento_versoes::guardar_no_banco(
             &tx,
             cenario,
@@ -89,10 +159,10 @@ pub fn criar_multiplo(
                 tipo: documento.tipo.clone(),
                 revisoes: vec![documento_versoes::Revisao {
                     versao: NonZeroU32::MIN,
-                    usuario: revisao.usuario.clone(),
+                    usuario: usuario.clone(),
                     unidade: unidade.to_owned(),
-                    modificacao: revisao.modificacao.clone(),
-                    html_corpo: revisao.html_corpo.clone(),
+                    modificacao: modificacao.clone(),
+                    html_corpo: html_corpo.clone(),
                 }],
             },
         )

@@ -67,7 +67,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 - [Painel de Controle da unidade](cli/unidade-painel.md)
 
 - [`ies cadastro listar-tipos-processo`](cli/cadastro-listar-tipos-processo.md)
-- [`ies processo duplicar NUP --documento NUMERO`](cli/processo-duplicar.md)
+- [`ies processo duplicar NUP --documento NUMERO [--documento NUMERO ...]`](cli/processo-duplicar.md)
 - `ies processo NUP`
 - `ies processo buscar TERMO [--pagina N]` (pesquisa Web: GET + GET + POST;
   `--pagina N` acrescenta um POST de `navegar()`)
