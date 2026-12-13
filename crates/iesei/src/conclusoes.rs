@@ -70,34 +70,29 @@ pub fn ler_reabertura_programada(
     unidade: &str,
 ) -> rusqlite::Result<Option<(String, ReaberturaProgramada)>> {
     use rusqlite::OptionalExtension as _;
-    let row: Option<(String, String, Option<String>, Option<i64>, i64)> = banco
+    banco
         .query_row(
             "SELECT origem_agendamento, tipo, data_programada, dias, dias_uteis
              FROM sim_reabertura_programada
              WHERE origem=?1 AND cenario=?2 AND id_procedimento=?3 AND unidade=?4",
             params![instalacao.url_base(), cenario, id, unidade],
             |linha| {
-                Ok((
-                    linha.get(0)?,
-                    linha.get(1)?,
-                    linha.get(2)?,
-                    linha.get(3)?,
-                    linha.get(4)?,
-                ))
+                let origem_agendamento: String = linha.get(0)?;
+                let tipo: String = linha.get(1)?;
+                let data: Option<String> = linha.get(2)?;
+                let dias: Option<i64> = linha.get(3)?;
+                let dias_uteis: i64 = linha.get(4)?;
+                let reabertura = match tipo.as_str() {
+                    "data" => ReaberturaProgramada::Data(data.unwrap_or_default()),
+                    _ => ReaberturaProgramada::Dias {
+                        dias: u16::try_from(dias.unwrap_or_default()).unwrap_or_default(),
+                        uteis: dias_uteis != 0,
+                    },
+                };
+                Ok((origem_agendamento, reabertura))
             },
         )
-        .optional()?;
-    let Some((origem_agendamento, tipo, data, dias, dias_uteis)) = row else {
-        return Ok(None);
-    };
-    let reabertura = match tipo.as_str() {
-        "data" => ReaberturaProgramada::Data(data.unwrap_or_default()),
-        _ => ReaberturaProgramada::Dias {
-            dias: u16::try_from(dias.unwrap_or_default()).unwrap_or_default(),
-            uteis: dias_uteis != 0,
-        },
-    };
-    Ok(Some((origem_agendamento, reabertura)))
+        .optional()
 }
 
 /// Retira `unidade` de `aberto_em`, uma vez.
