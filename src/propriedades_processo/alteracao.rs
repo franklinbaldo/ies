@@ -37,7 +37,10 @@ mod releitura;
 
 #[path = "alteracao_cli.rs"]
 mod cli;
-pub(crate) use cli::tentar_alterar;
+pub(crate) use cli::{AlterarArgs, tentar_alterar};
+
+#[path = "alteracao_composta.rs"]
+mod composta;
 
 const ORIGEM_ASSUNTOS_PEN3: &str = "https://sei.orgao3.tramita.processoeletronico.gov.br/sei";
 
@@ -60,6 +63,8 @@ enum ErroAlterar {
     CadastroForaDoPerfilSintetico,
     AssuntoAusente,
     UltimoAssunto,
+    AssuntoEmInclusaoERetirada,
+    InteressadoEmInclusaoERetirada,
     RemocaoDeAssuntoProtegida,
     TipoNaoOferecidoOuAmbiguo,
     RecargaDoTipoDivergente,

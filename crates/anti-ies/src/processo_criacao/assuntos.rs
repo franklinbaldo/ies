@@ -6,7 +6,7 @@ use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
 use std::fmt::Write as _;
 
-const CATALOGO: [(&str, &str); 2] = [
+pub(super) const CATALOGO_SINTETICO: [(&str, &str); 2] = [
     ("21", "000.01 - Assunto de Ensaio"),
     ("022", "000.02 - Sugestão posterior"),
 ];
@@ -15,7 +15,7 @@ fn catalogo(instalacao: &Instalacao) -> Option<&'static [(&'static str, &'static
     if assuntos_pen3::da_instalacao(instalacao) {
         Some(assuntos_pen3::CATALOGO)
     } else if instalacao.url_base() == "https://sei.test/sei" {
-        Some(&CATALOGO)
+        Some(&CATALOGO_SINTETICO)
     } else {
         None
     }
@@ -104,6 +104,32 @@ pub(crate) fn autocompletar(
         localizacao: None,
         corpo_binario: None,
     }
+}
+
+pub(super) fn eh_mutacao_unitaria(criado: &Criado, anterior: &str, pedido: &str) -> bool {
+    if !pedido.is_empty()
+        && criado.assuntos.iter().any(|alvo| {
+            criado.assuntos.iter().any(|a| a.id != alvo.id)
+                && criado
+                    .assuntos
+                    .iter()
+                    .filter(|a| a.id != alvo.id)
+                    .map(|a| format!("{}±{}", a.id, a.rotulo))
+                    .collect::<Vec<_>>()
+                    .join("¥")
+                    == pedido
+        })
+    {
+        return true;
+    }
+    let sufixo = if anterior.is_empty() {
+        Some(pedido)
+    } else {
+        pedido
+            .strip_prefix(anterior)
+            .and_then(|restante| restante.strip_prefix('¥'))
+    };
+    sufixo.is_some_and(|item| !item.is_empty() && !item.contains('¥') && item.contains('±'))
 }
 
 /// Aceita apenas a exclusão integral de um ID, sem reordenar os remanescentes.

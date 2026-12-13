@@ -127,6 +127,32 @@ fn projetar(
     })
 }
 
+fn projetar_substituicao(
+    antes: &Grupo,
+    nome: Option<&str>,
+    descricao: Option<&str>,
+    membros: &[Membro],
+) -> anyhow::Result<Grupo> {
+    let mut ids = HashSet::new();
+    let mut unidades = Vec::with_capacity(membros.len());
+    for m in membros {
+        anyhow::ensure!(ids.insert(m.id.as_str()), "Lista de membros ambígua");
+        if let Some(retido) = antes.unidades.iter().find(|a| a.id == m.id) {
+            anyhow::ensure!(retido == m, "Rótulo retido divergente");
+        }
+        unidades.push(Membro {
+            id: m.id.clone(),
+            nome: m.nome.clone(),
+        });
+    }
+    Ok(Grupo {
+        id: antes.id.clone(),
+        nome: nome.unwrap_or(&antes.nome).into(),
+        descricao: descricao.unwrap_or(&antes.descricao).into(),
+        unidades,
+    })
+}
+
 fn validar_pares(membros: &[Membro]) -> anyhow::Result<()> {
     let mut ids = HashSet::new();
     for m in membros {
@@ -291,20 +317,31 @@ pub(super) fn alterar_via<V: EnvioDoControle>(
         codificacao,
     };
     let antes = alterar_leitura::ler_literal(&html, id)?;
-    let novos = super::criar::membros::resolver(
-        &instalacao,
-        &tela,
-        sessao.cookie().valor()?,
-        pedido.adicionar,
-        envio,
-    )?;
-    let depois = projetar(
-        &antes,
-        pedido.nome,
-        pedido.descricao,
-        pedido.remover,
-        &novos,
-    )?;
+    let depois = if let Some(membros) = pedido.membros {
+        let resolvidos = super::criar::membros::resolver(
+            &instalacao,
+            &tela,
+            sessao.cookie().valor()?,
+            membros,
+            envio,
+        )?;
+        projetar_substituicao(&antes, pedido.nome, pedido.descricao, &resolvidos)?
+    } else {
+        let novos = super::criar::membros::resolver(
+            &instalacao,
+            &tela,
+            sessao.cookie().valor()?,
+            pedido.adicionar,
+            envio,
+        )?;
+        projetar(
+            &antes,
+            pedido.nome,
+            pedido.descricao,
+            pedido.remover,
+            &novos,
+        )?
+    };
     let plano = Plano {
         origem: instalacao.url_base().clone(),
         unidade,
@@ -355,6 +392,7 @@ pub(super) fn alterar_via<V: EnvioDoControle>(
 pub(super) struct Pedido<'a> {
     pub(super) nome: Option<&'a str>,
     pub(super) descricao: Option<&'a str>,
+    pub(super) membros: Option<&'a [String]>,
     pub(super) remover: &'a [String],
     pub(super) adicionar: &'a [String],
 }
@@ -399,5 +437,19 @@ mod tests {
         assert!(projetar(&g, None, None, &["21".into()], &[membro("21", "Z±W")]).is_err());
         assert!(validar_pares(&g.unidades).is_ok());
         assert!(validar_pares(&[membro("021", "X¥Y")]).is_err());
+    }
+    #[test]
+    fn substituicao_completa_preserva_id_e_recusa_divergencia() {
+        let g = grupo();
+        let novo =
+            projetar_substituicao(&g, Some("Renomeado"), None, &[membro("21", "Z±W")]).unwrap();
+        assert_eq!(novo.nome, "Renomeado");
+        assert_eq!(novo.descricao, g.descricao);
+        assert_eq!(novo.unidades, [membro("21", "Z±W")]);
+        assert!(projetar_substituicao(&g, None, None, &[membro("21", "Outro")]).is_err());
+        assert!(
+            projetar_substituicao(&g, None, None, &[membro("21", "Z±W"), membro("21", "Z±W")])
+                .is_err()
+        );
     }
 }
