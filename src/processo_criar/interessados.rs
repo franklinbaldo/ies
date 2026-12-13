@@ -10,6 +10,7 @@ use crate::transporte::ler_limitado;
 use crate::visao_do_controle::EnvioDoControle;
 
 const PREFIXO: &str = "objAutoCompletarInteressadoRI1225 = new infraAjaxAutoCompletar('hdnIdInteressadoProcedimento','txtInteressadoProcedimento','";
+const PREFIXO_DUPLICAR: &str = "objAutoCompletarInteressado = new infraAjaxAutoCompletar('hdnIdInteressado','txtInteressado','";
 const AUTOCOMPLETAR: ConsultaAjax = ConsultaAjax {
     acao_ajax: crate::acao_do_sei::AcaoAjaxDoSei::ContatoAutoCompletarContextoRi1225,
     campos: &["palavras_pesquisa"],
@@ -94,6 +95,24 @@ fn url_publicada(html: &crate::tela_html::HtmlServido) -> Result<String, ErroInt
     }
 }
 
+fn url_publicada_duplicar(html: &crate::tela_html::HtmlServido) -> Result<String, ErroInteressado> {
+    let dom = crate::tela_html::arvore(html);
+    let form = localizar_formulario(&dom, "frmProcedimentoDuplicar")
+        .map_err(ErroInteressado::FormularioDosControlesRecusado)?;
+    campo_unico(form, "input", "hdnIdInteressado")?;
+    campo_unico(form, "input", "txtInteressado")?;
+    let urls: Vec<&str> = html
+        .split(PREFIXO_DUPLICAR)
+        .skip(1)
+        .filter_map(|resto| resto.split("');").next())
+        .filter(|url| !url.contains('\'') && !url.contains('\n'))
+        .collect();
+    match urls.as_slice() {
+        [url] if url.starts_with("controlador_ajax.php?") => Ok((*url).to_owned()),
+        _ => Err(ErroInteressado::AutocompletarNaoDeclarado),
+    }
+}
+
 fn itens_da_resposta(xml: &str) -> Result<Vec<(String, String)>, ErroInteressado> {
     let resposta = RespostaAjax::ler(xml)?;
     let raizes = resposta.elementos("itens");
@@ -134,6 +153,62 @@ fn escolher(pedido: &str, itens: &[(String, String)]) -> Result<(String, String)
     }
 }
 
+fn consultar_unico<V: EnvioDoControle>(
+    envio: &mut V,
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    cookie: &str,
+    url: &str,
+    pedido: &str,
+    requisicoes: &mut u32,
+) -> Result<(String, String), ErroInteressado> {
+    let consulta = derivar_consulta_ajax(
+        &AUTOCOMPLETAR,
+        instalacao,
+        tela,
+        url,
+        &[("palavras_pesquisa", pedido)],
+    )
+    .map_err(ErroInteressado::DerivacaoRecusada)?;
+    *requisicoes += 1;
+    let resposta = envio.post(consulta, cookie)?;
+    if resposta.resposta.status_code != 200 {
+        return Err(ErroInteressado::Transporte(
+            crate::transporte::recusar_status(resposta.resposta),
+        ));
+    }
+    if !matches!(
+        resposta
+            .resposta
+            .mime
+            .split(';')
+            .next()
+            .unwrap_or_default()
+            .trim(),
+        "application/xml" | "text/xml"
+    ) {
+        return Err(ErroInteressado::InteressadoRespostaNaoReconhecida);
+    }
+    let mime = resposta.resposta.mime.clone();
+    let bytes = ler_limitado(resposta.resposta.corpo, crate::MAX_HTML_BYTES)?;
+    let xml = crate::tela_html::HtmlServido::do_corpo(&bytes, &mime)
+        .map_err(ErroInteressado::CorpoDaRespostaIlegivel)?;
+    escolher(pedido, &itens_da_resposta(&xml)?)
+}
+
+/// Resolve um único interessado na tela `procedimento_duplicar`, antes de confirmar.
+pub(crate) fn resolver_duplicar<V: EnvioDoControle>(
+    envio: &mut V,
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    cookie: &str,
+    pedido: &str,
+) -> Result<(String, String), ErroInteressado> {
+    let url = url_publicada_duplicar(tela.html)?;
+    let mut dummy = 0;
+    consultar_unico(envio, instalacao, tela, cookie, &url, pedido, &mut dummy)
+}
+
 /// Resolve um interessado por POST de consulta, sem retry e sem GET extra.
 /// A resposta XML informa o ID, não o texto digitado pelo usuário.
 pub(crate) fn resolver<V: EnvioDoControle>(
@@ -150,38 +225,8 @@ pub(crate) fn resolver<V: EnvioDoControle>(
     let url = url_publicada(tela.html)?;
     let mut resultados = Vec::new();
     for pedido in pedidos {
-        let consulta = derivar_consulta_ajax(
-            &AUTOCOMPLETAR,
-            instalacao,
-            tela,
-            &url,
-            &[("palavras_pesquisa", pedido)],
-        )
-        .map_err(ErroInteressado::DerivacaoRecusada)?;
-        *requisicoes += 1;
-        let resposta = envio.post(consulta, cookie)?;
-        if resposta.resposta.status_code != 200 {
-            return Err(ErroInteressado::Transporte(
-                crate::transporte::recusar_status(resposta.resposta),
-            ));
-        }
-        if !matches!(
-            resposta
-                .resposta
-                .mime
-                .split(';')
-                .next()
-                .unwrap_or_default()
-                .trim(),
-            "application/xml" | "text/xml"
-        ) {
-            return Err(ErroInteressado::InteressadoRespostaNaoReconhecida);
-        }
-        let mime = resposta.resposta.mime.clone();
-        let bytes = ler_limitado(resposta.resposta.corpo, crate::MAX_HTML_BYTES)?;
-        let xml = crate::tela_html::HtmlServido::do_corpo(&bytes, &mime)
-            .map_err(ErroInteressado::CorpoDaRespostaIlegivel)?;
-        let escolhido = escolher(pedido, &itens_da_resposta(&xml)?)?;
+        let escolhido =
+            consultar_unico(envio, instalacao, tela, cookie, &url, pedido, requisicoes)?;
         if !resultados
             .iter()
             .any(|(id, _): &(String, String)| *id == escolhido.0)

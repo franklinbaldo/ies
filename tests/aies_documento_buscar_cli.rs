@@ -424,3 +424,6 @@ mod abrir_resultado;
 
 #[path = "aies_documento_buscar_cli/catalogo_reuso.rs"]
 mod catalogo_reuso;
+
+#[path = "aies_documento_buscar_cli/todas.rs"]
+mod todas;

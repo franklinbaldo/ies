@@ -297,6 +297,9 @@ pub(crate) enum DocumentoAcao {
             value_parser = clap::value_parser!(u32).range(1..)
         )]
         pagina: Option<u32>,
+        /// Percorre sequencialmente todas as páginas do resultado na mesma sessão
+        #[arg(long, conflicts_with_all = ["pagina", "continuar"])]
+        todas: bool,
         /// Tipo exato da lista publicada na tela
         #[arg(long, value_name = "TIPO")]
         tipo: Option<String>,

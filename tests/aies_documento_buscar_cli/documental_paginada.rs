@@ -13,7 +13,7 @@ mod identificadores;
 #[path = "documental_paginada/pen3.rs"]
 mod pen3;
 #[path = "documental_paginada/periodo_sintetico.rs"]
-mod periodo_sintetico;
+pub(super) mod periodo_sintetico;
 #[path = "documental_paginada/textos.rs"]
 mod textos;
 

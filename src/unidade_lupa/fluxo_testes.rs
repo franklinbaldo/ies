@@ -423,3 +423,60 @@ fn botoes_sem_nome_ausentes_ou_repetidos_demais_falham_fechados() {
         ));
     }
 }
+
+#[test]
+fn ler_todos_destinos_agrega_paginas_e_recusa_duplicados() {
+    let colheita = crate::colheita_do_controle::Colheita::nenhuma();
+    let busca = BuscaDeDestinos {
+        para: ParaDestino::Envio,
+        orgao: "",
+        sigla: "",
+        descricao: "",
+        pagina: 1,
+        unidade_esperada: None,
+    };
+    let mut rede_ok = Fake {
+        gets: 0,
+        posts: 0,
+        repetir: false,
+        filtro_sobreposto: false,
+    };
+    let todos = ler_todos_destinos(
+        &mut rede_ok,
+        &url(AcaoDoSei::ProcedimentoControlar),
+        ORIGEM,
+        "PHPSESSID=SINTETICO",
+        &busca,
+        &colheita,
+    )
+    .unwrap();
+    assert_eq!(todos.total, 3);
+    assert_eq!(todos.paginas, 2);
+    assert_eq!(todos.requisicoes, 6);
+    assert_eq!(
+        todos
+            .unidades
+            .iter()
+            .map(|u| u.id.as_str())
+            .collect::<Vec<_>>(),
+        ["1", "2", "3"]
+    );
+
+    let mut rede_dup = Fake {
+        gets: 0,
+        posts: 0,
+        repetir: true,
+        filtro_sobreposto: false,
+    };
+    assert_eq!(
+        ler_todos_destinos(
+            &mut rede_dup,
+            &url(AcaoDoSei::ProcedimentoControlar),
+            ORIGEM,
+            "PHPSESSID=SINTETICO",
+            &busca,
+            &colheita,
+        ),
+        Err(FalhaDaLupa::Tela(ErroLupa::PaginasDivergentes))
+    );
+}

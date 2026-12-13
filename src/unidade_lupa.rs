@@ -10,9 +10,9 @@ use crate::indice_local::UnidadeGuardada;
 use crate::legenda::ler_legenda;
 pub(crate) use destinos_cli::executar_destinos;
 pub(crate) use fluxo::{
-    BuscaDeDestinos, DestinosDaLupa, FalhaDaLupa, HttpsLupa, ParaDestino, botao_novo, destino,
-    destino_de_candidatos, destino_do_botao, ler_destinos, ler_integral_com_contador,
-    url_publicada_autorizada,
+    BuscaDeDestinos, DestinosDaLupa, FalhaDaLupa, HttpsLupa, ParaDestino, TodosDestinosDaLupa,
+    botao_novo, destino, destino_de_candidatos, destino_do_botao, ler_destinos,
+    ler_integral_com_contador, ler_todos_destinos, url_publicada_autorizada,
 };
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]

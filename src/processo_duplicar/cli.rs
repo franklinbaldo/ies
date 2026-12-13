@@ -15,8 +15,24 @@ pub(crate) struct ArgsDuplicar {
         value_parser = clap::builder::NonEmptyStringValueParser::new()
     )]
     pub(super) documentos: Vec<String>,
+    /// Interessado único a associar ao processo duplicado (opcional).
+    #[arg(
+        long = "interessado",
+        value_name = "NOME",
+        value_parser = crate::pesquisa_web::filtros::texto_da_cli
+    )]
+    pub(super) interessado: Option<String>,
+    /// Copiar relacionamentos do processo de origem para a cópia.
+    #[arg(long = "com-relacionados")]
+    pub(super) com_relacionados: bool,
     #[arg(long)]
     pub(super) confirmar: bool,
+}
+
+pub(super) struct OpcoesDaSaida<'a> {
+    pub(super) interessado: Option<&'a (String, String)>,
+    pub(super) com_relacionados: bool,
+    pub(super) requisicoes: u8,
 }
 
 pub(super) fn imprimir(
@@ -25,7 +41,7 @@ pub(super) fn imprimir(
     id: &str,
     escolhidos: &[&Documento],
     novo: Option<&ProcessoDuplicado>,
-    requisicoes: u8,
+    opcoes: &OpcoesDaSaida<'_>,
     indice: &IndiceLocal,
 ) {
     let primeiro = escolhidos[0];
@@ -49,8 +65,17 @@ pub(super) fn imprimir(
             "documentos": itens_origem,
             "confirmado": novo.is_some(),
             "origem": "web",
-            "requisicoes": requisicoes,
+            "requisicoes": opcoes.requisicoes,
         });
+        if let Some((id_int, nome_int)) = opcoes.interessado {
+            valor["interessado"] = serde_json::json!({
+                "id": id_int,
+                "nome": nome_int,
+            });
+        }
+        if opcoes.com_relacionados {
+            valor["com_relacionados"] = serde_json::json!(true);
+        }
         if let Some(novo) = novo {
             valor["novo_nup"] = serde_json::json!(novo.nup);
             valor["novo_id_procedimento"] = serde_json::json!(novo.id);

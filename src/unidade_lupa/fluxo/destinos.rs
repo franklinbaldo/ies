@@ -55,6 +55,15 @@ pub(crate) struct DestinosDaLupa {
     pub(crate) requisicoes: usize,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct TodosDestinosDaLupa {
+    pub(crate) unidades: Vec<UnidadeGuardada>,
+    pub(crate) total: usize,
+    pub(crate) paginas: usize,
+    pub(crate) orgaos: Vec<String>,
+    pub(crate) requisicoes: usize,
+}
+
 struct Orgao {
     codigo: String,
     rotulo: String,
@@ -155,6 +164,19 @@ fn mesmo_escopo(url: &str, outra: &str) -> bool {
         })
 }
 
+struct PaginaLida {
+    instalacao: Instalacao,
+    acao_lupa: AcaoDoSei,
+    unidade_indexada: Option<String>,
+    url: String,
+    html: HtmlServido,
+    mime: String,
+    pagina: crate::unidade_lupa::PaginaDaLupa,
+    codigo: String,
+    orgaos: Vec<String>,
+    requisicoes: usize,
+}
+
 pub(crate) fn ler_destinos<T: TransporteLupa>(
     transporte: &mut T,
     controle_url: &str,
@@ -167,6 +189,112 @@ pub(crate) fn ler_destinos<T: TransporteLupa>(
         .pagina
         .checked_sub(1)
         .ok_or(FalhaDaLupa::Tela(ErroLupa::PaginaInvalida))?;
+    let lida = ler_uma_pagina(
+        transporte,
+        controle_url,
+        origem,
+        cookie,
+        busca,
+        colheita,
+        pagina_pedida,
+    )?;
+    Ok(DestinosDaLupa {
+        unidades: lida.pagina.unidades,
+        total: lida.pagina.total,
+        pagina: busca.pagina,
+        paginas: lida.pagina.paginas,
+        orgaos: lida.orgaos,
+        requisicoes: lida.requisicoes,
+    })
+}
+
+pub(crate) fn ler_todos_destinos<T: TransporteLupa>(
+    transporte: &mut T,
+    controle_url: &str,
+    origem: &str,
+    cookie: &str,
+    busca: &BuscaDeDestinos<'_>,
+    colheita: &Colheita<'_>,
+) -> Result<TodosDestinosDaLupa, FalhaDaLupa> {
+    let mut atual = ler_uma_pagina(transporte, controle_url, origem, cookie, busca, colheita, 0)?;
+    let total = atual.pagina.total;
+    let paginas = atual.pagina.paginas;
+    let mut lidas = Vec::with_capacity(paginas);
+    lidas.push(atual.pagina);
+    for indice in 1..paginas {
+        if indice >= 10_000 {
+            return Err(FalhaDaLupa::ExcessoDePaginas);
+        }
+        let post = consulta_filtrada(
+            &atual.instalacao,
+            &atual.url,
+            &atual.html,
+            &atual.mime,
+            atual.acao_lupa,
+            Filtros {
+                orgao: &atual.codigo,
+                sigla: busca.sigla,
+                descricao: busca.descricao,
+                pagina: indice,
+            },
+        )?;
+        let proxima_url = post.url().to_owned();
+        let resposta = transporte
+            .post(post, cookie)
+            .map_err(FalhaDaLupa::Transporte)?;
+        atual.requisicoes += 1;
+        let proximo_mime = resposta.resposta.mime.clone();
+        let proximo_html =
+            decodificar_resposta(resposta.resposta).map_err(FalhaDaLupa::Transporte)?;
+        if let Some(unidade) = &atual.unidade_indexada
+            && escopo_da_lupa(
+                &proximo_html,
+                &proxima_url,
+                &atual.instalacao,
+                atual.acao_lupa,
+                unidade,
+            )
+            .is_none()
+        {
+            colheita.esquecer_link_lido(atual.acao_lupa, unidade, &atual.url);
+            return Err(FalhaDaLupa::FormularioInesperado);
+        }
+        let filtros = filtros_da_tela(&proximo_html)?;
+        if filtros.orgao_selecionado != atual.codigo
+            || filtros.sigla != busca.sigla
+            || filtros.descricao != busca.descricao
+        {
+            return Err(FalhaDaLupa::FormularioInesperado);
+        }
+        let lida = ler_pagina(&proximo_html).map_err(FalhaDaLupa::Tela)?;
+        conferir_pagina(&lida, indice)?;
+        if lida.total != total || lida.paginas != paginas {
+            return Err(FalhaDaLupa::Tela(ErroLupa::PaginasDivergentes));
+        }
+        lidas.push(lida);
+        atual.url = proxima_url;
+        atual.html = proximo_html;
+        atual.mime = proximo_mime;
+    }
+    let unidades = crate::unidade_lupa::reunir_paginas(lidas).map_err(FalhaDaLupa::Tela)?;
+    Ok(TodosDestinosDaLupa {
+        unidades,
+        total,
+        paginas,
+        orgaos: atual.orgaos,
+        requisicoes: atual.requisicoes,
+    })
+}
+
+fn ler_uma_pagina<T: TransporteLupa>(
+    transporte: &mut T,
+    controle_url: &str,
+    origem: &str,
+    cookie: &str,
+    busca: &BuscaDeDestinos<'_>,
+    colheita: &Colheita<'_>,
+    pagina_pedida: usize,
+) -> Result<PaginaLida, FalhaDaLupa> {
     let instalacao = Instalacao::interpretar(origem).ok_or(FalhaDaLupa::LinkForaDaInstalacao)?;
     let (acao_lista, acao_novo, acao_lupa) = busca.para.acoes();
     let mut requisicoes = 0;
@@ -189,7 +317,7 @@ pub(crate) fn ler_destinos<T: TransporteLupa>(
             },
         )
         .map_err(FalhaDaLupa::Transporte)?;
-    let (unidade_indexada, escopo_confirmado, (lupa, html, mime)) =
+    let (unidade_indexada, escopo_confirmado, (mut lupa, mut html, mut mime)) =
         if let Some((unidade, tela)) = guardada {
             (Some(unidade), true, tela)
         } else {
@@ -222,7 +350,13 @@ pub(crate) fn ler_destinos<T: TransporteLupa>(
             (None, escopo_confirmado, (lupa, html, mime))
         };
     let iniciais = filtros_da_tela(&html)?;
-    let codigo = codigo_do_orgao(&iniciais.orgaos, busca.orgao)?;
+    let codigo = codigo_do_orgao(&iniciais.orgaos, busca.orgao)?.to_owned();
+    let orgaos: Vec<String> = iniciais
+        .orgaos
+        .iter()
+        .filter(|orgao| !orgao.codigo.is_empty() && orgao.codigo != "null")
+        .map(|orgao| orgao.rotulo.clone())
+        .collect();
     let confere_filtros = |filtros: &FiltrosDaTela| {
         filtros.orgao_selecionado == codigo
             && filtros.sigla == busca.sigla
@@ -242,41 +376,45 @@ pub(crate) fn ler_destinos<T: TransporteLupa>(
             &mime,
             acao_lupa,
             Filtros {
-                orgao: codigo,
+                orgao: &codigo,
                 sigla: busca.sigla,
                 descricao: busca.descricao,
                 pagina: pagina_pedida,
             },
         )?;
+        let nova_url = post.url().to_owned();
         let resposta = transporte
             .post(post, cookie)
             .map_err(FalhaDaLupa::Transporte)?;
         requisicoes += 1;
-        let html = decodificar_resposta(resposta.resposta).map_err(FalhaDaLupa::Transporte)?;
-        if let Some(unidade) = unidade_indexada
-            && escopo_da_lupa(&html, &lupa, &instalacao, acao_lupa, &unidade).is_none()
+        let novo_mime = resposta.resposta.mime.clone();
+        let novo_html = decodificar_resposta(resposta.resposta).map_err(FalhaDaLupa::Transporte)?;
+        if let Some(unidade) = &unidade_indexada
+            && escopo_da_lupa(&novo_html, &nova_url, &instalacao, acao_lupa, unidade).is_none()
         {
-            colheita.esquecer_link_lido(acao_lupa, &unidade, &lupa);
+            colheita.esquecer_link_lido(acao_lupa, unidade, &lupa);
             return Err(FalhaDaLupa::FormularioInesperado);
         }
-        if !confere_filtros(&filtros_da_tela(&html)?) {
+        if !confere_filtros(&filtros_da_tela(&novo_html)?) {
             return Err(FalhaDaLupa::FormularioInesperado);
         }
-        let pagina = ler_pagina(&html).map_err(FalhaDaLupa::Tela)?;
+        let pagina = ler_pagina(&novo_html).map_err(FalhaDaLupa::Tela)?;
         conferir_pagina(&pagina, pagina_pedida)?;
+        lupa = nova_url;
+        html = novo_html;
+        mime = novo_mime;
         pagina
     };
-    Ok(DestinosDaLupa {
-        unidades: pagina.unidades,
-        total: pagina.total,
-        pagina: busca.pagina,
-        paginas: pagina.paginas,
-        orgaos: iniciais
-            .orgaos
-            .into_iter()
-            .filter(|orgao| !orgao.codigo.is_empty() && orgao.codigo != "null")
-            .map(|orgao| orgao.rotulo)
-            .collect(),
+    Ok(PaginaLida {
+        instalacao,
+        acao_lupa,
+        unidade_indexada,
+        url: lupa,
+        html,
+        mime,
+        pagina,
+        codigo,
+        orgaos,
         requisicoes,
     })
 }

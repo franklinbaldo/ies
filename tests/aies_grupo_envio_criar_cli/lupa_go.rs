@@ -123,3 +123,48 @@ fn destinos_filtrados_e_paginados_na_cli_preservam_a_bancada() {
     );
     assert_eq!(estado.catalogo, (vec![], vec![], 1));
 }
+
+#[test]
+fn destinos_todas_percorre_paginas_e_omite_pagina_atual() {
+    let ((todas_fria, todas_quente, filtrada), pedidos, _estado) = executar_lupa_go(|cli, _| {
+        let todas_fria = cli.executar_lupa(&["--json", "unidade", "listar-destinos", "--todas"]);
+        let todas_quente = cli.executar_lupa(&["--json", "unidade", "listar-destinos", "--todas"]);
+        let filtrada = cli.executar_lupa(&[
+            "--json",
+            "unidade",
+            "listar-destinos",
+            "--todas",
+            "--sigla",
+            "são/cde",
+        ]);
+        (todas_fria, todas_quente, filtrada)
+    });
+    let fria = json(&todas_fria);
+    let quente = json(&todas_quente);
+    let filtrada = json(&filtrada);
+    assert_eq!(fria["total"], 51);
+    assert_eq!(fria["paginas"], 2);
+    assert!(fria.get("pagina").is_none());
+    assert_eq!(fria["requisicoes"], 5);
+    assert_eq!(fria["itens"].as_array().unwrap().len(), 51);
+    assert_eq!(quente["requisicoes"], 2);
+    assert_eq!(quente["itens"], fria["itens"]);
+    assert_eq!(filtrada["total"], 1);
+    assert_eq!(filtrada["paginas"], 1);
+    assert_eq!(filtrada["itens"].as_array().unwrap().len(), 1);
+    assert_eq!(filtrada["itens"][0]["id"], "051");
+    assert_eq!(
+        pedidos,
+        [
+            "GET procedimento_controlar",
+            "GET grupo_unidade_listar",
+            "GET grupo_unidade_cadastrar",
+            "GET unidade_selecionar_envio_processo",
+            "POST unidade_selecionar_envio_processo",
+            "GET unidade_selecionar_envio_processo",
+            "POST unidade_selecionar_envio_processo",
+            "GET unidade_selecionar_envio_processo",
+            "POST unidade_selecionar_envio_processo",
+        ]
+    );
+}

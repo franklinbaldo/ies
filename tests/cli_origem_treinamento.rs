@@ -460,6 +460,18 @@ fn escritas_promovidas_batch_2b_nao_recusam_por_origem_fora_do_treinamento() {
         &[
             "--json",
             "processo",
+            "duplicar",
+            NUP,
+            "--documento",
+            "0000001",
+            "--interessado",
+            "Pessoa",
+            "--com-relacionados",
+            "--confirmar",
+        ][..],
+        &[
+            "--json",
+            "processo",
             "ponto-de-controle",
             NUP,
             "--retirar",

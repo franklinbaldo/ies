@@ -42,6 +42,8 @@ pub(crate) use continuacao::buscar_continuando;
 
 #[path = "fluxo/inicio.rs"]
 mod inicio;
+#[path = "fluxo/todas.rs"]
+pub(crate) mod todas;
 
 /// Arquivos privados da sessão já lidos: URL assinada do Controle e origem.
 pub(crate) struct SessaoDaBusca<'a> {
@@ -143,81 +145,10 @@ pub(crate) fn conferir_unidade_do_controle(
     Ok(unidade)
 }
 
-use super::contato::Sugestao;
 pub(crate) use super::selecoes::CatalogoDaPesquisa;
-
-#[derive(serde::Serialize)]
-pub(crate) struct SugestoesDaPesquisa {
-    pub(crate) unidade: String,
-    pub(crate) requisicoes: u8,
-    pub(crate) sugestoes: Vec<Sugestao>,
-}
-
-/// Abre a tela de pesquisa e consulta apenas o autocomplete publicado.
-pub(crate) fn buscar_sugestoes<V: EnvioDoControle>(
-    sessao: &SessaoDaBusca<'_>,
-    unidade_pedida: Option<&str>,
-    catalogo: CatalogoDaPesquisa,
-    termo: &str,
-    colheita: &Colheita<'_>,
-    envio: &mut V,
-) -> Result<SugestoesDaPesquisa, ErroBuscaDeProcesso> {
-    let mut requisicoes = ContagemDeRequisicoes::default();
-    let acao = catalogo.acao();
-    if let Some(oferta) = colheita.oferta_autocomplete(acao, unidade_pedida) {
-        let instalacao =
-            Instalacao::interpretar(sessao.origem).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
-        match super::selecoes::sugerir(
-            envio,
-            &instalacao,
-            &oferta,
-            sessao.cookie,
-            catalogo,
-            termo,
-            &mut requisicoes,
-        ) {
-            Ok(sugestoes) => {
-                return Ok(SugestoesDaPesquisa {
-                    unidade: oferta.sigla,
-                    requisicoes: requisicoes.total_u8(),
-                    sugestoes,
-                });
-            }
-            Err(ErroBuscaDeProcesso::ContatoConsultaRecusada) => {}
-            Err(ErroBuscaDeProcesso::Transporte(erro))
-                if erro
-                    .status_http()
-                    .is_some_and(|recusa| matches!(recusa.status, 404 | 410)) => {}
-            Err(erro) => return Err(erro),
-        }
-        colheita.esquecer_autocomplete_lido(acao, &oferta);
-    }
-    let aberta = abrir_pesquisa(sessao, unidade_pedida, colheita, &mut requisicoes, envio)?;
-    let tela = servida(&aberta.tela)?;
-    let oferta = super::selecoes::oferta_de_catalogo(&tela, &aberta.unidade, catalogo)?;
-    let sugestoes = super::selecoes::sugerir(
-        envio,
-        &aberta.instalacao,
-        &oferta,
-        sessao.cookie,
-        catalogo,
-        termo,
-        &mut requisicoes,
-    )?;
-    colheita.guardar_autocomplete(acao, &oferta);
-    for outro in CatalogoDaPesquisa::TODOS {
-        if outro.acao() != acao
-            && let Ok(oferta) = super::selecoes::oferta_de_catalogo(&tela, &aberta.unidade, outro)
-        {
-            colheita.guardar_autocomplete(outro.acao(), &oferta);
-        }
-    }
-    Ok(SugestoesDaPesquisa {
-        unidade: aberta.unidade,
-        requisicoes: requisicoes.total_u8(),
-        sugestoes,
-    })
-}
+#[path = "fluxo/sugestoes.rs"]
+mod sugestoes;
+pub(crate) use sugestoes::buscar_sugestoes;
 
 /// Orçamento: página 1 = GET + GET + POST; página N = mais um POST.
 #[cfg(test)]
@@ -302,9 +233,11 @@ pub(crate) fn buscar_colhendo_contado_filtrado<A: AlvoDaPesquisa, V: EnvioDoCont
         colheita,
         requisicoes,
         envio,
+        false,
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn pesquisar_na_tela<A: AlvoDaPesquisa, V: EnvioDoControle>(
     aberta: &PesquisaAberta,
     cookie: &CookieDaSessao,
@@ -313,6 +246,7 @@ fn pesquisar_na_tela<A: AlvoDaPesquisa, V: EnvioDoControle>(
     colheita: &Colheita<'_>,
     requisicoes: &mut ContagemDeRequisicoes,
     envio: &mut V,
+    exigir_proxima_oferta: bool,
 ) -> Result<BuscaRealizada<A::Resposta>, ErroBuscaDeProcesso> {
     let unidade = &aberta.unidade;
     let instalacao = &aberta.instalacao;
@@ -397,21 +331,42 @@ fn pesquisar_na_tela<A: AlvoDaPesquisa, V: EnvioDoControle>(
     A::colher(&resposta, colheita, &resultado.url, termo);
     let Some(pagina) = pagina else {
         let proxima_pagina = proxima_pagina_oferecida(contagem, html.as_ref(), solicitada);
-        let oferta_paginacao = proxima_pagina.and_then(|seguinte| {
-            continuacao::oferta_paginacao(
-                A::EM,
-                instalacao,
-                &resultado.url,
-                &resultado.mime,
-                html.as_ref()?,
-                unidade,
-                termo,
-                solicitada,
-                seguinte,
-                contagem,
-                filtros,
-            )
-        });
+        let oferta_paginacao = match proxima_pagina {
+            Some(seguinte) if exigir_proxima_oferta => {
+                let html = html.as_ref().ok_or(ErroBuscaDeProcesso::Paginacao(
+                    ErroPaginacaoDaPesquisa::HtmlDaRespostaParaPaginarAusente,
+                ))?;
+                continuacao::oferta_paginacao_result(
+                    A::EM,
+                    instalacao,
+                    &resultado.url,
+                    &resultado.mime,
+                    html,
+                    unidade,
+                    termo,
+                    solicitada,
+                    seguinte,
+                    contagem,
+                    filtros,
+                )?
+            }
+            Some(seguinte) => html.as_ref().and_then(|html| {
+                continuacao::oferta_paginacao(
+                    A::EM,
+                    instalacao,
+                    &resultado.url,
+                    &resultado.mime,
+                    html,
+                    unidade,
+                    termo,
+                    solicitada,
+                    seguinte,
+                    contagem,
+                    filtros,
+                )
+            }),
+            None => None,
+        };
         return Ok(BuscaRealizada {
             unidade: unidade.clone(),
             resposta,
@@ -500,7 +455,7 @@ struct Resultado {
     mime: String,
 }
 
-fn servida(tela: &TelaAtual) -> Result<TelaServida<'_>, ErroBuscaDeProcesso> {
+pub(super) fn servida(tela: &TelaAtual) -> Result<TelaServida<'_>, ErroBuscaDeProcesso> {
     let codificacao =
         codificacao_da_tela(&tela.mime).ok_or(ErroBuscaDeProcesso::CharsetDaTelaNaoSuportado)?;
     Ok(TelaServida {

@@ -7,8 +7,9 @@ use crate::pesquisa_web::alvo::EmProcessos;
 use crate::pesquisa_web::continuacao::Opcoes as OpcoesDeContinuacao;
 use crate::pesquisa_web::erro_busca::ErroBuscaDeProcesso;
 use crate::pesquisa_web::filtros::FiltrosDaPesquisa;
+use crate::pesquisa_web::fluxo::todas::{BuscaTodasRealizada, buscar_todas};
 use crate::pesquisa_web::fluxo::{
-    BuscaRealizada, PedidoDeBusca, SessaoDaBusca, buscar_continuando,
+    BuscaRealizada, ContatoSelecionado, PedidoDeBusca, SessaoDaBusca, buscar_continuando,
 };
 use crate::pesquisa_web::resposta::RespostaDaPesquisa;
 use crate::processo::NumeroProcesso;
@@ -28,14 +29,33 @@ fn opcoes_de_leitura_presentes(comando: &Processo) -> bool {
 }
 
 /// O JSON da resposta observada; nunca HTML, links, cookies ou `infra_hash`.
+#[cfg(test)]
 pub(crate) fn json_da_busca(termo: &str, busca: &BuscaRealizada) -> Value {
+    json_da_resposta(
+        termo,
+        &busca.unidade,
+        &busca.resposta,
+        busca.contato_resolvido.as_ref(),
+        busca.contato_avancado.as_ref(),
+        usize::from(busca.requisicoes),
+    )
+}
+
+fn json_da_resposta(
+    termo: &str,
+    unidade: &str,
+    resposta: &RespostaDaPesquisa,
+    contato_resolvido: Option<&(String, String)>,
+    contato_avancado: Option<&ContatoSelecionado>,
+    requisicoes: usize,
+) -> Value {
     let mut valor = json!({
         "termo": termo,
-        "unidade": busca.unidade,
+        "unidade": unidade,
         "origem": "web",
-        "requisicoes": busca.requisicoes,
+        "requisicoes": requisicoes,
     });
-    let extra = match &busca.resposta {
+    let extra = match resposta {
         // O 302 só traz o identificador interno: nenhum número é inventado.
         RespostaDaPesquisa::ProcessoUnico { id } => json!({
             "resultado": "processo_unico",
@@ -60,13 +80,13 @@ pub(crate) fn json_da_busca(termo: &str, busca: &BuscaRealizada) -> Value {
         }),
     };
     if let (Some(objeto), Value::Object(campos)) = (valor.as_object_mut(), extra) {
-        if let Some((id, rotulo)) = &busca.contato_resolvido {
+        if let Some((id, rotulo)) = contato_resolvido {
             objeto.insert(
                 "interessado".to_owned(),
                 json!({"id": id, "rotulo": rotulo, "papel": "interessado"}),
             );
         }
-        if let Some(contato) = &busca.contato_avancado {
+        if let Some(contato) = contato_avancado {
             objeto.insert(
                 "contato".to_owned(),
                 json!({"id": contato.id, "rotulo": contato.rotulo, "papeis": contato.papeis}),
@@ -77,8 +97,15 @@ pub(crate) fn json_da_busca(termo: &str, busca: &BuscaRealizada) -> Value {
     valor
 }
 
-fn humano(termo: &str, busca: &BuscaRealizada) -> String {
-    let detalhe = match &busca.resposta {
+fn humano_da_resposta(
+    termo: &str,
+    unidade: &str,
+    resposta: &RespostaDaPesquisa,
+    contato_resolvido: Option<&(String, String)>,
+    contato_avancado: Option<&ContatoSelecionado>,
+    requisicoes: usize,
+) -> String {
+    let detalhe = match resposta {
         RespostaDaPesquisa::ProcessoUnico { id } => {
             format!("um processo (id interno {})", id.as_str())
         }
@@ -101,13 +128,13 @@ fn humano(termo: &str, busca: &BuscaRealizada) -> String {
             "nenhum resultado para esta conta e unidade (não prova inexistência)".to_owned()
         }
     };
-    let consulta = if let Some((_, rotulo)) = &busca.contato_resolvido {
+    let consulta = if let Some((_, rotulo)) = contato_resolvido {
         if termo.is_empty() {
             format!("por interessado {rotulo:?}")
         } else {
             format!("de {termo:?} por interessado {rotulo:?}")
         }
-    } else if let Some(contato) = &busca.contato_avancado {
+    } else if let Some(contato) = contato_avancado {
         let papeis = contato.papeis.join(", ");
         if termo.is_empty() {
             format!("por contato {:?} (papéis: {papeis})", contato.rotulo)
@@ -122,9 +149,18 @@ fn humano(termo: &str, busca: &BuscaRealizada) -> String {
     } else {
         format!("de {termo:?}")
     };
-    format!(
-        "IES: pesquisa {consulta} na unidade {}: {detalhe} ({} requisições).",
-        busca.unidade, busca.requisicoes
+    format!("IES: pesquisa {consulta} na unidade {unidade}: {detalhe} ({requisicoes} requisições).")
+}
+
+#[cfg(test)]
+fn humano(termo: &str, busca: &BuscaRealizada) -> String {
+    humano_da_resposta(
+        termo,
+        &busca.unidade,
+        &busca.resposta,
+        busca.contato_resolvido.as_ref(),
+        busca.contato_avancado.as_ref(),
+        usize::from(busca.requisicoes),
     )
 }
 
@@ -135,6 +171,7 @@ fn buscar(
     comando: &Processo,
     termo: &str,
     pagina: Option<u32>,
+    todas: bool,
     filtros: FiltrosDaPesquisa<'_>,
     opcoes: &OpcoesDeContinuacao,
 ) -> anyhow::Result<()> {
@@ -165,6 +202,10 @@ fn buscar(
     )?;
     let (pedido, filtros) = continuacao.parametros(pedido, filtros)?;
     let termo = pedido.termo;
+    enum Desfecho {
+        Pagina(Box<BuscaRealizada>),
+        Todas(Box<BuscaTodasRealizada>),
+    }
     // Cada tentativa relê a sessão: depois do relogin, a nova.
     let buscar_com_controle = |controle_login: Option<&crate::sessao_login::ControleDoRelogin>| {
         let referencias = transporte::sessao::ReferenciasDaSessao::ler(
@@ -189,22 +230,42 @@ fn buscar(
             controle_do_relogin: controle_do_relogin.as_ref(),
         };
         let colheita = Colheita::das_referencias(&indice, &referencias);
-        let busca = buscar_continuando::<EmProcessos, _>(
-            &sessao,
-            &pedido,
-            filtros,
-            &continuacao,
-            &geracao,
-            &colheita,
-            &mut EnvioHttps,
-        )?;
-        if let Some(trabalho) = &busca.trabalho {
-            colheita.colher_trabalho_processual_exato(termo, trabalho);
-        }
+        let desfecho = if todas {
+            let busca = buscar_todas::<EmProcessos, _>(
+                &sessao,
+                &pedido,
+                filtros,
+                &colheita,
+                &mut EnvioHttps,
+            )?;
+            if let Some(trabalho) = &busca.trabalho {
+                colheita.colher_trabalho_processual_exato(termo, trabalho);
+            }
+            Desfecho::Todas(Box::new(busca))
+        } else {
+            let busca = buscar_continuando::<EmProcessos, _>(
+                &sessao,
+                &pedido,
+                filtros,
+                &continuacao,
+                &geracao,
+                &colheita,
+                &mut EnvioHttps,
+            )?;
+            if let Some(trabalho) = &busca.trabalho {
+                colheita.colher_trabalho_processual_exato(termo, trabalho);
+            }
+            Desfecho::Pagina(Box::new(busca))
+        };
         let unidade_id = indice_local::unidade_dos_links(sessao.url_do_controle).ok();
-        Ok((busca, referencias.origem().to_owned(), geracao, unidade_id))
+        Ok((
+            desfecho,
+            referencias.origem().to_owned(),
+            geracao,
+            unidade_id,
+        ))
     };
-    let ((mut busca, origem, geracao, unidade_id), nota) = relogin_cli::ler_reusando_controle(
+    let ((desfecho, origem, geracao, unidade_id), nota) = relogin_cli::ler_reusando_controle(
         &arquivos,
         &indice,
         pedido.unidade,
@@ -218,16 +279,44 @@ fn buscar(
         },
     )
     .map_err(relogin_cli::subir)?;
-    busca.requisicoes = relogin_cli::somar(busca.requisicoes, nota.as_ref());
-    let proxima = continuacao.publicar(
-        &indice,
-        (&origem, &geracao, unidade_id.as_deref()),
-        &busca,
-        termo,
-        filtros,
-    )?;
+    let (unidade, resposta, contato_resolvido, contato_avancado, requisicoes, proxima) =
+        match desfecho {
+            Desfecho::Pagina(mut busca) => {
+                busca.requisicoes = relogin_cli::somar(busca.requisicoes, nota.as_ref());
+                let proxima = continuacao.publicar(
+                    &indice,
+                    (&origem, &geracao, unidade_id.as_deref()),
+                    &busca,
+                    termo,
+                    filtros,
+                )?;
+                (
+                    busca.unidade,
+                    busca.resposta,
+                    busca.contato_resolvido,
+                    busca.contato_avancado,
+                    usize::from(busca.requisicoes),
+                    proxima,
+                )
+            }
+            Desfecho::Todas(busca) => (
+                busca.unidade,
+                busca.resposta,
+                busca.contato_resolvido,
+                busca.contato_avancado,
+                relogin_cli::somar_usize(busca.requisicoes, nota.as_ref()),
+                None,
+            ),
+        };
     if cli.json {
-        let mut valor = json_da_busca(termo, &busca);
+        let mut valor = json_da_resposta(
+            termo,
+            &unidade,
+            &resposta,
+            contato_resolvido.as_ref(),
+            contato_avancado.as_ref(),
+            requisicoes,
+        );
         if let Some(proxima) = &proxima {
             proxima.anexar_json(&mut valor);
         }
@@ -237,7 +326,17 @@ fn buscar(
     } else {
         relogin_cli::avisar(cli.json, nota.as_ref());
         indice_local::avisar_no_texto(&indice);
-        println!("{}", humano(termo, &busca));
+        println!(
+            "{}",
+            humano_da_resposta(
+                termo,
+                &unidade,
+                &resposta,
+                contato_resolvido.as_ref(),
+                contato_avancado.as_ref(),
+                requisicoes,
+            )
+        );
         if let Some(proxima) = &proxima {
             proxima.mostrar("processo");
         }
@@ -254,6 +353,7 @@ pub(crate) fn tentar_buscar(cli: &Cli) -> Option<anyhow::Result<()>> {
         continuacao,
         termo,
         pagina,
+        todas,
         tipo,
         descricao,
         observacao,
@@ -276,6 +376,7 @@ pub(crate) fn tentar_buscar(cli: &Cli) -> Option<anyhow::Result<()>> {
         comando,
         termo.as_ref().map_or("", NumeroProcesso::as_str),
         *pagina,
+        *todas,
         FiltrosDaPesquisa {
             tipo: tipo.as_deref(),
             descricao: descricao.as_deref(),

@@ -60,11 +60,10 @@ impl<'a> Formulario<'a> {
         }
     }
 
-    fn fixos(&self) -> [(&str, &str); 8] {
+    fn fixos(&self) -> [(&str, &str); 7] {
         [
             ("hdnInfraTipoPagina", "2"),
             ("hdnIdProtocolo", self.origem),
-            ("hdnIdInteressado", ""),
             ("hdnInfraNroItens", &self.total),
             ("hdnInfraItemId", ""),
             ("hdnInfraItens", &self.itens),
@@ -81,7 +80,7 @@ impl<'a> Formulario<'a> {
             r#"<html><body><form id="frmProcedimentoDuplicar" name="frmProcedimentoDuplicar" method="post" action="{action}">
             <button type="button" id="btnDuplicarProcesso" name="btnDuplicarProcesso" onclick="duplicar();">Duplicar</button>
             <input type="text" id="txtInteressado" name="txtInteressado" value=""/>
-            <input type="checkbox" id="chkSinProcessosRelacionados" name="chkSinProcessosRelacionados" value=""/>
+            <input type="checkbox" id="chkSinProcessosRelacionados" name="chkSinProcessosRelacionados"/>
             <table id="tblDocumentos"><tr><th></th><th>Documento</th><th>Nº SEI</th></tr>"#
         );
         for (i, doc) in self.documentos.iter().enumerate() {
@@ -101,6 +100,7 @@ impl<'a> Formulario<'a> {
         }
         html.push_str("</table>");
         for (nome, valor) in self.fixos().into_iter().chain([
+            ("hdnIdInteressado", ""),
             ("hdnFlagDuplicarProcesso", "0"),
             ("hdnInfraItensSelecionados", selecionados),
         ]) {
@@ -112,6 +112,11 @@ impl<'a> Formulario<'a> {
             .expect("formatação String");
         }
         html.push_str("</form>");
+        write!(
+            html,
+            "<script>\nobjAutoCompletarInteressado = new infraAjaxAutoCompletar('hdnIdInteressado','txtInteressado','controlador_ajax.php?acao_ajax=contato_auto_completar_contexto_RI1225&infra_hash={HASH}');\n</script>"
+        )
+        .expect("formatação String");
         if let Some((_, novo)) = aceite {
             write!(
                 html,
@@ -123,7 +128,7 @@ impl<'a> Formulario<'a> {
         html
     }
 
-    fn validar(&self, corpo: &str) -> Option<Vec<&Oferecido>> {
+    fn validar(&self, corpo: &str) -> Option<Validacao<'_>> {
         use crate::processo_envio::decodificar_formulario;
 
         let mut campos = BTreeMap::new();
@@ -136,9 +141,6 @@ impl<'a> Formulario<'a> {
             }
         }
         if campos.remove("hdnFlagDuplicarProcesso").as_deref() != Some("1")
-            || campos
-                .remove("txtInteressado")
-                .is_some_and(|v| !v.is_empty())
             || self
                 .fixos()
                 .into_iter()
@@ -146,6 +148,21 @@ impl<'a> Formulario<'a> {
         {
             return None;
         }
+        let id_interessado = campos.remove("hdnIdInteressado")?;
+        let txt_interessado = campos.remove("txtInteressado").unwrap_or_default();
+        let interessado = if id_interessado.is_empty() && txt_interessado.is_empty() {
+            None
+        } else {
+            let contato = crate::protocolo_sintetico::CONTATOS_RI1225
+                .into_iter()
+                .find(|(id, nome)| *id == id_interessado && *nome == txt_interessado)?;
+            Some(contato)
+        };
+        let com_relacionados = match campos.remove("chkSinProcessosRelacionados").as_deref() {
+            None => false,
+            Some("on") => true,
+            Some(_) => return None,
+        };
         let selecao = campos.remove("hdnInfraItensSelecionados")?;
         if selecao.is_empty() {
             return None;
@@ -166,8 +183,18 @@ impl<'a> Formulario<'a> {
             }
             escolhidos.push(documento);
         }
-        campos.is_empty().then_some(escolhidos)
+        campos.is_empty().then_some(Validacao {
+            documentos: escolhidos,
+            interessado,
+            com_relacionados,
+        })
     }
+}
+
+struct Validacao<'a> {
+    documentos: Vec<&'a Oferecido>,
+    interessado: Option<(&'static str, &'static str)>,
+    com_relacionados: bool,
 }
 
 pub(crate) fn responder(
@@ -221,10 +248,15 @@ fn atender(
     if metodo == "GET" {
         return Ok(formulario.html(None));
     }
-    let escolhidos = formulario
+    let validado = formulario
         .validar(corpo)
         .ok_or(Estado::RequisicaoInvalida)?;
-    let ids: Vec<&str> = escolhidos.iter().map(|d| d.id.as_str()).collect();
+    if (validado.interessado.is_some() || validado.com_relacionados)
+        && instalacao.url_base() != "https://sei.test/sei"
+    {
+        return Err(Estado::RequisicaoInvalida);
+    }
+    let ids: Vec<&str> = validado.documentos.iter().map(|d| d.id.as_str()).collect();
     let novo = duplicacao_processo::duplicar_varios(
         banco,
         instalacao,
@@ -234,6 +266,8 @@ fn atender(
             unidade,
             documentos: &ids,
             oferecidos: &documentos,
+            interessado: validado.interessado,
+            com_relacionados: validado.com_relacionados,
         },
     )
     .map_err(|_| Estado::DadosInsuficientes)?;

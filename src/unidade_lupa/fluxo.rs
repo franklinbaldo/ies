@@ -13,7 +13,10 @@ use std::io::Read;
 mod consulta;
 mod destinos;
 use consulta::consulta;
-pub(crate) use destinos::{BuscaDeDestinos, DestinosDaLupa, ParaDestino, ler_destinos};
+pub(crate) use destinos::{
+    BuscaDeDestinos, DestinosDaLupa, ParaDestino, TodosDestinosDaLupa, ler_destinos,
+    ler_todos_destinos,
+};
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{self:?}")]

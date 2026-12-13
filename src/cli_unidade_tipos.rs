@@ -233,6 +233,9 @@ pub(crate) struct OpcoesDeDestino {
     /// Número da página, a partir de 1
     #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u32).range(1..))]
     pub(crate) pagina: u32,
+    /// Percorre todas as páginas publicadas pela lupa na mesma sessão
+    #[arg(long, conflicts_with = "pagina")]
+    pub(crate) todas: bool,
 }
 
 /// Opções de uma lista independente da caixa (Recebidos ou Gerados).
