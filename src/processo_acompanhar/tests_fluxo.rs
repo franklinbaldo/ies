@@ -66,6 +66,8 @@ fn executar(
             unidade: None,
             grupo: Some("G"),
             observacao: Some("Prazo."),
+            alterar: false,
+            id: None,
             deixar: false,
             confirmar,
         };
@@ -109,6 +111,8 @@ fn deixar_grupo_ausente_nao_seleciona_outro_grupo() {
             unidade: None,
             grupo: Some("G"),
             observacao: None,
+            alterar: false,
+            id: None,
             deixar: true,
             confirmar: false,
         };

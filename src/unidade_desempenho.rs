@@ -7,6 +7,7 @@ use crate::formulario_web::{
     ResultadoDoEnvio, SubmissaoDerivada, TelaServida, derivar_submissao, enviar_submissao_via,
 };
 use crate::instalacao::Instalacao;
+use crate::paginacao_infra::AlcanceDaLista;
 use crate::tela_html::{Elemento, HtmlServido, arvore};
 use crate::transporte::FalhaTransporte;
 use crate::transporte::envio_post::{decodificar_tela_get, ler_tela_via};
@@ -15,6 +16,9 @@ use crate::unidade_retornos::DataCivil;
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps, TelaAtual};
 use anyhow::{Context, ensure};
 use serde::Serialize;
+
+mod detalhe;
+mod filtros;
 
 const ACAO: AcaoDoSei = AcaoDoSei::GerarEstatisticasDesempenho;
 const FORM: &str = "frmEstatisticasDesempenho";
@@ -44,6 +48,16 @@ const CONSULTA: OperacaoDeFormulario = OperacaoDeFormulario {
     },
 };
 
+const CONSULTA_COM_TIPOS: OperacaoDeFormulario = OperacaoDeFormulario {
+    campos_ocultos_exigidos: &[
+        "hdnInfraTipoPagina",
+        "hdnIdTipoProcedimento",
+        "hdnInfraSelecoes",
+    ],
+    campos_ocultos_reescritos: &["hdnTiposProcedimento"],
+    ..CONSULTA
+};
+
 #[derive(Clone, Copy)]
 pub(crate) struct Periodo {
     pub(crate) de: DataCivil,
@@ -51,11 +65,27 @@ pub(crate) struct Periodo {
     pub(crate) concluidos: bool,
 }
 
+pub(crate) struct ConsultaDesempenho<'a> {
+    pub(crate) periodo: Periodo,
+    pub(crate) orgao: Option<&'a str>,
+    pub(crate) tipos: &'a [String],
+    pub(crate) detalhar: bool,
+    pub(crate) pagina: Option<u32>,
+    pub(crate) todas: bool,
+}
+
 #[derive(Serialize)]
 struct Item {
     tipo: String,
     quantidade: u64,
     tempo_medio: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    detalhes: Option<detalhe::DetalhamentoItem>,
+}
+
+struct ItemLido {
+    item: Item,
+    url_detalhe: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -64,6 +94,10 @@ struct Desempenho {
     de: String,
     ate: String,
     concluidos: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    orgao: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    tipos: Vec<String>,
     total: usize,
     itens: Vec<Item>,
 }
@@ -95,7 +129,14 @@ fn campo<'a>(form: Elemento<'a>, nome: &str, tipo: &str) -> anyhow::Result<Eleme
     Ok(controle)
 }
 
-fn ler_resultado(html: &HtmlServido, periodo: Periodo) -> anyhow::Result<Vec<Item>> {
+fn ler_resultado(
+    instalacao: &Instalacao,
+    html: &HtmlServido,
+    periodo: Periodo,
+    orgao_esperado: Option<&filtros::OrgaoSelecionado>,
+    hdn_tipos_esperado: Option<&str>,
+    unidade_id: Option<&str>,
+) -> anyhow::Result<Vec<ItemLido>> {
     let dom = arvore(html);
     let form = crate::formulario_web::localizar_formulario(&dom, FORM)?;
     let de = periodo.de.to_string();
@@ -109,6 +150,18 @@ fn ler_resultado(html: &HtmlServido, periodo: Periodo) -> anyhow::Result<Vec<Ite
                 == periodo.concluidos,
         "O resultado de desempenho não confirmou os critérios solicitados"
     );
+    if let Some(orgao) = orgao_esperado {
+        filtros::confirmar_orgao(form, orgao)?;
+    }
+    if let Some(esperado) = hdn_tipos_esperado {
+        let recebido = campo(form, "hdnTiposProcedimento", "hidden")?
+            .atributo("value")
+            .unwrap_or("");
+        ensure!(
+            recebido == esperado,
+            "A resposta de desempenho não confirmou os tipos selecionados"
+        );
+    }
     ensure!(
         !crate::paginacao_controle::controles_de_paginacao(html),
         "Paginação de desempenho desconhecida"
@@ -145,10 +198,15 @@ fn ler_resultado(html: &HtmlServido, periodo: Periodo) -> anyhow::Result<Vec<Ite
                 .replace('.', "")
                 .parse()
                 .context("Quantidade de processos inválida")?;
-            Ok(Item {
-                tipo: tipo.clone(),
-                quantidade,
-                tempo_medio: tempo_medio.clone(),
+            let url_detalhe = detalhe::extrair_url_detalhe(instalacao, linha, unidade_id)?;
+            Ok(ItemLido {
+                item: Item {
+                    tipo: tipo.clone(),
+                    quantidade,
+                    tempo_medio: tempo_medio.clone(),
+                    detalhes: None,
+                },
+                url_detalhe,
             })
         })
         .collect()
@@ -189,15 +247,20 @@ fn formulario_do_desempenho(
     tela: &TelaAtual,
     unidade: &str,
     periodo: Periodo,
+    orgao_valor: &str,
+    tipos_hdn: Option<&str>,
 ) -> anyhow::Result<SubmissaoDerivada> {
     let de = periodo.de.to_string();
     let ate = periodo.ate.to_string();
     let mut campos = vec![
         ("txtPeriodoDe", de.as_str()),
         ("txtPeriodoA", ate.as_str()),
-        ("selOrgao", ""),
+        ("selOrgao", orgao_valor),
         ("txtTipoProcedimento", ""),
     ];
+    if let Some(hdn) = tipos_hdn {
+        campos.push(("hdnTiposProcedimento", hdn));
+    }
     if periodo.concluidos {
         campos.push(("chkSinConcluidos", "on"));
     }
@@ -207,8 +270,13 @@ fn formulario_do_desempenho(
         codificacao: crate::pagina_do_controle::codificacao_da_tela(&tela.mime)
             .context("Codificação do formulário de desempenho não suportada")?,
     };
+    let operacao = if tipos_hdn.is_some() {
+        &CONSULTA_COM_TIPOS
+    } else {
+        &CONSULTA
+    };
     Ok(derivar_submissao(
-        &CONSULTA,
+        operacao,
         instalacao,
         &tela_servida,
         Some(unidade),
@@ -221,10 +289,11 @@ fn ler_via(
     origem: &str,
     cookie: &CookieDaSessao,
     unidade_esperada: Option<&str>,
-    periodo: Periodo,
+    consulta: &ConsultaDesempenho<'_>,
     colheita: &Colheita<'_>,
     envio: &mut impl EnvioDoControle,
 ) -> anyhow::Result<Desempenho> {
+    let periodo = consulta.periodo;
     ensure!(
         periodo.de <= periodo.ate,
         "A data inicial deve anteceder ou igualar a data final"
@@ -238,16 +307,17 @@ fn ler_via(
             if crate::controle_contexto::unidade_html(&arvore(&tela.html)).ok()?? != unidade {
                 return None;
             }
-            let consulta = formulario_do_desempenho(&instalacao, &tela, unidade, periodo).ok()?;
+            let base =
+                formulario_do_desempenho(&instalacao, &tela, unidade, periodo, "", None).ok()?;
             for chave in ["infra_sistema", "infra_unidade_atual"] {
-                if id_decimal(&tela.url, chave).ok()? != id_decimal(consulta.url(), chave).ok()? {
+                if id_decimal(&tela.url, chave).ok()? != id_decimal(base.url(), chave).ok()? {
                     return None;
                 }
             }
-            Some(consulta)
+            Some(tela)
         },
     )?;
-    let (unidade, submissao) = if let Some(guardado) = guardado {
+    let (unidade, tela) = if let Some(guardado) = guardado {
         guardado
     } else {
         let controle = ler_tela_via(url_controle, cookie, origem, |url, cookie| {
@@ -261,28 +331,84 @@ fn ler_via(
         colheita.colher(&controle.html, Some(&controle.mime));
         let url = link_do_menu(&instalacao, &controle.html)?;
         let tela = ler_formulario(&instalacao, &url, cookie, envio)?;
-        let submissao = formulario_do_desempenho(&instalacao, &tela, &unidade, periodo)?;
-        (unidade, submissao)
+        (unidade, tela)
     };
+    let unidade_id = id_decimal(&tela.url, "infra_unidade_atual")
+        .ok()
+        .map(str::to_owned);
+    let orgao_sel = consulta
+        .orgao
+        .map(|solicitado| filtros::resolver_orgao(&tela.html, FORM, solicitado))
+        .transpose()?;
+    let tipos_sel = filtros::resolver_tipos(
+        &instalacao,
+        &tela.url,
+        &tela.html,
+        &tela.mime,
+        cookie.valor()?,
+        consulta.tipos,
+        envio,
+    )?;
+    let tipos_hdn = (!tipos_sel.is_empty()).then(|| filtros::codificar_tipos_hdn(&tipos_sel));
+    let submissao = formulario_do_desempenho(
+        &instalacao,
+        &tela,
+        &unidade,
+        periodo,
+        orgao_sel.as_ref().map_or("", |o| o.valor.as_str()),
+        tipos_hdn.as_deref(),
+    )?;
     let RespostaDoEnvio::Html(html) =
         enviar_submissao_via(submissao, cookie, |post, cookie| envio.post(post, cookie))?
     else {
         anyhow::bail!("A consulta de desempenho retornou um redirecionamento");
     };
-    let itens = ler_resultado(&html, periodo)?;
+    let itens_lidos = ler_resultado(
+        &instalacao,
+        &html,
+        periodo,
+        orgao_sel.as_ref(),
+        tipos_hdn.as_deref(),
+        unidade_id.as_deref(),
+    )?;
+    let alcance = AlcanceDaLista::de_opcoes(consulta.pagina, consulta.todas);
+    let mut itens = Vec::with_capacity(itens_lidos.len());
+    for mut item in itens_lidos {
+        if consulta.detalhar {
+            if let Some(url_detalhe) = item.url_detalhe {
+                item.item.detalhes = Some(detalhe::coletar_detalhe(
+                    &instalacao,
+                    cookie,
+                    &unidade,
+                    &url_detalhe,
+                    alcance,
+                    envio,
+                )?);
+            } else if item.item.quantidade > 0 {
+                anyhow::bail!("Linha de desempenho sem link de detalhamento");
+            }
+        }
+        itens.push(item.item);
+    }
     Ok(Desempenho {
         unidade,
         de: periodo.de.to_string(),
         ate: periodo.ate.to_string(),
         concluidos: periodo.concluidos,
+        orgao: orgao_sel.map(|o| o.sigla),
+        tipos: tipos_sel.into_iter().map(|t| t.descricao).collect(),
         total: itens.len(),
         itens,
     })
 }
 
-pub(crate) fn executar(unidade: Option<&str>, json: bool, periodo: Periodo) -> anyhow::Result<()> {
+pub(crate) fn executar(
+    unidade: Option<&str>,
+    json: bool,
+    consulta: ConsultaDesempenho<'_>,
+) -> anyhow::Result<()> {
     ensure!(
-        periodo.de <= periodo.ate,
+        consulta.periodo.de <= consulta.periodo.ate,
         "A data inicial deve anteceder ou igualar a data final"
     );
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
@@ -295,7 +421,7 @@ pub(crate) fn executar(unidade: Option<&str>, json: bool, periodo: Periodo) -> a
         sessao.origem(),
         sessao.cookie(),
         unidade,
-        periodo,
+        &consulta,
         &colheita,
         &mut EnvioHttps,
     )?;
@@ -316,8 +442,27 @@ pub(crate) fn executar(unidade: Option<&str>, json: bool, periodo: Periodo) -> a
             "Desempenho em {} de {} a {}. {}. {} {}.",
             resultado.unidade, resultado.de, resultado.ate, criterio, resultado.total, rotulo
         );
+        if let Some(orgao) = resultado.orgao.as_deref() {
+            println!("Órgão: {orgao}");
+        }
+        if !resultado.tipos.is_empty() {
+            println!("Tipos: {}", resultado.tipos.join("; "));
+        }
         for item in resultado.itens {
             println!("{} | {} | {}", item.tipo, item.quantidade, item.tempo_medio);
+            if let Some(det) = item.detalhes {
+                println!(
+                    "  Detalhamento: {} registro(s) declarado(s), {} carregado(s)",
+                    det.total_declarado,
+                    det.processos.len()
+                );
+                for proc_det in det.processos {
+                    println!(
+                        "  {} | {} | {} | {}",
+                        proc_det.processo, proc_det.abertura, proc_det.conclusao, proc_det.tempo
+                    );
+                }
+            }
         }
     }
     Ok(())

@@ -335,3 +335,167 @@ pub(super) fn ler_todas<R: Read>(
     });
     Ok(lista)
 }
+
+fn escolher_grupo(form: Elemento<'_>, nome: &str) -> anyhow::Result<(String, bool)> {
+    let mut seletores = form.descendentes().filter(|no| {
+        no.nome() == "select" && no.atributo("name") == Some("selGrupoAcompanhamento")
+    });
+    let seletor = seletores
+        .next()
+        .context("Seletor de grupo de acompanhamentos ausente")?;
+    ensure!(
+        seletores.next().is_none(),
+        "Seletor de grupo de acompanhamentos repetido"
+    );
+    let ativa = opcao_ativa(seletor)?;
+    let mut correspondentes = seletor
+        .elementos("option")
+        .filter(|opt| !opt.presente("disabled") && super::texto(*opt) == nome);
+    let escolhida = correspondentes
+        .next()
+        .with_context(|| format!("Grupo de acompanhamento '{nome}' não oferecido na lista"))?;
+    ensure!(
+        correspondentes.next().is_none(),
+        "Grupo de acompanhamento '{nome}' ambíguo na lista"
+    );
+    let valor = escolhida
+        .atributo("value")
+        .context("Opção do grupo de acompanhamentos sem valor")?;
+    Ok((valor.to_owned(), valor == ativa))
+}
+
+pub(super) fn filtrar_grupo<R: Read>(
+    instalacao: &Instalacao,
+    cookie: &CookieDaSessao,
+    mut lista: Lista,
+    tela: TelaAtual,
+    grupo: Option<&str>,
+    mut post: impl FnMut(SubmissaoDerivada, &str) -> Result<RespostaDoPost<R>, FalhaTransporte>,
+) -> anyhow::Result<(Lista, TelaAtual)> {
+    let Some(nome_grupo) = grupo else {
+        return Ok((lista, tela));
+    };
+    let (valor_alvo, ja_ativo) = {
+        let dom = arvore(&tela.html);
+        let form = crate::formulario_web::localizar_formulario(&dom, PAGINAR.formulario)?;
+        escolher_grupo(form, nome_grupo)?
+    };
+    if ja_ativo {
+        lista.grupo = Some(nome_grupo.to_owned());
+        return Ok((lista, tela));
+    }
+    let dom = arvore(&tela.html);
+    let form = crate::formulario_web::localizar_formulario(&dom, PAGINAR.formulario)?;
+    let mut campos_envio = campos(form, "0")?;
+    for (chave, valor) in &mut campos_envio {
+        if *chave == "selGrupoAcompanhamento" {
+            *valor = &valor_alvo;
+        }
+    }
+    let codificacao = crate::pagina_do_controle::codificacao_da_tela(&tela.mime)
+        .context("Codificação da página de acompanhamentos não reconhecida")?;
+    let tela_servida = TelaServida {
+        url: &tela.url,
+        html: &tela.html,
+        codificacao,
+    };
+    let envio = derivar_submissao(
+        &PAGINAR,
+        instalacao,
+        &tela_servida,
+        Some(&lista.unidade),
+        &campos_envio,
+    )?;
+    let url = envio.url().to_owned();
+    let mut mime = String::new();
+    let resposta = enviar_submissao_via(envio, cookie, |envio, cookie| {
+        let resposta = post(envio, cookie)?;
+        mime.clone_from(&resposta.resposta.mime);
+        Ok(resposta)
+    })?;
+    let RespostaDoEnvio::Html(html) = resposta else {
+        anyhow::bail!("Filtro de grupo em acompanhamentos redirecionado");
+    };
+    ensure!(
+        crate::controle_contexto::unidade_publicada_compativel(&arvore(&html), &lista.unidade)?,
+        "Unidade inesperada ao filtrar acompanhamentos por grupo"
+    );
+    let (legenda, itens) = ler_pagina(&html)?;
+    Ok((
+        Lista {
+            unidade: lista.unidade,
+            total_declarado: legenda.total,
+            faixa_observada: legenda.faixa,
+            pagina_atual: None,
+            grupo: Some(nome_grupo.to_owned()),
+            itens,
+        },
+        TelaAtual { url, mime, html },
+    ))
+}
+
+pub(super) fn ler_alcance<R: Read>(
+    instalacao: &Instalacao,
+    cookie: &CookieDaSessao,
+    mut lista: Lista,
+    tela: TelaAtual,
+    pagina: Option<u32>,
+    _todas: bool,
+    mut post: impl FnMut(SubmissaoDerivada, &str) -> Result<RespostaDoPost<R>, FalhaTransporte>,
+) -> anyhow::Result<Lista> {
+    let Some(pagina) = pagina else {
+        return ler_todas(instalacao, cookie, lista, tela, post);
+    };
+    let destino = usize::try_from(pagina.saturating_sub(1))?;
+    let Some(faixa) = lista.faixa_observada.take() else {
+        ensure!(
+            !crate::paginacao_controle::controles_de_paginacao(&tela.html),
+            "Paginação de acompanhamentos sem faixa"
+        );
+        ensure!(
+            pagina == 1,
+            "Página {pagina} solicitada não existe na lista de acompanhamentos"
+        );
+        lista.pagina_atual = Some(1);
+        return Ok(lista);
+    };
+    let total = lista.total_declarado;
+    let ctx = Contexto {
+        instalacao,
+        cookie,
+        unidade: &lista.unidade,
+        total,
+    };
+    let mut atual = conferir_forma(
+        tela,
+        Legenda {
+            total,
+            faixa: Some(faixa),
+        },
+        std::mem::take(&mut lista.itens),
+    )?;
+    if destino > atual.indice {
+        while atual.indice < destino {
+            ensure!(
+                atual.faixa.fim < total,
+                "Página {pagina} solicitada não existe na lista de acompanhamentos"
+            );
+            let proximo = {
+                let dom = arvore(&atual.tela.html);
+                let form = crate::formulario_web::localizar_formulario(&dom, PAGINAR.formulario)?;
+                if destino_direto(form, destino) {
+                    destino
+                } else {
+                    atual.indice + 1
+                }
+            };
+            atual = mover(&ctx, &atual, proximo, &mut post)?;
+        }
+    } else if destino < atual.indice {
+        atual = regressar(&ctx, atual, destino, &mut post)?;
+    }
+    lista.itens = atual.itens;
+    lista.faixa_observada = Some(atual.faixa);
+    lista.pagina_atual = Some(atual.indice + 1);
+    Ok(lista)
+}

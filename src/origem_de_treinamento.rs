@@ -44,7 +44,9 @@ pub(crate) enum Escrita {
     ProcessoAnexar,
     ProcessoAnotar,
     ProcessoComentar,
+    ProcessoAcompanharAlterar,
     ProcessoAcompanharDeixar,
+    ProcessoCancelarReabertura,
     ProcessoEnviarRemovendoAnotacoes,
     ProcessoEnviarMultiplos,
     GrupoEnvioCriar,
@@ -167,7 +169,9 @@ impl Escrita {
                 | Self::ProcessoAnexar
                 | Self::ProcessoAnotar
                 | Self::ProcessoComentar
+                | Self::ProcessoAcompanharAlterar
                 | Self::ProcessoAcompanharDeixar
+                | Self::ProcessoCancelarReabertura
                 | Self::ProcessoEnviarRemovendoAnotacoes
                 | Self::ProcessoEnviarMultiplos
                 | Self::ProcessoPontoDeControle
@@ -297,7 +301,9 @@ mod tests {
                 Escrita::ProcessoAnexar,
                 Escrita::ProcessoAnotar,
                 Escrita::ProcessoComentar,
+                Escrita::ProcessoAcompanharAlterar,
                 Escrita::ProcessoAcompanharDeixar,
+                Escrita::ProcessoCancelarReabertura,
                 Escrita::ProcessoEnviarRemovendoAnotacoes,
                 Escrita::ProcessoEnviarMultiplos,
                 Escrita::ProcessoPontoDeControle,

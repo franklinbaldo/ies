@@ -49,6 +49,7 @@ pub(crate) enum ErroAcompanhar {
     /// GET/decodificação falhou após POST único; efeito permanece incerto.
     ReleituraFalhou(#[source] crate::transporte::FalhaTransporte),
     ExclusaoNaoOferecida,
+    AlteracaoNaoOferecida,
     ColunasDeAcompanhamentosInvalidas,
     FormulariosDeAcompanhamentoRepetidos,
     HtmlDeAcompanhamentoInvalido,
@@ -89,6 +90,23 @@ pub(crate) fn grupos_do_cadastro(
     html: &crate::tela_html::HtmlServido,
     id_procedimento: &str,
 ) -> Result<Vec<GrupoOferecido>, ErroAcompanhar> {
+    ler_cadastro(html, id_procedimento, None).map(|(grupos, _)| grupos)
+}
+
+/// Lê opções de grupo e observação atual na tela `acompanhamento_alterar`.
+pub(crate) fn dados_do_cadastro_alterar(
+    html: &crate::tela_html::HtmlServido,
+    id_procedimento: &str,
+    id_acompanhamento: &str,
+) -> Result<(Vec<GrupoOferecido>, String), ErroAcompanhar> {
+    ler_cadastro(html, id_procedimento, Some(id_acompanhamento))
+}
+
+fn ler_cadastro(
+    html: &crate::tela_html::HtmlServido,
+    id_procedimento: &str,
+    id_acompanhamento: Option<&str>,
+) -> Result<(Vec<GrupoOferecido>, String), ErroAcompanhar> {
     if html.len() > crate::MAX_HTML_BYTES {
         return Err(ErroAcompanhar::HtmlDeAcompanhamentoInvalido);
     }
@@ -105,24 +123,48 @@ pub(crate) fn grupos_do_cadastro(
         _ => return Err(ErroAcompanhar::FormulariosDeAcompanhamentoRepetidos),
     };
     let action = campo(form, "action").ok_or(ErroAcompanhar::CadastroNaoPublicado)?;
-    conferir_action_do_cadastro(&action, id_procedimento)?;
+    let acao_esperada = if id_acompanhamento.is_some() {
+        AcaoDoSei::AcompanhamentoAlterar
+    } else {
+        AcaoDoSei::AcompanhamentoCadastrar
+    };
+    conferir_action_do_cadastro(&action, id_procedimento, acao_esperada)?;
     let mut protocolos = Vec::new();
+    let mut acompanhamentos = Vec::new();
     let mut selects = Vec::new();
+    let mut textareas = Vec::new();
     for tag in form.descendentes() {
         let nome_tag = tag.nome();
         if nome_tag == "input" && campo(tag, "name").as_deref() == Some(PROTOCOLO) {
             protocolos.push(campo(tag, "value").unwrap_or_default());
         }
+        if nome_tag == "input" && campo(tag, "name").as_deref() == Some("hdnIdAcompanhamento") {
+            acompanhamentos.push(campo(tag, "value").unwrap_or_default());
+        }
         if nome_tag == "select" && campo(tag, "name").as_deref() == Some(GRUPO) {
             selects.push(tag);
         }
+        if nome_tag == "textarea" && campo(tag, "name").as_deref() == Some("txaObservacao") {
+            textareas.push(tag);
+        }
     }
-    if protocolos != [id_procedimento] {
+    if let Some(esperado) = id_acompanhamento {
+        if acompanhamentos != [esperado]
+            || protocolos.len() != 1
+            || (!protocolos[0].is_empty() && protocolos[0] != id_procedimento)
+        {
+            return Err(ErroAcompanhar::CadastroDeOutroProcesso);
+        }
+    } else if protocolos != [id_procedimento] {
         return Err(ErroAcompanhar::CadastroDeOutroProcesso);
     }
     let select = match selects.as_slice() {
         [select] => *select,
         _ => return Err(ErroAcompanhar::GruposNaoPublicados),
+    };
+    let observacao_atual = match textareas.as_slice() {
+        [ta] => texto(&ta.texto()),
+        _ => String::new(),
     };
     let mut grupos = Vec::new();
     for tag in select.descendentes() {
@@ -148,11 +190,15 @@ pub(crate) fn grupos_do_cadastro(
     if grupos.is_empty() {
         return Err(ErroAcompanhar::GruposNaoPublicados);
     }
-    Ok(grupos)
+    Ok((grupos, observacao_atual))
 }
 
 /// A action do cadastro é este processo e esta ação, cada um uma vez na consulta.
-fn conferir_action_do_cadastro(action: &str, id_procedimento: &str) -> Result<(), ErroAcompanhar> {
+fn conferir_action_do_cadastro(
+    action: &str,
+    id_procedimento: &str,
+    acao_esperada: AcaoDoSei,
+) -> Result<(), ErroAcompanhar> {
     let Some((_, consulta)) = action.split_once('?') else {
         return Err(ErroAcompanhar::CadastroDeOutroProcesso);
     };
@@ -164,7 +210,7 @@ fn conferir_action_do_cadastro(action: &str, id_procedimento: &str) -> Result<()
     let id = consulta
         .unico("id_procedimento")
         .map_err(ErroAcompanhar::ChaveDoCadastroIlegivel)?;
-    if acao != AcaoDoSei::AcompanhamentoCadastrar.como_na_url() || id != id_procedimento {
+    if acao != acao_esperada.como_na_url() || id != id_procedimento {
         return Err(ErroAcompanhar::CadastroDeOutroProcesso);
     }
     Ok(())
@@ -334,6 +380,32 @@ pub(crate) fn conferir_remocao(
             .iter()
             .filter(|a| a.id != id)
             .all(|a| depois.contains(a))
+    {
+        return Err(ErroAcompanhar::AcompanhamentoNaoConfirmado);
+    }
+    Ok(())
+}
+
+/// A alteração só está confirmada se a identidade solicitada permanece com os novos
+/// valores e todas as demais linhas anteriores foram preservadas intactas.
+pub(crate) fn conferir_alteracao(
+    antes: &[Acompanhamento],
+    depois: &[Acompanhamento],
+    id: &str,
+    grupo: &str,
+    observacao: &str,
+) -> Result<(), ErroAcompanhar> {
+    if antes.len() != depois.len()
+        || !antes.iter().any(|a| a.id == id)
+        || !antes
+            .iter()
+            .filter(|a| a.id != id)
+            .all(|a| depois.contains(a))
+        || depois
+            .iter()
+            .filter(|a| a.id == id && a.grupo == grupo && a.observacao == observacao)
+            .count()
+            != 1
     {
         return Err(ErroAcompanhar::AcompanhamentoNaoConfirmado);
     }

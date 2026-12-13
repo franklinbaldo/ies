@@ -95,20 +95,46 @@ pub(crate) fn executar(cli: &Cli, acao: &UnidadeAcao) -> anyhow::Result<()> {
             de,
             ate,
             concluidos,
+            orgao,
+            tipos,
+            detalhar,
+            pagina,
+            todas,
         } => crate::unidade_desempenho::executar(
             unidade,
             cli.json,
-            crate::unidade_desempenho::Periodo {
-                de: *de,
-                ate: *ate,
-                concluidos: *concluidos,
+            crate::unidade_desempenho::ConsultaDesempenho {
+                periodo: crate::unidade_desempenho::Periodo {
+                    de: *de,
+                    ate: *ate,
+                    concluidos: *concluidos,
+                },
+                orgao: orgao.as_deref(),
+                tipos,
+                detalhar: *detalhar,
+                pagina: *pagina,
+                todas: *todas,
             },
         ),
         UnidadeAcao::ListarPrazos { pagina, todas } => {
             prazos::executar(unidade, cli.json, *pagina, *todas)
         }
-        UnidadeAcao::ListarGruposEmail => grupos_email::executar(unidade, cli.json),
-        UnidadeAcao::ListarAcompanhamentos => acompanhamentos::executar(unidade, cli.json),
+        UnidadeAcao::ListarReaberturas {
+            pagina,
+            todas,
+            efetivadas,
+        } => crate::unidade_reaberturas::executar(unidade, cli.json, *pagina, *todas, *efetivadas),
+        UnidadeAcao::ListarFavoritos { pagina, todas } => {
+            crate::unidade_favoritos::executar(unidade, cli.json, *pagina, *todas)
+        }
+        UnidadeAcao::ListarGruposEmail { pagina, todas } => {
+            grupos_email::executar(unidade, cli.json, *pagina, *todas)
+        }
+        UnidadeAcao::ListarAcompanhamentos {
+            pagina,
+            todas,
+            grupo,
+        } => acompanhamentos::executar(unidade, cli.json, *pagina, *todas, grupo.as_deref()),
         UnidadeAcao::ListarGruposAcompanhamento => {
             grupos_acompanhamento::executar(unidade, cli.json)
         }

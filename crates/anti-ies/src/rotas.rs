@@ -128,7 +128,10 @@ pub(crate) fn responder(
         Some("procedimento_alterar" | "procedimento_consultar") if eh_controlador_sei(alvo) => {
             processo_criacao::propriedades(metodo, alvo, corpo, banco, instalacao, cenario)
         }
-        Some(crate::desempenho::ACAO) if eh_controlador_sei(alvo) => {
+        Some(crate::desempenho::ACAO | crate::desempenho::DETALHAR) if eh_controlador_sei(alvo) => {
+            crate::desempenho::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
+        None if parametro_unico(alvo, "acao_ajax") == Some(crate::desempenho::AJAX_TIPO) => {
             crate::desempenho::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some("procedimento_consultar_historico" | "procedimento_atualizar_andamento")
@@ -137,7 +140,10 @@ pub(crate) fn responder(
             processo_andamento::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some(
-            "acompanhamento_gerenciar" | "acompanhamento_cadastrar" | "acompanhamento_excluir",
+            "acompanhamento_gerenciar"
+            | "acompanhamento_cadastrar"
+            | "acompanhamento_alterar"
+            | "acompanhamento_excluir",
         ) if eh_controlador_sei(alvo) => {
             crate::processo_acompanhar::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }

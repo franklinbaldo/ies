@@ -500,3 +500,6 @@ mod excluir_grupo;
 
 #[path = "aies_acompanhamento_cli/reuso_grupos.rs"]
 mod reuso_grupos;
+
+#[path = "aies_acompanhamento_cli/alteracao.rs"]
+mod alteracao;

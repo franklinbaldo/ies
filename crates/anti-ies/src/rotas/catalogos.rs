@@ -61,6 +61,12 @@ pub(super) fn rotear(
         | "texto_padrao_interno_consultar" => {
             texto_padrao::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
+        crate::reaberturas::LISTAR | crate::reaberturas::EXCLUIR => {
+            crate::reaberturas::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
+        crate::favoritos::LISTAR => {
+            crate::favoritos::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
         _ => return None,
     };
     Some(resposta)

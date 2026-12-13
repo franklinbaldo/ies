@@ -214,3 +214,70 @@ pub fn reabrir(
     tx.commit()?;
     Ok(true)
 }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReaberturaProgramadaNaUnidade {
+    pub id_procedimento: String,
+    pub nup: String,
+    pub tipo: String,
+    pub data_programada: String,
+}
+
+/// Lista as reaberturas programadas registradas na unidade.
+///
+/// # Errors
+/// Propaga falha SQLite.
+pub fn listar_reaberturas_unidade(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    unidade: &str,
+) -> rusqlite::Result<Vec<ReaberturaProgramadaNaUnidade>> {
+    let mut stmt = banco.prepare(
+        "SELECT r.id_procedimento, sp.nup, r.tipo, r.data_programada, r.dias
+         FROM sim_reabertura_programada r
+         JOIN sim_processo sp USING (origem, cenario, id_procedimento)
+         WHERE r.origem = ?1 AND r.cenario = ?2 AND r.unidade = ?3
+         ORDER BY CAST(r.id_procedimento AS INTEGER), r.id_procedimento",
+    )?;
+    let linhas = stmt.query_map(params![instalacao.url_base(), cenario, unidade], |linha| {
+        let id_procedimento: String = linha.get(0)?;
+        let nup: String = linha.get(1)?;
+        let modo: String = linha.get(2)?;
+        let data: Option<String> = linha.get(3)?;
+        let dias: Option<i64> = linha.get(4)?;
+        let data_programada = match modo.as_str() {
+            "data" => data.unwrap_or_else(|| "31/12/2026".to_owned()),
+            _ => {
+                let d = dias.unwrap_or(1).clamp(1, 28);
+                format!("{d:02}/12/2026")
+            }
+        };
+        Ok(ReaberturaProgramadaNaUnidade {
+            id_procedimento,
+            nup,
+            tipo: "Processo simulado".to_owned(),
+            data_programada,
+        })
+    })?;
+    linhas.collect()
+}
+
+/// Exclui uma reabertura programada registrada para `(id_procedimento, unidade)`.
+///
+/// # Errors
+/// Propaga falha SQLite.
+pub fn excluir_reabertura(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    id_procedimento: &str,
+    unidade: &str,
+) -> rusqlite::Result<bool> {
+    let removidas = banco.execute(
+        "DELETE FROM sim_reabertura_programada
+         WHERE origem = ?1 AND cenario = ?2 AND id_procedimento = ?3 AND unidade = ?4",
+        params![instalacao.url_base(), cenario, id_procedimento, unidade],
+    )?;
+    Ok(removidas > 0)
+}

@@ -47,10 +47,27 @@ pub(crate) enum UnidadeAcao {
     ListarGruposBloco,
     /// Lista os grupos de Acompanhamento Especial publicados para a unidade ativa
     ListarGruposAcompanhamento,
-    /// Lista a página de Acompanhamento Especial da unidade ativa
-    ListarAcompanhamentos,
+    /// Lista a página ou todas as páginas de Acompanhamento Especial da unidade ativa
+    ListarAcompanhamentos {
+        /// Número da página (1-based); sem --pagina nem --todas, coleta todas as páginas
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
+        pagina: Option<u32>,
+        /// Lê todas as páginas publicadas (padrão quando --pagina não é informado)
+        #[arg(long, conflicts_with = "pagina")]
+        todas: bool,
+        /// Filtra pelo nome exato do grupo publicado em selGrupoAcompanhamento
+        #[arg(long)]
+        grupo: Option<String>,
+    },
     /// Lista os grupos de e-mail publicados para a unidade ativa
-    ListarGruposEmail,
+    ListarGruposEmail {
+        /// Número da página (1-based)
+        #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+        pagina: Option<u32>,
+        /// Lê todas as páginas publicadas até o fim e restaura a página inicial
+        #[arg(long, conflicts_with = "pagina")]
+        todas: bool,
+    },
     /// Lista os controles de prazo publicados para a unidade ativa
     ListarPrazos {
         /// Pede a página N dos prazos (um POST que altera a página lembrada)
@@ -61,6 +78,27 @@ pub(crate) enum UnidadeAcao {
         )]
         pagina: Option<u32>,
         /// Lê todas as páginas em ordem e confere a cobertura dos prazos
+        #[arg(long, conflicts_with = "pagina")]
+        todas: bool,
+    },
+    /// Lista as reaberturas programadas publicadas para a unidade ativa
+    ListarReaberturas {
+        /// Número da página (1-based)
+        #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+        pagina: Option<u32>,
+        /// Lê todas as páginas publicadas até o fim e restaura a página inicial
+        #[arg(long, conflicts_with = "pagina")]
+        todas: bool,
+        /// Lista as reaberturas já efetivadas/processadas em vez das agendadas
+        #[arg(long)]
+        efetivadas: bool,
+    },
+    /// Lista os favoritos (modelos de protocolo) publicados para a unidade ativa
+    ListarFavoritos {
+        /// Número da página (1-based)
+        #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+        pagina: Option<u32>,
+        /// Lê todas as páginas publicadas até o fim e restaura a página inicial
         #[arg(long, conflicts_with = "pagina")]
         todas: bool,
     },
@@ -128,6 +166,21 @@ pub(crate) enum UnidadeAcao {
         /// Considera somente processos concluídos
         #[arg(long)]
         concluidos: bool,
+        /// Filtra por órgão publicado no seletor da consulta
+        #[arg(long)]
+        orgao: Option<String>,
+        /// Filtra por tipo de processo via autocompletar (repetível)
+        #[arg(long = "tipo")]
+        tipos: Vec<String>,
+        /// Consulta também o detalhamento de processos por tipo retornado
+        #[arg(long)]
+        detalhar: bool,
+        /// Página 1-based do detalhamento (exige --detalhar)
+        #[arg(long, requires = "detalhar", value_parser = clap::value_parser!(u32).range(1..), conflicts_with = "todas")]
+        pagina: Option<u32>,
+        /// Percorre todas as páginas do detalhamento (exige --detalhar)
+        #[arg(long, requires = "detalhar", conflicts_with = "pagina")]
+        todas: bool,
     },
     /// Consulta o acervo histórico da unidade ao final da data informada
     Acervo {

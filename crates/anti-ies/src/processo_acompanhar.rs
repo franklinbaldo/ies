@@ -30,7 +30,10 @@ pub(crate) fn responder(
         (metodo, acao),
         ("GET", Some("acompanhamento_gerenciar"))
             | ("POST", Some("acompanhamento_excluir"))
-            | ("GET" | "POST", Some("acompanhamento_cadastrar"))
+            | (
+                "GET" | "POST",
+                Some("acompanhamento_cadastrar" | "acompanhamento_alterar")
+            )
     );
     if !permitido {
         return Resposta::nova(Estado::MetodoNaoPermitido);
@@ -68,6 +71,8 @@ pub(crate) fn responder(
     match (metodo, acao) {
         ("GET", Some("acompanhamento_cadastrar")) => cadastro(&contexto),
         ("POST", Some("acompanhamento_cadastrar")) => incluir(&contexto, &observacao, corpo),
+        ("GET", Some("acompanhamento_alterar")) => formulario_alterar(&contexto, &observacao, alvo),
+        ("POST", Some("acompanhamento_alterar")) => alterar(&contexto, &observacao, corpo),
         ("POST", _) => excluir(&contexto, &observacao, corpo),
         _ => gerenciar(id, observacao),
     }
@@ -84,6 +89,20 @@ fn url_cadastrar(id: &str) -> String {
     let hash = crate::protocolo_sintetico::INFRA_HASH;
     format!(
         "controlador.php?acao=acompanhamento_cadastrar&id_procedimento={id}&infra_unidade_atual={UNIDADE_ATUAL}&infra_hash={hash}"
+    )
+}
+
+fn url_alterar_link(id: &str, id_acomp: &str) -> String {
+    let hash = crate::protocolo_sintetico::INFRA_HASH;
+    format!(
+        "controlador.php?acao=acompanhamento_alterar&acao_origem=acompanhamento_gerenciar&acao_retorno=acompanhamento_gerenciar&id_acompanhamento={id_acomp}&id_procedimento={id}&infra_unidade_atual={UNIDADE_ATUAL}&infra_hash={hash}"
+    )
+}
+
+fn url_alterar_action(id: &str) -> String {
+    let hash = crate::protocolo_sintetico::INFRA_HASH;
+    format!(
+        "controlador.php?acao=acompanhamento_alterar&acao_origem=acompanhamento_alterar&id_procedimento={id}&infra_unidade_atual={UNIDADE_ATUAL}&infra_hash={hash}"
     )
 }
 
@@ -144,6 +163,103 @@ fn cadastro(contexto: &Contexto<'_>) -> Resposta {
          </form></body></html>",
         escapar(&url_cadastrar(id))
     ))
+}
+
+fn formulario_alterar(contexto: &Contexto<'_>, observacao: &Observacao, alvo: &str) -> Resposta {
+    let Some(id_acomp) = parametro_unico(alvo, "id_acompanhamento")
+        .filter(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
+    else {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    };
+    let Some(atual) = observacao.itens.iter().find(|item| item.id == id_acomp) else {
+        return Resposta::nova(Estado::DadosInsuficientes);
+    };
+    let Ok(grupos) = iesei::acompanhamentos::grupos(
+        contexto.banco,
+        contexto.origem,
+        contexto.cenario,
+        &contexto.unidade,
+    ) else {
+        return Resposta::nova(Estado::DadosInsuficientes);
+    };
+    let mut opcoes = if atual.grupo.is_empty() {
+        String::from("<option value=\"null\" selected=\"selected\">&nbsp;</option>")
+    } else {
+        String::from("<option value=\"null\">&nbsp;</option>")
+    };
+    for grupo in grupos {
+        let sel = if grupo.nome == atual.grupo {
+            " selected=\"selected\""
+        } else {
+            ""
+        };
+        write!(
+            opcoes,
+            "<option value=\"{}\"{sel}>{}</option>",
+            escapar(&grupo.id),
+            escapar(&grupo.nome)
+        )
+        .expect("formatação String");
+    }
+    Resposta::html(format!(
+        "<!doctype html><html><body>\
+         <form id=\"frmAcompanhamentoCadastro\" method=\"post\" action=\"{}\">\
+         <input type=\"hidden\" name=\"hdnIdAcompanhamento\" value=\"{}\">\
+         <input type=\"hidden\" name=\"hdnIdProtocolo\" value=\"\">\
+         <select name=\"selGrupoAcompanhamento\">{opcoes}</select>\
+         <textarea name=\"txaObservacao\">{}</textarea>\
+         <button type=\"submit\" name=\"sbmAlterarAcompanhamento\" value=\"Salvar\">Salvar</button>\
+         </form></body></html>",
+        escapar(&url_alterar_action(contexto.id)),
+        escapar(id_acomp),
+        escapar(&atual.observacao)
+    ))
+}
+
+fn alterar(contexto: &Contexto<'_>, observacao: &Observacao, corpo: &str) -> Resposta {
+    let Some(pares) = crate::processo_envio::pares(corpo) else {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    };
+    let campo = |nome| crate::processo_envio::campo_unico(&pares, nome);
+    let texto = campo("txaObservacao").and_then(crate::processo_envio::decodificar_formulario);
+    let (Some(id_acomp), Some(texto), Some(valor)) = (
+        campo("hdnIdAcompanhamento"),
+        texto,
+        campo("selGrupoAcompanhamento"),
+    ) else {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    };
+    if pares.len() != 5
+        || campo("hdnIdProtocolo") != Some("")
+        || campo("sbmAlterarAcompanhamento") != Some("Salvar")
+        || !observacao.itens.iter().any(|item| item.id == id_acomp)
+    {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    }
+    let Contexto {
+        banco,
+        origem,
+        cenario,
+        id,
+        unidade,
+    } = contexto;
+    let Ok(grupos) = iesei::acompanhamentos::grupos(banco, origem, cenario, unidade) else {
+        return Resposta::nova(Estado::DadosInsuficientes);
+    };
+    let nome = if valor == "null" {
+        ""
+    } else if let Some(grupo) = grupos.iter().find(|grupo| grupo.id == valor) {
+        grupo.nome.as_str()
+    } else {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    };
+    match iesei::acompanhamentos::alterar(
+        banco, origem, cenario, id, unidade, id_acomp, nome, &texto,
+    ) {
+        Ok(true) => Resposta::redirecionar(url_gerenciar(id)),
+        Ok(false) => Resposta::nova(Estado::RequisicaoInvalida),
+        Err(_) => Resposta::nova(Estado::DadosInsuficientes),
+    }
 }
 
 /// Valida o corpo exato do formulário servido, recusa grupo já presente
@@ -226,10 +342,11 @@ fn gerenciar(id: &str, observacao: Observacao) -> Resposta {
             html,
             "<tr><td><input type='checkbox' value='{}'></td>\
              <td>{}</td><td>{}</td><td></td><td></td>\
-             <td><a onclick=\"acaoExcluir('{}','');\">Excluir</a></td></tr>",
+             <td><a href='{}'>Alterar</a> <a onclick=\"acaoExcluir('{}','');\">Excluir</a></td></tr>",
             escapar(&item.id),
             escapar(&item.grupo),
             escapar(&item.observacao),
+            escapar(&url_alterar_link(id, &item.id)),
             escapar(&item.id),
         )
         .expect("formatação String");

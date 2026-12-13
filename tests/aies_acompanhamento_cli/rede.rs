@@ -90,7 +90,10 @@ pub(super) fn ler_pedido(canal: &mut impl Read) -> (Vec<u8>, String) {
     }
     let evento = if metodo == "POST" && acao == "acompanhamento_listar" {
         let pares = std::str::from_utf8(&corpo).unwrap();
-        assert!(pares.split('&').any(|par| par == "selGrupoAcompanhamento="));
+        let grupo = pares
+            .split('&')
+            .find_map(|par| par.strip_prefix("selGrupoAcompanhamento="))
+            .unwrap();
         assert!(
             pares
                 .split('&')
@@ -100,7 +103,11 @@ pub(super) fn ler_pedido(canal: &mut impl Read) -> (Vec<u8>, String) {
             .split('&')
             .find_map(|par| par.strip_prefix("hdnInfraPaginaAtual="))
             .unwrap();
-        format!("{metodo} {acao} {indice}")
+        if grupo.is_empty() {
+            format!("{metodo} {acao} {indice}")
+        } else {
+            format!("{metodo} {acao} {indice} grupo={grupo}")
+        }
     } else {
         format!("{metodo} {acao}")
     };

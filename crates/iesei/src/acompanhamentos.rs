@@ -188,6 +188,45 @@ pub fn retirar(
     Ok(removidos == 1)
 }
 
+/// Atualiza grupo e observação de uma linha existente na mesma unidade.
+///
+/// # Errors
+/// Propaga falha SQLite; recusa identidades inválidas ou fotografia ausente.
+#[allow(clippy::too_many_arguments)]
+pub fn alterar(
+    banco: &Connection,
+    origem: &Instalacao,
+    cenario: &str,
+    id: &str,
+    unidade: &str,
+    id_alvo: &str,
+    grupo: &str,
+    observacao: &str,
+) -> Result<bool, ErroAcompanhamentos> {
+    if cenario.is_empty() || unidade.is_empty() || !id_valido(id) || !id_valido(id_alvo) {
+        return Err(ErroAcompanhamentos::DadoInvalido);
+    }
+    if ler(banco, origem, cenario, id, unidade)?.is_none() {
+        return Err(ErroAcompanhamentos::ProcessoNaoObservado);
+    }
+    let atualizados = banco.execute(
+        "UPDATE processo_acompanhamento_linha
+         SET grupo=?6, observacao=?7
+         WHERE origem=?1 AND cenario=?2 AND id_procedimento=?3
+           AND unidade=?4 AND id_acompanhamento=?5",
+        params![
+            origem.url_base(),
+            cenario,
+            id,
+            unidade,
+            id_alvo,
+            grupo,
+            observacao
+        ],
+    )?;
+    Ok(atualizados == 1)
+}
+
 /// Grupo publicado no `selGrupoAcompanhamento` do cadastro (hipótese sintética).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GrupoDeAcompanhamento {
