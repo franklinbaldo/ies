@@ -44,8 +44,10 @@ mod tests_reconciliacao;
 mod tests_tela;
 
 pub(crate) use anotacoes::{
-    ErroLeituraDaAnotacao, REGISTRAR_ANOTACAO, salvar_oferecido, texto_anotacao,
+    ErroLeituraDaAnotacao, REGISTRAR_ANOTACAO, ler_anotacao, salvar_oferecido,
 };
+#[cfg(test)]
+pub(crate) use anotacoes::texto_anotacao;
 #[cfg(test)]
 pub(crate) use destino::itens_do_autocompletar;
 pub(crate) use destino::{ler_resposta_da_consulta, termo_alargado};

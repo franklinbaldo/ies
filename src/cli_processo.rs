@@ -112,15 +112,21 @@ pub(crate) enum ProcessoAcao {
         confirmar: bool,
     },
     /// Consulta, prevê e confirma anotação ou retirada.
-    #[command(group(clap::ArgGroup::new("escrita_da_anotacao").args(["texto", "remover"])))]
+    #[command(group(clap::ArgGroup::new("escrita_da_anotacao").multiple(true).args(["texto", "remover", "prioridade", "sem_prioridade"])))]
     Anotar {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
         numero: crate::processo::NumeroProcesso,
         #[arg(long, conflicts_with = "remover", value_parser = crate::processo_anotar::texto_da_anotacao)]
         texto: Option<String>,
-        #[arg(long, conflicts_with = "texto")]
+        #[arg(long, conflicts_with_all = ["texto", "prioridade", "sem_prioridade", "alterar"])]
         remover: bool,
-        /// Exige --texto ou --remover.
+        #[arg(long, conflicts_with_all = ["remover", "sem_prioridade"])]
+        prioridade: bool,
+        #[arg(long, conflicts_with_all = ["remover", "prioridade"])]
+        sem_prioridade: bool,
+        #[arg(long, conflicts_with = "remover", requires = "escrita_da_anotacao")]
+        alterar: bool,
+        /// Exige --texto, --remover, --prioridade ou --sem-prioridade.
         #[arg(long, requires = "escrita_da_anotacao")]
         confirmar: bool,
     },

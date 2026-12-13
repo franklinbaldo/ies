@@ -12,6 +12,9 @@ pub(crate) fn tentar_anotar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 numero,
                 texto,
                 remover,
+                prioridade,
+                sem_prioridade,
+                alterar,
                 confirmar,
             }),
         ..
@@ -21,6 +24,11 @@ pub(crate) fn tentar_anotar(cli: &Cli) -> Option<anyhow::Result<()>> {
     };
     let nup = numero.clone();
     let texto = texto.as_deref();
+    let prioridade_pedida = match (*prioridade, *sem_prioridade) {
+        (true, false) => Some(true),
+        (false, true) => Some(false),
+        _ => None,
+    };
     Some(com_sessao(cli, |sessao, indice| {
         if *confirmar
             && let Err(causa) = crate::origem_de_treinamento::exigir(
@@ -34,9 +42,11 @@ pub(crate) fn tentar_anotar(cli: &Cli) -> Option<anyhow::Result<()>> {
             processo_anotar::Intencao::Retirada {
                 confirmar: *confirmar,
             }
-        } else if let Some(texto) = texto {
+        } else if texto.is_some() || prioridade_pedida.is_some() {
             processo_anotar::Intencao::Registro {
                 texto,
+                prioridade: prioridade_pedida,
+                alterar: *alterar,
                 confirmar: *confirmar,
             }
         } else {
@@ -52,13 +62,17 @@ pub(crate) fn tentar_anotar(cli: &Cli) -> Option<anyhow::Result<()>> {
         )?;
         if *remover {
             exibir_retirada(&preview, *confirmar, cli.json, indice);
-        } else if texto.is_none() {
+        } else if matches!(intencao, processo_anotar::Intencao::Consulta) {
             exibir_consulta(&preview, cli.json, indice);
         } else {
             exibir_registro(&preview, *confirmar, cli.json, indice);
         }
         Ok(())
     }))
+}
+
+fn marcador_prioridade(prioridade: bool) -> &'static str {
+    if prioridade { " [prioridade]" } else { "" }
 }
 
 /// A saída de registro é uma operação de apresentação, separada do despacho.
@@ -74,7 +88,9 @@ fn exibir_registro(
             "id_procedimento": preview.id_procedimento,
             "unidade": preview.unidade,
             "texto": preview.texto,
+            "prioridade": preview.prioridade,
             "anotacao_antes": preview.anotacao_antes,
+            "prioridade_antes": preview.prioridade_antes,
             "confirmado": confirmar,
             "alterado": preview.alterado,
             "origem": "web",
@@ -84,16 +100,22 @@ fn exibir_registro(
         println!("{valor}");
     } else if preview.alterado {
         println!(
-            "Anotação registrada e conferida no processo {} ({}): {:?}. Requisições: {}.",
-            preview.nup, preview.unidade, preview.texto, preview.requisicoes
-        );
-    } else {
-        println!(
-            "Prévia: anotar no processo {} ({}): {:?}. Anotação atual: {:?}. Nenhuma escrita realizada. Requisições: {}.",
+            "Anotação registrada e conferida no processo {} ({}): {:?}{}. Requisições: {}.",
             preview.nup,
             preview.unidade,
             preview.texto,
+            marcador_prioridade(preview.prioridade),
+            preview.requisicoes
+        );
+    } else {
+        println!(
+            "Prévia: anotar no processo {} ({}): {:?}{}. Anotação atual: {:?}{}. Nenhuma escrita realizada. Requisições: {}.",
+            preview.nup,
+            preview.unidade,
+            preview.texto,
+            marcador_prioridade(preview.prioridade),
             preview.anotacao_antes,
+            marcador_prioridade(preview.prioridade_antes),
             preview.requisicoes
         );
     }
@@ -112,7 +134,9 @@ fn exibir_retirada(
             "id_procedimento": preview.id_procedimento,
             "unidade": preview.unidade,
             "texto": "",
+            "prioridade": false,
             "anotacao_antes": preview.anotacao_antes,
+            "prioridade_antes": preview.prioridade_antes,
             "remover": true,
             "confirmado": confirmar,
             "alterado": preview.alterado,
@@ -126,15 +150,19 @@ fn exibir_retirada(
             "Anotação retirada e ausência conferida no processo {} ({}). Requisições: {}.",
             preview.nup, preview.unidade, preview.requisicoes
         );
-    } else if preview.anotacao_antes.is_empty() {
+    } else if preview.anotacao_antes.is_empty() && !preview.prioridade_antes {
         println!(
             "Nenhuma anotação a retirar no processo {} ({}). Nenhuma escrita realizada. Requisições: {}.",
             preview.nup, preview.unidade, preview.requisicoes
         );
     } else {
         println!(
-            "Prévia: retirar anotação {:?} do processo {} ({}). Nenhuma escrita realizada. Requisições: {}.",
-            preview.anotacao_antes, preview.nup, preview.unidade, preview.requisicoes
+            "Prévia: retirar anotação {:?}{} do processo {} ({}). Nenhuma escrita realizada. Requisições: {}.",
+            preview.anotacao_antes,
+            marcador_prioridade(preview.prioridade_antes),
+            preview.nup,
+            preview.unidade,
+            preview.requisicoes
         );
     }
 }
@@ -153,6 +181,7 @@ fn exibir_consulta(
             "id_procedimento": preview.id_procedimento,
             "unidade": preview.unidade,
             "anotacao": anotacao,
+            "prioridade": preview.prioridade_antes,
             "alterado": false,
             "origem": "web",
             "requisicoes": preview.requisicoes,
@@ -161,13 +190,19 @@ fn exibir_consulta(
         println!("{valor}");
     } else if let Some(texto) = anotacao {
         println!(
-            "Anotação atual do processo {} ({}): {texto:?}. Nenhuma alteração realizada. Requisições: {}.",
-            preview.nup, preview.unidade, preview.requisicoes
+            "Anotação atual do processo {} ({}): {texto:?}{}. Nenhuma alteração realizada. Requisições: {}.",
+            preview.nup,
+            preview.unidade,
+            marcador_prioridade(preview.prioridade_antes),
+            preview.requisicoes
         );
     } else {
         println!(
-            "Nenhuma anotação no processo {} ({}). Nenhuma alteração realizada. Requisições: {}.",
-            preview.nup, preview.unidade, preview.requisicoes
+            "Nenhuma anotação no processo {} ({}){}. Nenhuma alteração realizada. Requisições: {}.",
+            preview.nup,
+            preview.unidade,
+            marcador_prioridade(preview.prioridade_antes),
+            preview.requisicoes
         );
     }
 }

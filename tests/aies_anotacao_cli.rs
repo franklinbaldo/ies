@@ -25,6 +25,8 @@ use fixture_tls::{Pasta, identidade};
 
 #[path = "aies_anotacao_cli/reuso_indexado.rs"]
 mod reuso_indexado;
+#[path = "aies_anotacao_cli/prioridade.rs"]
+mod prioridade;
 
 const ORIGEM: &str = "https://sei.test/sei";
 const CENARIO: &str = "bdd-anot-01-previa";
