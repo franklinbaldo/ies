@@ -12,25 +12,6 @@ use crate::formulario_web::{
 use crate::instalacao::Instalacao;
 use crate::transporte;
 
-pub(in crate::bloco_cli) fn ler_detalhe<V: EnvioDoControle>(
-    instalacao: &Instalacao,
-    url_lista: &str,
-    lista: &ListaComLinks,
-    numero: &str,
-    cookie: &str,
-    envio: &mut V,
-) -> Result<BlocoDetalhado, FalhaLeitura> {
-    ler_detalhe_tipado(
-        instalacao,
-        url_lista,
-        lista,
-        numero,
-        TipoBloco::Assinatura,
-        cookie,
-        envio,
-    )
-}
-
 pub(in crate::bloco_cli) fn ler_detalhe_tipado<V: EnvioDoControle>(
     instalacao: &Instalacao,
     url_lista: &str,
@@ -63,14 +44,15 @@ pub(in crate::bloco_cli) fn ler_detalhe_tipado<V: EnvioDoControle>(
     Ok(detalhe)
 }
 
-// O Location sintético é conferido como dado antes de emitir o recibo.
-fn aceite(r: &Redirecionamento302) -> bool {
+// O Location sintético ou real (ex: #ID-118) é conferido como dado antes de emitir o recibo.
+fn aceite(r: &Redirecionamento302, tipo: TipoBloco) -> bool {
     r.localizacao()
         .and_then(|l| consulta_do_controlador(l, r.url_do_envio()))
+        .map(|q| q.split_once('#').map_or(q, |(sem_frag, _)| sem_frag))
         .and_then(|q| ConsultaDoControlador::ler(q).ok())
         .is_some_and(|q| {
-            q.acao() == Ok(AcaoDoSei::BlocoAssinaturaListar.como_na_url())
-                && q.acao_de_origem() == Ok(AcaoDoSei::BlocoAssinaturaAlterar.como_na_url())
+            q.acao() == Ok(tipo.acao().como_na_url())
+                && q.acao_de_origem() == Ok(tipo.acao_alterar().como_na_url())
         })
 }
 
@@ -78,12 +60,13 @@ fn reler_cadastro<V: EnvioDoControle>(
     instalacao: &Instalacao,
     url_lista: &str,
     lista: &ListaComLinks,
+    tipo: TipoBloco,
     numero: &str,
     cookie: &str,
     envio: &mut V,
 ) -> Result<CadastroConfirmacao, ErroDestino> {
     let url = lista
-        .url_de_alteracao(instalacao, url_lista, numero)
+        .url_de_alteracao_tipada(instalacao, url_lista, numero, tipo)
         .map_err(FalhaLeitura::from)?;
     let html = transporte::decodificar_resposta(envio.get(&url, cookie)?)?;
     Ok(cadastro::ler_confirmacao(&html, numero)?)
@@ -92,9 +75,10 @@ fn reler_cadastro<V: EnvioDoControle>(
 fn reler<V: EnvioDoControle>(
     abertura: &mut Abertura<'_, '_, V>,
     unidade: &str,
+    tipo: TipoBloco,
     numero: &str,
 ) -> Result<(CadastroConfirmacao, BlocoDetalhado), ErroDestino> {
-    let (_, aberta) = abertura.lista(TipoBloco::Assinatura, Some(unidade))?;
+    let (_, aberta) = abertura.lista(tipo, Some(unidade))?;
     let tela = aberta.tela;
     let lista = aberta.lista;
     let cookie = abertura.sessao.cookie().valor()?;
@@ -104,15 +88,17 @@ fn reler<V: EnvioDoControle>(
         &tela.instalacao,
         &tela.url,
         &lista,
+        tipo,
         numero,
         cookie,
         abertura.envio,
     );
-    let detalhe = ler_detalhe(
+    let detalhe = ler_detalhe_tipado(
         &tela.instalacao,
         &tela.url,
         &lista,
         numero,
+        tipo,
         cookie,
         abertura.envio,
     );
@@ -142,9 +128,18 @@ fn redirecionamento_do_post(
     }
 }
 
+fn mesmo_cadastro(a: &CadastroConfirmacao, b: &CadastroConfirmacao) -> bool {
+    let norm = |s: &str| s.replace("\r\n", "\n").replace('\r', "\n");
+    a.campo_descricao == b.campo_descricao
+        && norm(&a.descricao) == norm(&b.descricao)
+        && a.grupo == b.grupo
+        && a.destinos == b.destinos
+}
+
 pub(super) fn enviar_e_conferir<V: EnvioDoControle>(
     mut abertura: Abertura<'_, '_, V>,
     unidade: &str,
+    tipo: TipoBloco,
     numero: &str,
     submissao: SubmissaoDerivada,
     esperado: &CadastroConfirmacao,
@@ -155,8 +150,8 @@ pub(super) fn enviar_e_conferir<V: EnvioDoControle>(
         abertura.envio.post(s, c)
     });
     let r = redirecionamento_do_post(resposta)?;
-    let (cadastro, detalhe) = reler(&mut abertura, unidade, numero)?;
-    if !aceite(&r) || &cadastro != esperado || &detalhe != antes {
+    let (cadastro, detalhe) = reler(&mut abertura, unidade, tipo, numero)?;
+    if !aceite(&r, tipo) || !mesmo_cadastro(&cadastro, esperado) || &detalhe != antes {
         return Err(FalhaLeitura::NaoConfirmado.into());
     }
     Ok(())

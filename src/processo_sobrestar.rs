@@ -52,6 +52,7 @@ pub(crate) struct PedidoDaMudanca<'a> {
     pub(crate) unidade: Option<&'a str>,
     pub(crate) acao: Acao,
     pub(crate) motivo: Option<&'a str>,
+    pub(crate) vincular: Option<&'a NumeroProcesso>,
     pub(crate) confirmar: bool,
 }
 
@@ -63,6 +64,7 @@ pub(crate) struct Previa {
     pub(crate) acao: Acao,
     pub(crate) requisicoes: u8,
     pub(crate) estado: EstadoDaMudanca,
+    pub(crate) destino: Option<crate::processo_anexar::Destino>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,6 +92,10 @@ pub(crate) enum ErroSobrestamento {
     SobrestadoEmOutraUnidade,
     AcaoNaoOferecida,
     MotivoVazio,
+    VincularAoProprioProcesso,
+    ConsultaNaoDeclarada,
+    DestinoNaoIdentificado,
+    DestinoAmbiguo,
     TelaDaEscrita(#[from] FalhaTransporte),
     TelaRedirecionada,
     SessaoEncerrada(#[source] crate::erro_publico::SessaoEncerrada),
@@ -101,6 +107,17 @@ pub(crate) enum ErroSobrestamento {
     NaoConfirmado,
     /// A releitura após a escrita falhou; a escrita pode ter ocorrido.
     NaoConfirmadoNaReleitura(#[source] ErroProcessoObter),
+}
+
+impl From<crate::processo_anexar::ErroComplementosDaAnexacao> for ErroSobrestamento {
+    fn from(erro: crate::processo_anexar::ErroComplementosDaAnexacao) -> Self {
+        match erro {
+            crate::processo_anexar::ErroComplementosDaAnexacao::IdentidadeDeAnexadoAmbigua => {
+                Self::DestinoAmbiguo
+            }
+            _ => Self::DestinoNaoIdentificado,
+        }
+    }
 }
 
 /// Prévia sem escrita. A URL assinada só vive dentro do fluxo de confirmação.
@@ -170,6 +187,7 @@ fn preparar_com_acao<V: EnvioDoProcesso>(
             acao,
             requisicoes: aberto.requisicoes,
             estado: EstadoDaMudanca::Previa,
+            destino: None,
         },
         endereco,
         cookie: acoes.cookie,

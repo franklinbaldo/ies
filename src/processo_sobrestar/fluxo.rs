@@ -7,7 +7,8 @@ use super::{
 };
 use crate::arvore_processo::{AbertoEm, ler_endereco_de_retomar};
 use crate::formulario_web::{
-    RespostaDoEnvio, TelaServida, derivar_submissao, enviar_submissao_via,
+    ConsultaAjax, EfeitoAvaliado, RespostaDoEnvio, TelaServida, derivar_consulta_ajax,
+    derivar_submissao, enviar_submissao_via,
 };
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
@@ -18,8 +19,17 @@ use crate::processo_obter::{
     EnvioDoProcesso, ErroProcessoObter, SessaoDoProcesso, obter_processo, reler_arvore_publicada,
     reler_arvore_publicada_com_unidade,
 };
-use crate::transporte::FalhaTransporte;
+use crate::transporte::{FalhaTransporte, decodificar_resposta_xml};
+use crate::unidade_sobrestados::{VinculoObservado, ler_vinculo_na_lista, link_para_indice};
 use crate::visao_do_controle::EnvioDoControle as _;
+
+const IDENTIFICAR: ConsultaAjax = ConsultaAjax {
+    acao_ajax: crate::acao_do_sei::AcaoAjaxDoSei::ProtocoloRi1023,
+    campos: &["idProcedimento"],
+    efeito: EfeitoAvaliado::ConsultaSemEfeitoObservado {
+        evidencia: "PEN1/UFRJ/GO: procedimento_sobrestar objAjaxProtocoloRI1023 XML",
+    },
+};
 
 /// A função também aceita prévia para que teste e comando usem o mesmo
 /// contrato. O estado de entrada e a ação são conferidos antes de enviar.
@@ -34,10 +44,14 @@ pub(crate) fn executar<V: EnvioDoProcesso>(
         unidade,
         acao,
         motivo,
+        vincular,
         confirmar,
     } = *pedido;
     if acao == Acao::Sobrestar && motivo.is_none_or(|m| m.trim().is_empty()) {
         return Err(ErroSobrestamento::MotivoVazio);
+    }
+    if acao == Acao::Sobrestar && vincular.is_some_and(|v| v == nup) {
+        return Err(ErroSobrestamento::VincularAoProprioProcesso);
     }
     let mut rede = Contador::novo(envio);
     let Preparada {
@@ -46,7 +60,7 @@ pub(crate) fn executar<V: EnvioDoProcesso>(
         cookie,
         arvore,
     } = preparar_com_acao(sessao, nup, unidade, acao, indice, &mut rede)?;
-    if !confirmar {
+    if !confirmar && (acao != Acao::Sobrestar || vincular.is_none()) {
         return Ok(previa);
     }
     let instalacao = Instalacao::interpretar(sessao.origem).ok_or(ErroSobrestamento::Abertura(
@@ -64,10 +78,40 @@ pub(crate) fn executar<V: EnvioDoProcesso>(
                 html: &html,
                 codificacao,
             };
+            if let Some(vinc_nup) = vincular {
+                let url_ajax = tela::url_consulta_destino(html.as_str())
+                    .ok_or(ErroSobrestamento::ConsultaNaoDeclarada)?;
+                let consulta = derivar_consulta_ajax(
+                    &IDENTIFICAR,
+                    &instalacao,
+                    &tela_servida,
+                    url_ajax,
+                    &[("idProcedimento", vinc_nup.as_str())],
+                )?;
+                let resposta = rede.post(consulta, &cookie)?;
+                if resposta.resposta.status_code == 302 {
+                    return Err(ErroSobrestamento::TelaRedirecionada);
+                }
+                let xml = decodificar_resposta_xml(resposta.resposta)?;
+                let destino = crate::processo_anexar::ler_destino(&xml)?;
+                if destino.id == previa.id_procedimento {
+                    return Err(ErroSobrestamento::VincularAoProprioProcesso);
+                }
+                previa.destino = Some(destino);
+                previa.requisicoes = rede.feitas();
+            }
+            if !confirmar {
+                return Ok(previa);
+            }
+            let (rdo, dest_nup, dest_tipo, dest_id) = match &previa.destino {
+                Some(d) => ("V", d.nup.as_str(), d.tipo.as_str(), d.id.as_str()),
+                None => ("S", "", "", ""),
+            };
             let valores = [
-                ("rdoSobrestar", "S"),
-                ("txtProcedimentoDestino", ""),
-                ("txtIdentificacaoProcedimentoDestino", ""),
+                ("rdoSobrestar", rdo),
+                ("txtProcedimentoDestino", dest_nup),
+                ("txtIdentificacaoProcedimentoDestino", dest_tipo),
+                ("hdnIdProcedimentoDestino", dest_id),
                 ("txaMotivo", motivo.unwrap_or_default()),
             ];
             let submissao = derivar_submissao(
@@ -145,13 +189,13 @@ pub(crate) fn executar<V: EnvioDoProcesso>(
         }
     }
     .aberto_em;
-    previa.requisicoes = rede.feitas();
     // O estado posterior pode ter mudado por outro agente; resposta de
     // escrita recusada ou perdida não prova autoria, mesmo se coincidir.
     if !resposta_de_escrita_aceita {
+        previa.requisicoes = rede.feitas();
         return Err(ErroSobrestamento::NaoConfirmado);
     }
-    let aplicado = match (acao, depois) {
+    let mut aplicado = match (acao, depois) {
         (Acao::Sobrestar, AbertoEm::Sobrestado(unidades)) => {
             unidades.iter().any(|u| u.sigla == previa.unidade)
         }
@@ -161,6 +205,23 @@ pub(crate) fn executar<V: EnvioDoProcesso>(
         (_, AbertoEm::NaoLido(_)) => return Err(ErroSobrestamento::NaoConfirmado),
         _ => false,
     };
+    if aplicado
+        && let Some(dest) = &previa.destino
+        && let Ok((ctrl_html, _)) = obter_tela(&mut rede, &cookie, sessao.url_do_controle)
+        && let Some(url_lista) = link_para_indice(&instalacao, sessao.url_do_controle, &ctrl_html)
+    {
+        let (lista_html, _) = obter_tela(&mut rede, &cookie, &url_lista).map_err(mapear_tela)?;
+        match ler_vinculo_na_lista(&lista_html, &previa.unidade, &previa.id_procedimento) {
+            Some(VinculoObservado::Encontrado(id_vinc)) => {
+                aplicado = id_vinc.as_deref() == Some(dest.id.as_str());
+            }
+            Some(VinculoObservado::AusenteEmListaCompleta) => {
+                aplicado = false;
+            }
+            Some(VinculoObservado::ListaParcial) | None => {}
+        }
+    }
+    previa.requisicoes = rede.feitas();
     if !aplicado {
         return Err(ErroSobrestamento::EscritaNaoAplicada);
     }

@@ -194,7 +194,11 @@ pub const ESQUEMA: &str = concat!(
     "\n",
     include_str!("../migrations/0095_acesso_externo_parcial.sql"),
     "\n",
-    include_str!("../migrations/0096_reabertura_notificacao.sql")
+    include_str!("../migrations/0096_reabertura_notificacao.sql"),
+    "\n",
+    include_str!("../migrations/0097_bloco_alterar_estendido.sql"),
+    "\n",
+    include_str!("../migrations/0098_sobrestamento_vinculo.sql")
 );
 
 #[derive(Clone, Debug, PartialEq, Eq)]

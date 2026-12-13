@@ -3,36 +3,46 @@
 use crate::{Estado, Resposta, escapar, parametro_unico, protocolo_sintetico::INFRA_HASH};
 use iesei::{
     bloco_destino_sintetico::{self, Cadastro},
+    blocos::Tipo,
     instalacao::Instalacao,
 };
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 use std::fmt::Write as _;
 
 const ORIGEM: &str = "https://sei.test/sei";
-const ACAO: &str = "bloco_assinatura_alterar";
+
+fn tipo_e_acao(alvo: &str) -> Option<(Tipo, &'static str)> {
+    match parametro_unico(alvo, "acao") {
+        Some("bloco_assinatura_alterar") => Some((Tipo::Assinatura, "bloco_assinatura_alterar")),
+        Some("bloco_interno_alterar") => Some((Tipo::Interno, "bloco_interno_alterar")),
+        Some("bloco_reuniao_alterar") => Some((Tipo::Reuniao, "bloco_reuniao_alterar")),
+        _ => None,
+    }
+}
 
 pub(crate) fn cadastro_observado(
     banco: &Connection,
     instalacao: &Instalacao,
     cenario: &str,
+    tipo: Tipo,
     numero: &str,
 ) -> rusqlite::Result<Option<Cadastro>> {
     if instalacao.url_base() != ORIGEM {
         return Ok(None);
     }
     let tx = Transaction::new_unchecked(banco, TransactionBehavior::Deferred)?;
-    let cadastro = bloco_destino_sintetico::ler(&tx, instalacao, cenario, numero)?;
+    let cadastro = bloco_destino_sintetico::ler_tipado(&tx, instalacao, cenario, tipo, numero)?;
     tx.commit()?;
     Ok(cadastro)
 }
 
-fn pagina(numero: &str, cadastro: &Cadastro) -> String {
+fn pagina(acao: &str, numero: &str, cadastro: &Cadastro) -> String {
     let numero = escapar(numero);
     let descricao = escapar(&cadastro.descricao);
     let grupo = escapar(&cadastro.grupo);
     // LF sacrificial para a regra de parsing HTML do textarea.
     let mut html = format!(
-        "<html><body><form id='frmBlocoCadastro' method='post' action='controlador.php?acao={ACAO}&amp;acao_origem={ACAO}&amp;id_bloco={numero}&amp;infra_hash={INFRA_HASH}'>\
+        "<html><body><form id='frmBlocoCadastro' method='post' action='controlador.php?acao={acao}&amp;acao_origem={acao}&amp;id_bloco={numero}&amp;infra_hash={INFRA_HASH}'>\
          <input type='hidden' name='hdnIdBloco' value='{numero}'>\
          <input type='text' name='txtUnidade' id='txtUnidade'>\
          <input type='hidden' name='hdnIdUnidade' id='hdnIdUnidade' value=''>\
@@ -72,9 +82,11 @@ pub(crate) fn responder(
     if !matches!(metodo, "GET" | "POST") {
         return Resposta::nova(Estado::MetodoNaoPermitido);
     }
+    let Some((tipo, acao)) = tipo_e_acao(alvo) else {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    };
     let caminho = alvo.split_once('?').map_or(alvo, |(c, _)| c);
     if caminho != "/sei/controlador.php"
-        || parametro_unico(alvo, "acao") != Some(ACAO)
         || parametro_unico(alvo, "infra_hash") != Some(INFRA_HASH)
         || (metodo == "GET" && !corpo.is_empty())
     {
@@ -86,13 +98,13 @@ pub(crate) fn responder(
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
     if metodo == "POST" {
-        if parametro_unico(alvo, "acao_origem") != Some(ACAO) {
+        if parametro_unico(alvo, "acao_origem") != Some(acao) {
             return Resposta::nova(Estado::RequisicaoInvalida);
         }
-        return confirmar_post(corpo, banco, instalacao, cenario, numero);
+        return confirmar_post(corpo, banco, instalacao, cenario, tipo, acao, numero);
     }
-    match cadastro_observado(banco, instalacao, cenario, numero) {
-        Ok(Some(cadastro)) => Resposta::html(pagina(numero, &cadastro)),
+    match cadastro_observado(banco, instalacao, cenario, tipo, numero) {
+        Ok(Some(cadastro)) => Resposta::html(pagina(acao, numero, &cadastro)),
         _ => Resposta::nova(Estado::DadosInsuficientes),
     }
 }
@@ -138,7 +150,7 @@ fn campos_post(corpo: &str) -> Option<[String; 7]> {
     Some([id, txt, hdn, descricao, grupo, unidades, botao])
 }
 
-fn pedido_post(corpo: &str, numero: &str) -> Option<Cadastro> {
+fn pedido_post(corpo: &str, tipo: Tipo, numero: &str) -> Option<Cadastro> {
     use iesei::bloco_destino_sintetico::Destino;
     let [id, txt, hdn, descricao, grupo, unidades, botao] = campos_post(corpo)?;
     if id != numero
@@ -146,25 +158,30 @@ fn pedido_post(corpo: &str, numero: &str) -> Option<Cadastro> {
         || !hdn.is_empty()
         || botao != "Salvar"
         || grupo.is_empty()
-        || unidades.is_empty()
+        || descricao.trim().is_empty()
     {
         return None;
     }
+    if tipo == Tipo::Interno && !unidades.is_empty() {
+        return None;
+    }
     let mut destinos = Vec::new();
-    for item in unidades.split('¥') {
-        let (id, nome) = item.split_once('±')?;
-        if id.is_empty()
-            || !id.bytes().all(|b| b.is_ascii_digit())
-            || nome.is_empty()
-            || nome.contains('±')
-            || destinos.iter().any(|d: &Destino| d.id == id)
-        {
-            return None;
+    if !unidades.is_empty() {
+        for item in unidades.split('¥') {
+            let (id, nome) = item.split_once('±')?;
+            if id.is_empty()
+                || !id.bytes().all(|b| b.is_ascii_digit())
+                || nome.is_empty()
+                || nome.contains('±')
+                || destinos.iter().any(|d: &Destino| d.id == id)
+            {
+                return None;
+            }
+            destinos.push(Destino {
+                id: id.to_owned(),
+                nome: nome.to_owned(),
+            });
         }
-        destinos.push(Destino {
-            id: id.to_owned(),
-            nome: nome.to_owned(),
-        });
     }
     Some(Cadastro {
         descricao,
@@ -254,44 +271,43 @@ pub(crate) fn autocompletar(
     }
 }
 
-// O último id apenas seleciona a entrada do catálogo independente. O nome
-// autorizado vem do banco, e o mutador compara integralmente o par.
+// O catálogo independente valida quaisquer novos destinos enviados no formulário.
 fn confirmar_post(
     corpo: &str,
     banco: &Connection,
     instalacao: &Instalacao,
     cenario: &str,
+    tipo: Tipo,
+    acao: &str,
     numero: &str,
 ) -> Resposta {
     use iesei::bloco_destino_sintetico::Confirmacao;
     if instalacao.url_base() != ORIGEM {
         return Resposta::nova(Estado::AcessoNegado);
     }
-    let Some(pedido) = pedido_post(corpo, numero) else {
+    let Some(pedido) = pedido_post(corpo, tipo, numero) else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
-    let Some(novo) = pedido.destinos.last() else {
-        return Resposta::nova(Estado::RequisicaoInvalida);
+    let catalogo = if tipo == Tipo::Interno {
+        Vec::new()
+    } else {
+        let Ok(Some(oferecidos)) = catalogo(banco, instalacao, cenario) else {
+            return Resposta::nova(Estado::DadosInsuficientes);
+        };
+        oferecidos
+            .into_iter()
+            .map(|m| bloco_destino_sintetico::Destino {
+                id: m.id,
+                nome: m.nome,
+            })
+            .collect()
     };
-    let Ok(Some(oferecidos)) = catalogo(banco, instalacao, cenario) else {
-        return Resposta::nova(Estado::DadosInsuficientes);
-    };
-    let mut correspondentes = oferecidos.into_iter().filter(|m| m.id == novo.id);
-    let Some(membro) = correspondentes.next() else {
-        return Resposta::nova(Estado::RequisicaoInvalida);
-    };
-    if correspondentes.next().is_some() {
-        return Resposta::nova(Estado::RequisicaoInvalida);
-    }
-    let candidato = bloco_destino_sintetico::Destino {
-        id: membro.id,
-        nome: membro.nome,
-    };
-    match bloco_destino_sintetico::confirmar(
-        banco, instalacao, cenario, numero, &pedido, &candidato,
+    match bloco_destino_sintetico::alterar_tipado(
+        banco, instalacao, cenario, tipo, numero, &pedido, &catalogo,
     ) {
         Ok(Confirmacao::Acrescentado) => Resposta::redirecionar(format!(
-            "controlador.php?acao=bloco_assinatura_listar&acao_origem={ACAO}&infra_hash={INFRA_HASH}"
+            "controlador.php?acao={}&acao_origem={acao}&infra_hash={INFRA_HASH}",
+            tipo.acao()
         )),
         Ok(
             Confirmacao::FormularioObsoleto

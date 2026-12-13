@@ -417,3 +417,6 @@ fn bdd_269_03_confirmacao_retomar_com_releitura_da_cli() {
         executar(true, true, indice);
     }
 }
+
+#[path = "aies_sobrestamento_cli/vinculo.rs"]
+mod vinculo;

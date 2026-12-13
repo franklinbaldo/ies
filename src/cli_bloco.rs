@@ -24,13 +24,23 @@ pub(crate) enum BlocoAcao {
         #[arg(long)]
         confirmar: bool,
     },
-    /// Acréscimo de destino; sem --confirmar, só prévia
+    /// Altera bloco publicado (descrição ou destinos); sem --confirmar, só prévia
+    #[command(group = clap::ArgGroup::new("alteracao").required(true).multiple(true))]
     Alterar {
-        /// Número do bloco de assinatura publicado na unidade de trabalho
+        /// Número do bloco publicado na unidade de trabalho
         bloco: u64,
+        /// Tipo de bloco (assinatura, interno ou reuniao)
+        #[arg(long, value_enum, default_value = "assinatura")]
+        tipo: bloco::TipoBloco,
         /// Sigla, nome ou rótulo completo exato da unidade a acrescentar; exige correspondência única
-        #[arg(long, value_parser = crate::processo_enviar_cli::sigla_de_destino)]
-        para: String,
+        #[arg(long, group = "alteracao", value_parser = crate::processo_enviar_cli::sigla_de_destino)]
+        para: Option<String>,
+        /// Sigla, nome ou rótulo completo exato da unidade a retirar; exige correspondência única
+        #[arg(long, group = "alteracao", value_parser = crate::processo_enviar_cli::sigla_de_destino)]
+        retirar_para: Option<String>,
+        /// Nova descrição do bloco
+        #[arg(long, group = "alteracao", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+        descricao: Option<String>,
         /// Confirma a alteração por POST único e releitura
         #[arg(long)]
         confirmar: bool,

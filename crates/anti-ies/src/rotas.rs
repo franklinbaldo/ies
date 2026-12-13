@@ -173,6 +173,9 @@ pub(crate) fn responder(
         {
             processo_sobrestamento::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
+        Some("procedimento_sobrestado_listar") if eh_controlador_sei(alvo) => {
+            processo_sobrestamento::responder_lista(metodo, banco, instalacao, cenario)
+        }
         Some(
             "andamento_marcador_gerenciar"
             | "andamento_marcador_remover"

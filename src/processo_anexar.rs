@@ -12,7 +12,7 @@ pub(crate) mod fluxo;
 pub(crate) struct TelaDeAnexacao {
     pub(crate) anexados: Vec<String>,
 }
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Destino {
     pub(crate) id: String,
     pub(crate) nup: String,

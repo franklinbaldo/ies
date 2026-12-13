@@ -444,7 +444,10 @@ pub fn controlar(
     else {
         return Resposta::nova(Estado::DadosInsuficientes);
     };
-    Resposta::html(menu_com_retornos(corpo, banco, instalacao, cenario))
+    Resposta::html(processo_sobrestamento::anexar_menu(
+        menu_com_retornos(corpo, banco, instalacao, cenario),
+        alvo,
+    ))
 }
 
 /// Pedido HTTP local. Não preservar URL, headers nem corpo além do atendimento.

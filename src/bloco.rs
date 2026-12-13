@@ -36,6 +36,14 @@ impl TipoBloco {
             Self::Reuniao => AcaoDoSei::BlocoReuniaoCadastrar,
         }
     }
+
+    pub(crate) const fn acao_alterar(self) -> AcaoDoSei {
+        match self {
+            Self::Assinatura => AcaoDoSei::BlocoAssinaturaAlterar,
+            Self::Interno => AcaoDoSei::BlocoInternoAlterar,
+            Self::Reuniao => AcaoDoSei::BlocoReuniaoAlterar,
+        }
+    }
     pub(crate) const fn rotulo(self) -> &'static str {
         match self {
             Self::Assinatura => "assinatura",
@@ -176,15 +184,6 @@ impl ListaComLinks {
     }
 
     /// Link publicado na própria linha; usa o resolvedor existente.
-    pub(crate) fn url_de_alteracao(
-        &self,
-        instalacao: &Instalacao,
-        url_da_tela: &str,
-        numero: &str,
-    ) -> Result<String, ErroBloco> {
-        self.url_de_alteracao_tipada(instalacao, url_da_tela, numero, TipoBloco::Assinatura)
-    }
-
     pub(crate) fn url_de_alteracao_tipada(
         &self,
         instalacao: &Instalacao,
@@ -192,11 +191,7 @@ impl ListaComLinks {
         numero: &str,
         tipo: TipoBloco,
     ) -> Result<String, ErroBloco> {
-        let acao = match tipo {
-            TipoBloco::Assinatura => AcaoDoSei::BlocoAssinaturaAlterar,
-            TipoBloco::Reuniao => AcaoDoSei::BlocoReuniaoAlterar,
-            TipoBloco::Interno => return Err(ErroBloco::LinkDeBlocosAusente),
-        };
+        let acao = tipo.acao_alterar();
         match self.links_do_bloco(numero)?.alteracao.as_slice() {
             [] => Err(ErroBloco::LinkDeBlocosAusente),
             [href] => resolver_link(instalacao, url_da_tela, href, acao, Some(numero)),
@@ -319,11 +314,7 @@ fn ler_linhas(
         if !href.contains("acao=rel_bloco_protocolo_listar") {
             return Err(ErroBloco::LinkDeBlocosNaoReconhecido);
         }
-        let acao_alt = if tipo == TipoBloco::Reuniao {
-            AcaoDoSei::BlocoReuniaoAlterar
-        } else {
-            AcaoDoSei::BlocoAssinaturaAlterar
-        };
+        let acao_alt = tipo.acao_alterar();
         let alteracao = no
             .elementos("a")
             .filter_map(|a| a.atributo("href"))

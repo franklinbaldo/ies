@@ -12,6 +12,8 @@ mod fluxo;
 mod guarda_navegacao;
 mod guarda_script;
 pub(crate) use guarda_script::cadastro_oferece_salvar;
+mod lista_de_tipos;
+pub(crate) use lista_de_tipos::listar_tipos_documento;
 mod modelo;
 mod relacionada;
 pub(crate) use relacionada::tentar_criar_relacionada;
@@ -28,6 +30,13 @@ use crate::arvore_processo::DocumentoNaArvore;
 use crate::arvore_processo::endereco::{EnderecoRecusado, conferir_endereco_relativo};
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::instalacao::Instalacao;
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub(crate) struct TipoDocumentoOferecido {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) id: Option<String>,
+    pub(crate) nome: String,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{self:?}")]
@@ -49,10 +58,21 @@ pub(crate) enum ErroConferenciaDeCriacao {
     NaoConfirmado,
 }
 
-/// Apenas nomes publicados em table#tblSeries; nunca interpreta JS como código.
-pub(crate) fn tipos_oferecidos(
+fn id_do_tipo_interno(href: &str, onclick: Option<&str>) -> Option<String> {
+    if let Some(id) = onclick.and_then(id_da_escolha_literal) {
+        return Some(id);
+    }
+    href.strip_prefix("controlador.php?")
+        .and_then(|consulta| ConsultaDoControlador::ler(consulta).ok())
+        .and_then(|consulta| consulta.unico("id_serie").ok())
+        .filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
+        .map(str::to_owned)
+}
+
+/// Tipos internos publicados em table#tblSeries com id (quando publicado) e nome visível.
+pub(crate) fn tipos_detalhados(
     html: &crate::tela_html::HtmlServido,
-) -> Result<Vec<String>, ErroListaDeTiposDocumento> {
+) -> Result<Vec<TipoDocumentoOferecido>, ErroListaDeTiposDocumento> {
     let dom = crate::tela_html::arvore(html);
     let tabelas = dom.com_id("tblSeries").collect::<Vec<_>>();
     let [tabela] = tabelas.as_slice() else {
@@ -78,10 +98,21 @@ pub(crate) fn tipos_oferecidos(
         }
         let nome = nome_visivel(&tag.texto());
         if !nome.is_empty() {
-            tipos.push(nome);
+            tipos.push(TipoDocumentoOferecido {
+                id: id_do_tipo_interno(href, onclick),
+                nome,
+            });
         }
     }
     Ok(tipos)
+}
+
+/// Apenas nomes publicados em table#tblSeries; nunca interpreta JS como código.
+#[cfg(test)]
+pub(crate) fn tipos_oferecidos(
+    html: &crate::tela_html::HtmlServido,
+) -> Result<Vec<String>, ErroListaDeTiposDocumento> {
+    tipos_detalhados(html).map(|lista| lista.into_iter().map(|tipo| tipo.nome).collect())
 }
 /// Nome do tipo como o texto o publica, espaços colapsados. O U+00A0 fica:
 /// o SEI 5 publica "Nome&nbsp;(Formulário)", e o nome segue com o espaço

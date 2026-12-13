@@ -66,7 +66,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 - [Alterar propriedades cadastrais de um documento](cli/documento-alterar.md)
 - [Painel de Controle da unidade](cli/unidade-painel.md)
 
-- [`ies cadastro listar-tipos-processo`](cli/cadastro-listar-tipos-processo.md)
+- [`ies cadastro listar-tipos-processo`](cli/cadastro-listar-tipos-processo.md) e [`ies cadastro listar-tipos-documento`](cli/cadastro-listar-tipos-documento.md)
 - [`ies processo duplicar NUP --documento NUMERO [--documento NUMERO ...]`](cli/processo-duplicar.md)
 - `ies processo NUP`
 - `ies processo buscar TERMO [--pagina N]` (pesquisa Web: GET + GET + POST;
@@ -80,7 +80,7 @@ legado do Todos faz parte do contrato público por pressuposição.
   a sessão fica na D, sem restaurar; decisões do proprietário, 02/11/2026)
 - `ies unidade recebidos [--pagina N]` e `ies unidade gerados [--pagina N]`
   (uma lista; decisão do proprietário, 02/11/2026)
-- [`ies unidade estatisticas --de AAAA-MM-DD --ate AAAA-MM-DD`](cli/unidade-estatisticas.md) consulta os totais publicados da unidade ativa.
+- [`ies unidade estatisticas --de AAAA-MM-DD --ate AAAA-MM-DD`](cli/unidade-estatisticas.md)
 - `ies unidade acervo --em AAAA-MM-DD [--saida ARQUIVO]` (acervo histórico
   da unidade ativa; `--unidade` confere a identidade). Sem `--saida`, o JSON
   contém unidade, data civil `DD/MM/AAAA`, origem, total_declarado,
@@ -114,8 +114,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 - [`ies grupo-acompanhamento alterar`](cli/grupo-acompanhamento-alterar.md)
 - [`ies grupo-acompanhamento criar`](cli/grupo-acompanhamento-criar.md)
 - [`ies unidade listar-grupos-acompanhamento`](cli/unidade-listar-grupos-acompanhamento.md)
-- [`ies unidade listar-grupos-bloco`](cli/unidade-listar-grupos-bloco.md)
-  (lista a página de grupos publicada pela tela de blocos de assinatura)
+- [`ies unidade listar-grupos-bloco`](cli/unidade-listar-grupos-bloco.md) (grupos de blocos)
 - [`ies grupo-bloco criar`](cli/grupo-bloco-criar.md) cadastra um grupo de blocos.
 - [`ies grupo-bloco alterar`](cli/grupo-bloco-alterar.md) renomeia o mesmo grupo.
 - [`ies grupo-bloco excluir`](cli/grupo-bloco-excluir.md) exclui um grupo da unidade.

@@ -2,14 +2,14 @@
 type: CommandContract
 title: Sobrestar e retomar processo na unidade da sessão
 operation: processo.sobrestar
-command: ies processo sobrestar NUP --motivo TEXTO [--confirmar]
+command: ies processo sobrestar NUP --motivo TEXTO [--vincular NUP_DESTINO] [--confirmar]
 effect: write-process-state
 implementation: partial
 ---
 
 # Sobrestar e retomar — #269
 
-Comandos: `ies processo sobrestar NUP --motivo TEXTO [--confirmar]` e
+Comandos: `ies processo sobrestar NUP --motivo TEXTO [--vincular NUP_DESTINO] [--confirmar]` e
 `ies processo retomar NUP [--confirmar]`. Só Web, com a unidade da sessão
 publicada pelo SEI. Nenhuma URL assinada, senha ou cookie é exibido.
 
@@ -18,6 +18,10 @@ publicada pelo SEI. Nenhuma URL assinada, senha ou cookie é exibido.
 NUP usa o mesmo validador de `ies processo NUP`. `--motivo` é
 obrigatório em sobrestar; branco ou vazio recusa com código de saída 2
 (`ErroSobrestamento::MotivoVazio`) antes de qualquer arquivo ou rede.
+Quando `--vincular NUP_DESTINO` é informado, a prévia e a confirmação
+validam que o destino difere do processo principal, leem a tela
+`procedimento_sobrestar`, resolvem o destino via `protocolo_RI1023`
+e incluem `vinculado` na saída JSON.
 O motivo aceito é preservado integralmente no formulário e na saída JSON,
 incluindo espaços nas extremidades e quebras de linha.
 
@@ -32,13 +36,16 @@ tela do nó da mesma árvore. Confere a assinatura/ID, sem seguir 302
 e sem executar JavaScript.
 
 Resposta: `nup`, `id_procedimento`, `unidade`, `acao`, `motivo`
-(quando sobrestar), `origem: web`, `confirmado: false`,
-`alterado: false`, `requisicoes`. Não publica URL nem hash.
+(quando sobrestar), `vinculado` (quando `--vincular`), `origem: web`,
+`confirmado: false`, `alterado: false`, `requisicoes`. Não publica URL nem hash.
 
 **Confirmação implementada no código:** `--confirmar` realiza a mesma
-abertura da prévia, seguida de um GET da tela de sobrestar ou do nó,
-de uma única escrita (POST com `rdoSobrestar=S` e `txaMotivo`,
-ou GET da função de retirada) e uma nova leitura da árvore. Não há
+abertura da prévia, seguida de um GET da tela de sobrestar (ou reuso
+quando `--vincular` já consultou `protocolo_RI1023`) ou do nó,
+de uma única escrita (POST com `rdoSobrestar=S` ou `rdoSobrestar=V` e `txaMotivo`,
+ou GET da função de retirada) e uma nova leitura da árvore (além da
+conferência de `vinculacao` em `procedimento_sobrestado_listar` quando
+oferecida pelo Controle em `--vincular`). Não há
 retry de escrita, execução de JavaScript ou seguimento do 302. A
 conferência exige `Sobrestado` na unidade para sobrestar, e
 `AbertoEm::Unidades` com a unidade ativa para retomar. Se a
