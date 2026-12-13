@@ -6,7 +6,7 @@ use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, OperacaoDeFormulario,
     ResultadoDoEnvio, TelaServida, derivar_submissao,
 };
-use crate::marcadores_unidade::{self, Estado, Lista, Marcador};
+use crate::marcadores_unidade::{Estado, Lista, Marcador};
 use crate::tela_html::{HtmlServido, arvore};
 use crate::transporte::{self, sessao::ReferenciasDaSessao};
 use anyhow::{Context, ensure};
@@ -104,8 +104,17 @@ fn operar(
     };
     let vista_inicial = super::filtro_sn::valor(&html)?;
     if sintetico && vista_inicial.is_none() {
-        let antes = marcadores_unidade::ler(&html)?;
-        let anterior = alvo(&antes, id)?;
+        let antes_cat = super::paginacao::ler_todas_lista(
+            instalacao,
+            sessao.cookie(),
+            &atual,
+            &url_lista,
+            html,
+            &mime,
+        )?;
+        requisicoes = requisicoes.saturating_add(antes_cat.requisicoes);
+        let (anterior, pagina_alvo) = super::paginacao::localizar(&antes_cat, id)?;
+        let antes = &antes_cat.lista;
         let mudou = anterior.estado != pedido;
         if mudou && confirmar {
             let acao = if ativo {
@@ -113,7 +122,8 @@ fn operar(
             } else {
                 AcaoDoSei::MarcadorDesativar
             };
-            let url = confirmacao::link_edicao(&html, &url_lista, instalacao, id)?;
+            let url =
+                confirmacao::link_edicao(&pagina_alvo.html, &pagina_alvo.url, instalacao, id)?;
             let (html, mime) = ler(&url)?;
             let dom = arvore(&html);
             let mut forms = dom.com_id("frmMarcadorEstado");
@@ -157,8 +167,16 @@ fn operar(
                 "EstadoNaoConfirmado: confira antes de repetir",
                 |resposta| confirmacao::aceite_da_lista(resposta, instalacao),
                 || {
-                    let (posterior, _) = ler(&url_lista)?;
-                    conferir(&antes, &marcadores_unidade::ler(&posterior)?, id, pedido)
+                    let (posterior, mime_post) = ler(&url_lista)?;
+                    let depois_cat = super::paginacao::ler_todas_lista(
+                        instalacao,
+                        sessao.cookie(),
+                        &atual,
+                        &url_lista,
+                        posterior,
+                        &mime_post,
+                    )?;
+                    conferir(antes, &depois_cat.lista, id, pedido)
                 },
             )?;
             requisicoes = requisicoes.saturating_add(3);
@@ -181,13 +199,23 @@ fn operar(
         (AcaoDoSei::MarcadorDesativar, Estado::Ativo)
     };
     let (mut lista_html, mut lista_mime) = (html, mime);
-    let mut antes = confirmacao::ler_lista(&lista_html)?;
+    let mut antes_cat = super::paginacao::ler_todas_lista(
+        instalacao,
+        sessao.cookie(),
+        &atual,
+        &url_lista,
+        lista_html.clone(),
+        &lista_mime,
+    )?;
+    requisicoes = requisicoes.saturating_add(antes_cat.requisicoes);
+    let mut pag_idx = antes_cat
+        .lista
+        .itens
+        .iter()
+        .position(|m| m.id == id)
+        .map(|pos| antes_cat.pagina_do_item[pos]);
     let (anterior_estado, anterior_nome, anterior_cor, mudou) =
-        if let Some(m) = antes.itens.iter().find(|m| m.id == id) {
-            ensure!(
-                antes.itens.len() == antes.total_declarado,
-                "CatalogoIncompleto"
-            );
+        if let Some(m) = antes_cat.lista.itens.iter().find(|m| m.id == id) {
             let mudou = m.estado != pedido;
             (m.estado, m.nome.clone(), m.cor.clone(), mudou)
         } else if let Some(vista) = vista_inicial {
@@ -209,12 +237,27 @@ fn operar(
                 requisicoes = requisicoes.saturating_add(reqs);
                 lista_html = h;
                 lista_mime = m;
-                antes = confirmacao::ler_lista(&lista_html)?;
-                let item = alvo(&antes, id)?;
+                antes_cat = super::paginacao::ler_todas_lista(
+                    instalacao,
+                    sessao.cookie(),
+                    &atual,
+                    &url_lista,
+                    lista_html.clone(),
+                    &lista_mime,
+                )?;
+                requisicoes = requisicoes.saturating_add(antes_cat.requisicoes);
+                let pos = antes_cat
+                    .lista
+                    .itens
+                    .iter()
+                    .position(|m| m.id == id)
+                    .context("MarcadorAusente")?;
+                pag_idx = Some(antes_cat.pagina_do_item[pos]);
+                let item = &antes_cat.lista.itens[pos];
                 let mudou = item.estado != pedido;
                 (item.estado, item.nome.clone(), item.cor.clone(), mudou)
             } else {
-                let sel = super::filtro_sn::consultar(
+                let (sel, reqs) = super::paginacao::consultar_todas_oposta(
                     sessao,
                     instalacao,
                     &atual,
@@ -223,7 +266,7 @@ fn operar(
                     &lista_mime,
                     oposto,
                 )?;
-                requisicoes = requisicoes.saturating_add(4);
+                requisicoes = requisicoes.saturating_add(reqs);
                 let item = sel
                     .itens
                     .iter()
@@ -240,15 +283,11 @@ fn operar(
         if vista_inicial.is_some()
             && !confirmar
             && super::filtro_sn::valor(&lista_html)? == Some(origem_esperada)
+            && let Some(idx) = pag_idx
         {
+            let pag = &antes_cat.paginas[idx];
             let _ = confirmacao::preparar_inline(
-                &lista_html,
-                &lista_mime,
-                &url_lista,
-                instalacao,
-                &atual,
-                id,
-                acao,
+                &pag.html, &pag.mime, &pag.url, instalacao, &atual, id, acao,
             )?;
         }
         if confirmar {
@@ -267,18 +306,35 @@ fn operar(
                 requisicoes = requisicoes.saturating_add(reqs);
                 lista_html = h;
                 lista_mime = m;
-                antes = confirmacao::ler_lista(&lista_html)?;
+                antes_cat = super::paginacao::ler_todas_lista(
+                    instalacao,
+                    sessao.cookie(),
+                    &atual,
+                    &url_lista,
+                    lista_html.clone(),
+                    &lista_mime,
+                )?;
+                requisicoes = requisicoes.saturating_add(antes_cat.requisicoes);
+                let pos = antes_cat
+                    .lista
+                    .itens
+                    .iter()
+                    .position(|m| m.id == id)
+                    .context("MarcadorAusente")?;
+                pag_idx = Some(antes_cat.pagina_do_item[pos]);
             }
+            let alvo_pag = &antes_cat.paginas[pag_idx.context("MarcadorAusente")?];
             let submissao = confirmacao::preparar_inline(
-                &lista_html,
-                &lista_mime,
-                &url_lista,
+                &alvo_pag.html,
+                &alvo_pag.mime,
+                &alvo_pag.url,
                 instalacao,
                 &atual,
                 id,
                 acao,
             )?;
             let mut html_pos_escrita = None;
+            let antes_lista = &antes_cat.lista;
             confirmacao::conferir_escrita(
                 submissao,
                 sessao.cookie(),
@@ -286,18 +342,22 @@ fn operar(
                 |resposta| confirmacao::aceite_da_lista(resposta, instalacao),
                 || {
                     let (posterior, mime_post) = ler(&url_lista)?;
-                    let depois = confirmacao::ler_lista(&posterior)?;
-                    ensure!(
-                        depois.itens.len() == depois.total_declarado,
-                        "CatalogoIncompleto"
-                    );
+                    let depois_cat = super::paginacao::ler_todas_lista(
+                        instalacao,
+                        sessao.cookie(),
+                        &atual,
+                        &url_lista,
+                        posterior.clone(),
+                        &mime_post,
+                    )?;
+                    let depois = &depois_cat.lista;
                     if vista_inicial.is_some() {
                         ensure!(
                             depois.itens.iter().all(|m| m.id != id)
-                                && antes.itens.len() == depois.itens.len() + 1,
+                                && antes_lista.itens.len() == depois.itens.len() + 1,
                             "CatalogoPosteriorDivergente"
                         );
-                        let sel = super::filtro_sn::consultar(
+                        let (sel, _) = super::paginacao::consultar_todas_oposta(
                             sessao, instalacao, &atual, &url_lista, &posterior, &mime_post, pedido,
                         )?;
                         let novo = sel
@@ -314,7 +374,7 @@ fn operar(
                         html_pos_escrita = Some((posterior, mime_post));
                         Ok(())
                     } else {
-                        conferir(&antes, &depois, id, pedido)
+                        conferir(antes_lista, depois, id, pedido)
                     }
                 },
             )?;

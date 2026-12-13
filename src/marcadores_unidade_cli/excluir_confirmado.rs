@@ -6,22 +6,10 @@ use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, OperacaoDeFormulario,
     ResultadoDoEnvio, TelaServida, derivar_submissao,
 };
-use crate::marcadores_unidade::{self, Estado, Lista, Marcador};
+use crate::marcadores_unidade::{Estado, Lista};
 use crate::tela_html::{HtmlServido, arvore};
 use crate::transporte::{self, sessao::ReferenciasDaSessao};
 use anyhow::{Context, ensure};
-
-fn alvo<'a>(lista: &'a Lista, id: &str) -> anyhow::Result<&'a Marcador> {
-    ensure!(
-        lista.itens.len() == lista.total_declarado,
-        "CatalogoIncompleto"
-    );
-    lista
-        .itens
-        .iter()
-        .find(|m| m.id == id)
-        .context("MarcadorAusente")
-}
 
 fn conferir(antes: &Lista, depois: &Lista, id: &str) -> anyhow::Result<()> {
     ensure!(
@@ -93,10 +81,19 @@ fn operar(
     let mut requisicoes = catalogo.requisicoes;
     let vista_inicial = super::filtro_sn::valor(&html)?;
     if sintetico && vista_inicial.is_none() {
-        let antes = marcadores_unidade::ler(&html)?;
-        let anterior = alvo(&antes, id)?;
+        let antes_cat = super::paginacao::ler_todas_lista(
+            instalacao,
+            sessao.cookie(),
+            &atual,
+            &url_lista,
+            html,
+            &mime,
+        )?;
+        requisicoes = requisicoes.saturating_add(antes_cat.requisicoes);
+        let (anterior, pagina_alvo) = super::paginacao::localizar(&antes_cat, id)?;
+        let antes = &antes_cat.lista;
         let acao = AcaoDoSei::MarcadorExcluir;
-        let url = confirmacao::link_edicao(&html, &url_lista, instalacao, id)?;
+        let url = confirmacao::link_edicao(&pagina_alvo.html, &pagina_alvo.url, instalacao, id)?;
         let (html, mime) = ler(&url)?;
         let dom = arvore(&html);
         let mut forms = dom.com_id("frmMarcadorExcluir");
@@ -160,8 +157,16 @@ fn operar(
                 "ExclusaoNaoConfirmada: confira antes de repetir",
                 |resposta| confirmacao::aceite_da_lista(resposta, instalacao),
                 || {
-                    let (posterior, _) = ler(&url_lista)?;
-                    conferir(&antes, &marcadores_unidade::ler(&posterior)?, id)
+                    let (posterior, mime_post) = ler(&url_lista)?;
+                    let depois_cat = super::paginacao::ler_todas_lista(
+                        instalacao,
+                        sessao.cookie(),
+                        &atual,
+                        &url_lista,
+                        posterior,
+                        &mime_post,
+                    )?;
+                    conferir(antes, &depois_cat.lista, id)
                 },
             )?;
         }
@@ -178,65 +183,93 @@ fn operar(
 
     // SEI real: acaoExcluir inline em frmMarcadorLista.
     let (mut lista_html, mut lista_mime) = (html, mime);
-    let mut antes = confirmacao::ler_lista(&lista_html)?;
-    let (anterior_nome, anterior_estado) = if let Some(m) = antes.itens.iter().find(|m| m.id == id)
-    {
-        ensure!(
-            antes.itens.len() == antes.total_declarado,
-            "CatalogoIncompleto"
-        );
-        (m.nome.clone(), m.estado)
-    } else if let Some(vista) = vista_inicial {
-        let oposto = if vista == Estado::Ativo {
-            Estado::Inativo
+    let mut antes_cat = super::paginacao::ler_todas_lista(
+        instalacao,
+        sessao.cookie(),
+        &atual,
+        &url_lista,
+        lista_html.clone(),
+        &lista_mime,
+    )?;
+    requisicoes = requisicoes.saturating_add(antes_cat.requisicoes);
+    let mut pag_idx = antes_cat
+        .lista
+        .itens
+        .iter()
+        .position(|m| m.id == id)
+        .map(|pos| antes_cat.pagina_do_item[pos]);
+    let (anterior_nome, anterior_estado) =
+        if let Some(m) = antes_cat.lista.itens.iter().find(|m| m.id == id) {
+            (m.nome.clone(), m.estado)
+        } else if let Some(vista) = vista_inicial {
+            let oposto = if vista == Estado::Ativo {
+                Estado::Inativo
+            } else {
+                Estado::Ativo
+            };
+            if confirmar {
+                let (h, m, reqs) = super::filtro_sn::mudar(
+                    sessao,
+                    instalacao,
+                    &atual,
+                    &url_lista,
+                    &lista_html,
+                    &lista_mime,
+                    oposto,
+                )?;
+                requisicoes = requisicoes.saturating_add(reqs);
+                lista_html = h;
+                lista_mime = m;
+                antes_cat = super::paginacao::ler_todas_lista(
+                    instalacao,
+                    sessao.cookie(),
+                    &atual,
+                    &url_lista,
+                    lista_html.clone(),
+                    &lista_mime,
+                )?;
+                requisicoes = requisicoes.saturating_add(antes_cat.requisicoes);
+                let pos = antes_cat
+                    .lista
+                    .itens
+                    .iter()
+                    .position(|m| m.id == id)
+                    .context("MarcadorAusente")?;
+                pag_idx = Some(antes_cat.pagina_do_item[pos]);
+                let item = &antes_cat.lista.itens[pos];
+                (item.nome.clone(), item.estado)
+            } else {
+                let (sel, reqs) = super::paginacao::consultar_todas_oposta(
+                    sessao,
+                    instalacao,
+                    &atual,
+                    &url_lista,
+                    &lista_html,
+                    &lista_mime,
+                    oposto,
+                )?;
+                requisicoes = requisicoes.saturating_add(reqs);
+                let item = sel
+                    .itens
+                    .iter()
+                    .find(|m| m.id == id)
+                    .context("MarcadorAusente")?;
+                (item.nome.clone(), item.estado)
+            }
         } else {
-            Estado::Ativo
+            anyhow::bail!("MarcadorAusente");
         };
-        if confirmar {
-            let (h, m, reqs) = super::filtro_sn::mudar(
-                sessao,
-                instalacao,
-                &atual,
-                &url_lista,
-                &lista_html,
-                &lista_mime,
-                oposto,
-            )?;
-            requisicoes = requisicoes.saturating_add(reqs);
-            lista_html = h;
-            lista_mime = m;
-            antes = confirmacao::ler_lista(&lista_html)?;
-            let item = alvo(&antes, id)?;
-            (item.nome.clone(), item.estado)
-        } else {
-            let sel = super::filtro_sn::consultar(
-                sessao,
-                instalacao,
-                &atual,
-                &url_lista,
-                &lista_html,
-                &lista_mime,
-                oposto,
-            )?;
-            requisicoes = requisicoes.saturating_add(4);
-            let item = sel
-                .itens
-                .iter()
-                .find(|m| m.id == id)
-                .context("MarcadorAusente")?;
-            (item.nome.clone(), item.estado)
-        }
-    } else {
-        anyhow::bail!("MarcadorAusente");
-    };
 
     if !confirmar {
-        if vista_inicial.is_none() || super::filtro_sn::valor(&lista_html)? == Some(anterior_estado)
+        if (vista_inicial.is_none()
+            || super::filtro_sn::valor(&lista_html)? == Some(anterior_estado))
+            && let Some(idx) = pag_idx
         {
+            let pag = &antes_cat.paginas[idx];
             let _ = confirmacao::preparar_inline(
-                &lista_html,
-                &lista_mime,
-                &url_lista,
+                &pag.html,
+                &pag.mime,
+                &pag.url,
                 instalacao,
                 &atual,
                 id,
@@ -254,16 +287,18 @@ fn operar(
         });
     }
 
+    let alvo_pag = &antes_cat.paginas[pag_idx.context("MarcadorAusente")?];
     let submissao = confirmacao::preparar_inline(
-        &lista_html,
-        &lista_mime,
-        &url_lista,
+        &alvo_pag.html,
+        &alvo_pag.mime,
+        &alvo_pag.url,
         instalacao,
         &atual,
         id,
         AcaoDoSei::MarcadorExcluir,
     )?;
     let mut post_estado = None;
+    let antes_lista = &antes_cat.lista;
     confirmacao::conferir_escrita(
         submissao,
         sessao.cookie(),
@@ -271,8 +306,15 @@ fn operar(
         |resposta| confirmacao::aceite_da_lista(resposta, instalacao),
         || {
             let (posterior, mime_post) = ler(&url_lista)?;
-            let depois = confirmacao::ler_lista(&posterior)?;
-            conferir(&antes, &depois, id)?;
+            let depois_cat = super::paginacao::ler_todas_lista(
+                instalacao,
+                sessao.cookie(),
+                &atual,
+                &url_lista,
+                posterior.clone(),
+                &mime_post,
+            )?;
+            conferir(antes_lista, &depois_cat.lista, id)?;
             if vista_inicial.is_some() {
                 let vista_atual =
                     super::filtro_sn::valor(&posterior)?.context("FiltroAusenteNaReleitura")?;
@@ -281,7 +323,7 @@ fn operar(
                 } else {
                     Estado::Ativo
                 };
-                let sel_oposto = super::filtro_sn::consultar(
+                let (sel_oposto, _) = super::paginacao::consultar_todas_oposta(
                     sessao, instalacao, &atual, &url_lista, &posterior, &mime_post, oposto,
                 )?;
                 ensure!(

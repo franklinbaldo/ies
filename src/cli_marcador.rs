@@ -74,15 +74,24 @@ pub(crate) enum MarcadorAcao {
     ListarProcessos {
         #[arg(long)]
         id: String,
-        #[arg(long, requires = "pagina")]
+        #[arg(long, requires = "alcance")]
         categoria: Option<CategoriaDoMarcador>,
-        #[arg(long, requires = "categoria", value_parser = clap::value_parser!(u32).range(1..))]
+        #[arg(long, requires = "categoria", group = "alcance", value_parser = clap::value_parser!(u32).range(1..))]
         pagina: Option<u32>,
+        /// Lê todas as páginas de cada categoria consultada
+        #[arg(long, conflicts_with = "pagina", group = "alcance")]
+        todas: bool,
     },
-    /// Lista marcadores da página de catálogo observada
+    /// Lista marcadores da unidade (página observada, --pagina N ou --todas)
     Listar {
         /// Seleciona inativos, sem alternar o filtro persistente do SEI
         #[arg(long)]
         inativos: bool,
+        /// Página (1-based) do catálogo de marcadores
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
+        pagina: Option<u32>,
+        /// Lê todas as páginas do catálogo em ordem e restaura a página inicial
+        #[arg(long, conflicts_with = "pagina")]
+        todas: bool,
     },
 }
