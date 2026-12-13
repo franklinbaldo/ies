@@ -650,3 +650,46 @@ fn escritas_promovidas_acompanhar_alterar_e_cancelar_reabertura_nao_recusam() {
         );
     }
 }
+
+#[test]
+fn prioridade_em_processo_nao_recusa_por_origem_fora_do_treinamento() {
+    for args in [
+        &[
+            "--json",
+            "processo",
+            "criar",
+            "--tipo",
+            "Tipo Teste",
+            "--especificacao",
+            "Spec Teste",
+            "--prioridade",
+            "1",
+            "--confirmar",
+        ][..],
+        &[
+            "--json",
+            "processo",
+            "alterar",
+            NUP,
+            "--prioridade",
+            "1",
+            "--confirmar",
+        ][..],
+        &[
+            "--json",
+            "processo",
+            "alterar",
+            NUP,
+            "--sem-prioridade",
+            "--confirmar",
+        ][..],
+    ] {
+        let saida = executar(args);
+        assert_eq!(saida.status.code(), Some(1), "{args:?}");
+        let erro = String::from_utf8_lossy(&saida.stderr);
+        assert!(
+            !erro.contains("OrigemForaDoTreinamento"),
+            "{args:?}: {erro}"
+        );
+    }
+}
