@@ -144,3 +144,26 @@ fn rejeita_ausente_repetido_e_no_op() {
             .contains("Nenhuma alteração efetiva")
     );
 }
+
+#[test]
+fn membros_equivalentes_aceita_reordenacao_do_sei() {
+    let atuais = consulta::enderecos(
+        "18±um@example.test±Um¥20±tres@example.test±Tres¥19±dois@example.test±Dois",
+    )
+    .unwrap();
+    let pedidos = vec![
+        Membro {
+            email: "um@example.test".into(),
+            descricao: "Um".into(),
+        },
+        Membro {
+            email: "dois@example.test".into(),
+            descricao: "Dois".into(),
+        },
+        Membro {
+            email: "tres@example.test".into(),
+            descricao: "Tres".into(),
+        },
+    ];
+    assert!(membros_equivalentes(&pedidos, &atuais));
+}

@@ -160,11 +160,20 @@ fn validar_entrada(args: &AlterarArgs) -> anyhow::Result<()> {
 }
 
 fn membros_equivalentes(novos: &[Membro], atuais: &[Email]) -> bool {
-    novos.len() == atuais.len()
-        && novos
-            .iter()
-            .zip(atuais.iter())
-            .all(|(novo, atual)| novo.email == atual.email && novo.descricao == atual.descricao)
+    if novos.len() != atuais.len() {
+        return false;
+    }
+    let mut a: Vec<(&str, &str)> = novos
+        .iter()
+        .map(|m| (m.email.as_str(), m.descricao.as_str()))
+        .collect();
+    let mut b: Vec<(&str, &str)> = atuais
+        .iter()
+        .map(|e| (e.email.as_str(), e.descricao.as_str()))
+        .collect();
+    a.sort_unstable();
+    b.sort_unstable();
+    a == b
 }
 
 fn resolver_dados(args: &AlterarArgs, atual: &Detalhes) -> anyhow::Result<DadosResolvidos> {

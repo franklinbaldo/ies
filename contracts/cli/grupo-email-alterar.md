@@ -28,7 +28,7 @@ e `--remover`.
 A prévia confere a oferta para o ID e lê a identidade e os dados atuais do grupo
 no formulário. Depois de revisar a prévia, repita com `--confirmar` em uma
 instalação de treinamento. A CLI envia um POST e relê o mesmo ID para conferir
-nome, descrição e membros na ordem resultante. A confirmação exige o
+nome, descrição e o conjunto de membros resultante. A confirmação exige o
 redirecionamento esperado.
 
 Use `--unidade SIGLA` para exigir a unidade ativa indicada. Em JSON,
