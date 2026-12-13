@@ -6,6 +6,14 @@ use crate::visao_do_controle::EnvioHttps;
 use crate::{Cli, Domain, Processo, ProcessoAcao};
 use serde_json::json;
 
+pub(crate) fn id_acompanhamento(valor: &str) -> Result<String, &'static str> {
+    if !valor.is_empty() && valor.bytes().all(|b| b.is_ascii_digit()) {
+        Ok(valor.to_owned())
+    } else {
+        Err("Informe o ID numérico do acompanhamento")
+    }
+}
+
 pub(crate) fn tentar_acompanhar(cli: &Cli) -> Option<anyhow::Result<()>> {
     let Domain::Processo(Processo {
         acao:
@@ -13,6 +21,8 @@ pub(crate) fn tentar_acompanhar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 numero,
                 grupo,
                 observacao,
+                alterar,
+                id,
                 deixar,
                 confirmar,
             }),
@@ -21,6 +31,15 @@ pub(crate) fn tentar_acompanhar(cli: &Cli) -> Option<anyhow::Result<()>> {
     else {
         return None;
     };
+    if *alterar && grupo.is_none() && observacao.is_none() {
+        use clap::CommandFactory as _;
+        Cli::command()
+            .error(
+                clap::error::ErrorKind::MissingRequiredArgument,
+                "--alterar exige --grupo e/ou --observacao",
+            )
+            .exit();
+    }
     let nup = numero.clone();
     Some({
         let pedido = Pedido {
@@ -28,6 +47,8 @@ pub(crate) fn tentar_acompanhar(cli: &Cli) -> Option<anyhow::Result<()>> {
             unidade: cli.unidade.as_deref(),
             grupo: grupo.as_deref(),
             observacao: observacao.as_deref(),
+            alterar: *alterar,
+            id: id.as_deref(),
             deixar: *deixar,
             confirmar: *confirmar,
         };
@@ -36,6 +57,15 @@ pub(crate) fn tentar_acompanhar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 && *confirmar
                 && let Err(causa) = crate::origem_de_treinamento::exigir(
                     crate::origem_de_treinamento::Escrita::ProcessoAcompanharDeixar,
+                    sessao.origem,
+                )
+            {
+                return Err(causa.into());
+            }
+            if *alterar
+                && *confirmar
+                && let Err(causa) = crate::origem_de_treinamento::exigir(
+                    crate::origem_de_treinamento::Escrita::ProcessoAcompanharAlterar,
                     sessao.origem,
                 )
             {
@@ -81,12 +111,18 @@ fn publicar_previa(json_mode: bool, plano: &Previa, indice: &IndiceLocal) {
         } else if plano.estado.alterado() {
             if plano.operacao == "deixar" {
                 println!("Retirado acompanhamento do grupo: {}", plano.grupo);
+            } else if plano.operacao == "alterar" {
+                println!("Alterado acompanhamento para o grupo: {}", plano.grupo);
+                println!("Observação: {}", plano.observacao);
             } else {
                 println!("Incluído acompanhamento no grupo: {}", plano.grupo);
                 println!("Observação: {}", plano.observacao);
             }
         } else if plano.operacao == "deixar" {
             println!("Retiraria o acompanhamento do grupo: {}", plano.grupo);
+        } else if plano.operacao == "alterar" {
+            println!("Alteraria acompanhamento para o grupo: {}", plano.grupo);
+            println!("Observação: {}", plano.observacao);
         } else {
             println!("Incluiria acompanhamento no grupo: {}", plano.grupo);
             println!("Observação: {}", plano.observacao);
@@ -99,6 +135,8 @@ fn publicar_previa(json_mode: bool, plano: &Previa, indice: &IndiceLocal) {
                 "Acompanhamento {} e confirmado por leitura.",
                 if plano.operacao == "deixar" {
                     "retirado"
+                } else if plano.operacao == "alterar" {
+                    "alterado"
                 } else {
                     "incluído"
                 }

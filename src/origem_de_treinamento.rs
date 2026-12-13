@@ -44,6 +44,7 @@ pub(crate) enum Escrita {
     ProcessoAnexar,
     ProcessoAnotar,
     ProcessoComentar,
+    ProcessoAcompanharAlterar,
     ProcessoAcompanharDeixar,
     ProcessoEnviarRemovendoAnotacoes,
     ProcessoEnviarMultiplos,

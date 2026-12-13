@@ -23,6 +23,8 @@ pub(crate) struct Pedido<'a> {
     pub(crate) unidade: Option<&'a str>,
     pub(crate) grupo: Option<&'a str>,
     pub(crate) observacao: Option<&'a str>,
+    pub(crate) alterar: bool,
+    pub(crate) id: Option<&'a str>,
     pub(crate) deixar: bool,
     pub(crate) confirmar: bool,
 }
@@ -44,6 +46,7 @@ pub(crate) enum EstadoDoAcompanhamento {
     Previa { ja_estava: bool },
     ConfirmadoSemMudanca,
     Incluido,
+    Alterado,
     Removido,
 }
 
@@ -58,12 +61,12 @@ impl EstadoDoAcompanhamento {
     pub(crate) fn confirmado(self) -> bool {
         matches!(
             self,
-            Self::ConfirmadoSemMudanca | Self::Incluido | Self::Removido
+            Self::ConfirmadoSemMudanca | Self::Incluido | Self::Alterado | Self::Removido
         )
     }
 
     pub(crate) fn alterado(self) -> bool {
-        matches!(self, Self::Incluido | Self::Removido)
+        matches!(self, Self::Incluido | Self::Alterado | Self::Removido)
     }
 }
 
@@ -200,6 +203,7 @@ struct LeituraDoGerenciador {
     antes: Vec<Acompanhamento>,
     url_cadastro: Option<String>,
     exclusao: Option<SubmissaoDerivada>,
+    alteracao: Option<(Acompanhamento, String)>,
 }
 
 struct EscopoDoGerenciador<'a> {
@@ -211,7 +215,7 @@ struct EscopoDoGerenciador<'a> {
     unidade_id: Option<&'a str>,
 }
 
-/// Lê uma única fotografia e prepara exclusão só da linha solicitada.
+/// Lê uma única fotografia e prepara exclusão ou alteração só da linha solicitada.
 fn ler_estado_gerenciador<V: EnvioDoProcesso>(
     rede: &mut Contador<'_, V>,
     escopo: &EscopoDoGerenciador<'_>,
@@ -219,7 +223,11 @@ fn ler_estado_gerenciador<V: EnvioDoProcesso>(
 ) -> Result<LeituraDoGerenciador, ErroAcompanhar> {
     let res = rede.get_sem_seguir(escopo.link, escopo.cookie)?;
     let mut exclusao = None;
+    let mut alteracao = None;
     let (antes, url_cadastro) = if res.resposta.status_code == 302 {
+        if pedido.alterar {
+            return Err(ErroAcompanhar::NenhumAcompanhamento);
+        }
         let url = redirecionamento_do_gerenciar(
             escopo.instalacao,
             res.localizacao.as_deref(),
@@ -269,8 +277,18 @@ fn ler_estado_gerenciador<V: EnvioDoProcesso>(
                     &destino,
                 )?);
             }
+        } else if pedido.alterar {
+            let alvo = alteracao::selecionar_alvo(&antes, pedido.id)?.clone();
+            let url = alteracao::url_alteracao(
+                escopo.instalacao,
+                &html,
+                escopo.id,
+                &alvo.id,
+                escopo.unidade_id,
+            )?;
+            alteracao = Some((alvo, url));
         }
-        let url = if pedido.deixar {
+        let url = if pedido.deixar || pedido.alterar {
             None
         } else {
             Some(adicionar_da_lista(
@@ -286,6 +304,7 @@ fn ler_estado_gerenciador<V: EnvioDoProcesso>(
         antes,
         url_cadastro,
         exclusao,
+        alteracao,
     })
 }
 
@@ -296,7 +315,9 @@ pub(crate) fn previa<V: EnvioDoProcesso>(
     indice: &IndiceLocal,
     envio: &mut V,
 ) -> Result<Previa, ErroAcompanhar> {
-    if pedido.deixar && pedido.observacao.is_some() {
+    if (pedido.deixar && (pedido.observacao.is_some() || pedido.alterar || pedido.id.is_some()))
+        || (pedido.alterar && pedido.grupo.is_none() && pedido.observacao.is_none())
+    {
         return Err(ErroAcompanhar::PedidoDeAcompanhamentoInvalido);
     }
     let instalacao =
@@ -359,6 +380,7 @@ pub(crate) fn previa<V: EnvioDoProcesso>(
             antes,
             url_cadastro,
             exclusao,
+            alteracao,
         },
     ) = if let (Some(guardado), Some(estado)) = (guardado, estado_guardado) {
         (
@@ -391,6 +413,25 @@ pub(crate) fn previa<V: EnvioDoProcesso>(
         let estado = ler_estado_gerenciador(&mut rede, &escopo, pedido)?;
         (id, unidade, link.as_str().to_owned(), cookie, None, estado)
     };
+    if let Some((alvo, url_alterar)) = alteracao {
+        let escopo = EscopoDoGerenciador {
+            instalacao: &instalacao,
+            link: &link,
+            cookie: &cookie,
+            id: &id,
+            unidade: &unidade,
+            unidade_id: unidade_id.as_deref(),
+        };
+        return alteracao::executar(
+            &mut rede,
+            sessao,
+            &escopo,
+            &antes,
+            &url_alterar,
+            &alvo,
+            pedido,
+        );
+    }
     let mut submissao: Option<SubmissaoDerivada> = None;
     let grupos = if pedido.deixar {
         None
@@ -523,3 +564,6 @@ mod tests;
 #[path = "fluxo/retirada.rs"]
 mod retirada;
 use retirada::confirmar_remocao;
+
+#[path = "fluxo/alteracao.rs"]
+mod alteracao;

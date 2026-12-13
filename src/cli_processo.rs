@@ -237,7 +237,7 @@ pub(crate) enum ProcessoAcao {
         #[arg(long)]
         confirmar: bool,
     },
-    /// Acompanhamento Especial: prévia e confirmação verificada por releitura
+    /// Acompanhamento Especial: prévia, inclusão, alteração e retirada verificadas por releitura
     Acompanhar {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
         numero: crate::processo::NumeroProcesso,
@@ -247,10 +247,16 @@ pub(crate) enum ProcessoAcao {
         /// Texto livre da observação
         #[arg(long, conflicts_with = "deixar")]
         observacao: Option<String>,
+        /// Altera grupo e/ou observação de um acompanhamento existente
+        #[arg(long, conflicts_with = "deixar")]
+        alterar: bool,
+        /// ID do acompanhamento a alterar quando o processo possui mais de um
+        #[arg(long, requires = "alterar", value_parser = crate::processo_acompanhar_cli::id_acompanhamento)]
+        id: Option<String>,
         /// Retira acompanhamento (sem grupo, exige um único acompanhamento)
         #[arg(long)]
         deixar: bool,
-        /// Confirma a escrita, inclusive retirada, com POST único e releitura
+        /// Confirma a escrita, inclusive alteração e retirada, com POST único e releitura
         #[arg(long)]
         confirmar: bool,
     },
