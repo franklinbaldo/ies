@@ -158,7 +158,14 @@ fn observacao_confirma_e_limpa_sem_mudar_outro_campo() {
 }
 
 #[test]
-fn exige_campo_e_recusa_combinacao_nao_textual() {
+fn exige_ao_menos_um_campo_e_permite_combinacao_com_tipo() {
+    let nenhum = ["--json", "processo", "alterar", NUP, "--confirmar"];
+    let (saida, _, pedidos, antes, depois) =
+        executar_em_bancada(&nenhum, false, false, banco_com_cadastro, foto_observacao);
+    assert_eq!(saida.status.code(), Some(2));
+    assert_eq!(pedidos, [] as [String; 0]);
+    assert_eq!(antes, depois);
+
     let ambos = [
         "--json",
         "processo",
@@ -170,14 +177,20 @@ fn exige_campo_e_recusa_combinacao_nao_textual() {
         TIPO,
         "--confirmar",
     ];
-    let nenhum = ["--json", "processo", "alterar", NUP, "--confirmar"];
-    for args in [ambos.as_slice(), nenhum.as_slice()] {
-        let (saida, _, pedidos, antes, depois) =
-            executar_em_bancada(args, false, false, banco_com_cadastro, foto_observacao);
-        assert_eq!(saida.status.code(), Some(2));
-        assert_eq!(pedidos, [] as [String; 0]);
-        assert_eq!(antes, depois);
-    }
+    let (saida, _, pedidos, _, depois) =
+        executar_em_bancada(&ambos, false, false, banco_com_cadastro, foto_observacao);
+    assert!(saida.status.success(), "{saida:?}");
+    let json: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
+    assert_eq!(json["alterado"], true);
+    assert_eq!(json["pedido"]["observacao"], "Nova observação");
+    assert_eq!(
+        depois.0.observacoes[0],
+        ("91".to_owned(), "Nova observação".to_owned())
+    );
+    assert!(
+        pedidos.iter().any(|p| p == "POST procedimento_alterar 302"),
+        "{pedidos:?}"
+    );
 }
 
 #[test]

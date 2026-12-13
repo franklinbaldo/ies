@@ -97,19 +97,55 @@ pub(super) fn alterar_cadastro(
         }
         _ => return Resposta::nova(Estado::RequisicaoInvalida),
     };
-    if flag == "1" || id_tipo != criado.id_tipo {
+    let mudou_nivel = alvo
+        != (
+            criado.nivel,
+            criado.hipotese_id.as_deref(),
+            criado.hipotese_nome.as_deref(),
+        );
+    let mudou_assuntos = assuntos_pedidos != assuntos;
+    let mudou_interessados = interessados_pedidos != interessados;
+    let mudou_tipo = id_tipo != criado.id_tipo;
+    if flag == "2" && instalacao.url_base() == "https://sei.test/sei" {
+        let dimensoes = usize::from(mudou_tipo)
+            + usize::from(mudou_especificacao)
+            + usize::from(mudou_observacao)
+            + usize::from(mudou_nivel)
+            + usize::from(mudou_assuntos)
+            + usize::from(mudou_interessados);
+        let eh_par_legado = (dimensoes == 2 && mudou_especificacao && mudou_observacao)
+            || (dimensoes == 2 && mudou_tipo && mudou_especificacao);
+        let eh_composta_assunto = mudou_assuntos
+            && !super::assuntos::eh_mutacao_unitaria(criado, &assuntos, assuntos_pedidos);
+        let eh_composta_interessado = mudou_interessados
+            && super::interessados::acrescimo(&interessados, interessados_pedidos).is_none()
+            && !eh_retirada_unitaria_interessado(criado, interessados_pedidos);
+        if (dimensoes > 1 && !eh_par_legado) || eh_composta_assunto || eh_composta_interessado {
+            return super::composta::alterar(
+                alvo_url,
+                banco,
+                instalacao,
+                cenario,
+                criado,
+                &super::composta::Pedido {
+                    id_tipo,
+                    especificacao,
+                    observacao,
+                    nivel: alvo,
+                    assuntos: assuntos_pedidos,
+                    interessados: interessados_pedidos,
+                },
+            );
+        }
+    }
+    if flag == "1" || mudou_tipo {
         if instalacao.url_base() != "https://sei.test/sei"
             || id_tipo == criado.id_tipo
             || (flag == "1" && mudou_especificacao)
             || mudou_observacao
-            || assuntos_pedidos != assuntos
-            || interessados_pedidos != interessados
-            || alvo
-                != (
-                    criado.nivel,
-                    criado.hipotese_id.as_deref(),
-                    criado.hipotese_nome.as_deref(),
-                )
+            || mudou_assuntos
+            || mudou_interessados
+            || mudou_nivel
         {
             return Resposta::nova(Estado::RequisicaoInvalida);
         }
@@ -122,18 +158,8 @@ pub(super) fn alterar_cadastro(
             (id_tipo, flag, especificacao),
         );
     }
-    if alvo
-        != (
-            criado.nivel,
-            criado.hipotese_id.as_deref(),
-            criado.hipotese_nome.as_deref(),
-        )
-    {
-        if mudou_especificacao
-            || mudou_observacao
-            || assuntos_pedidos != assuntos
-            || interessados_pedidos != interessados
-        {
+    if mudou_nivel {
+        if mudou_especificacao || mudou_observacao || mudou_assuntos || mudou_interessados {
             return Resposta::nova(Estado::RequisicaoInvalida);
         }
         return super::hipotese::alterar(banco, instalacao, cenario, criado, alvo);
@@ -142,8 +168,8 @@ pub(super) fn alterar_cadastro(
     if criado.nivel != 0 && instalacao.url_base() != "https://sei.test/sei" {
         return Resposta::nova(Estado::RequisicaoInvalida);
     }
-    if assuntos_pedidos != assuntos {
-        if mudou_especificacao || mudou_observacao || interessados_pedidos != interessados {
+    if mudou_assuntos {
+        if mudou_especificacao || mudou_observacao || mudou_interessados {
             return Resposta::nova(Estado::RequisicaoInvalida);
         }
         return super::assuntos::alterar(
@@ -155,7 +181,7 @@ pub(super) fn alterar_cadastro(
             assuntos_pedidos,
         );
     }
-    if interessados_pedidos != interessados {
+    if mudou_interessados {
         if mudou_especificacao || mudou_observacao {
             return Resposta::nova(Estado::RequisicaoInvalida);
         }
@@ -365,7 +391,7 @@ fn alterar_tipo(
     }
 }
 
-fn redirecionar_para_arvore(alvo_url: &str, id: &str) -> Resposta {
+pub(super) fn redirecionar_para_arvore(alvo_url: &str, id: &str) -> Resposta {
     let contexto = match (
         crate::parametro_unico(alvo_url, "infra_sistema"),
         crate::parametro_unico(alvo_url, "infra_unidade_atual"),
@@ -382,6 +408,19 @@ fn redirecionar_para_arvore(alvo_url: &str, id: &str) -> Resposta {
     Resposta::redirecionar(format!(
         "controlador.php?acao=arvore_visualizar&acao_origem=procedimento_alterar&id_procedimento={id}{contexto}&infra_hash={HASH}"
     ))
+}
+
+fn eh_retirada_unitaria_interessado(criado: &Criado, pedido: &str) -> bool {
+    criado.interessados.iter().any(|alvo| {
+        criado
+            .interessados
+            .iter()
+            .filter(|i| i.id != alvo.id)
+            .map(|i| format!("{}±{}", i.id, i.nome))
+            .collect::<Vec<_>>()
+            .join("¥")
+            == pedido
+    })
 }
 
 #[cfg(test)]

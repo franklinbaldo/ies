@@ -202,6 +202,7 @@ fn conferir_corpo_envio(bytes: &[u8]) {
 mod cenarios;
 pub(super) use cenarios::{
     executar_alteracao, executar_com, executar_com_fase, executar_lupa_go, executar_noop,
+    executar_substituicao_membros,
 };
 
 #[expect(clippy::too_many_lines, reason = "bancada vertical compartilhada")]
@@ -210,7 +211,7 @@ fn executar_com_semente<T>(
     divergencia: Option<bool>,
     confirmar_envio: bool,
     descricao_bruta: Option<&'static str>,
-    autorizar_alteracao: bool,
+    autorizar_alteracao: Option<bool>,
     forma_lupa: Forma,
     rodar: impl FnOnce(&BancadaCli<'_>, &Mutex<Vec<String>>) -> T,
 ) -> (T, Vec<String>, EstadoFinal) {
@@ -310,15 +311,17 @@ fn executar_com_semente<T>(
             if let Some((foto, mudancas)) = &foto_noop {
                 let alterou = alteracao_sim.load(Ordering::SeqCst);
                 let mut esperada = foto.clone();
-                if alterou {
-                    use rusqlite::types::Value;
-                    assert!(autorizar_alteracao);
-                    assert_eq!(esperada[1][0][3], Value::Text("1".into()));
-                    assert_eq!(esperada[1][0][4], Value::Text("Legado".into()));
-                    esperada[1][0][4] = Value::Text("Novo".into());
+                if autorizar_alteracao != Some(false) {
+                    if alterou {
+                        use rusqlite::types::Value;
+                        assert_eq!(autorizar_alteracao, Some(true));
+                        assert_eq!(esperada[1][0][3], Value::Text("1".into()));
+                        assert_eq!(esperada[1][0][4], Value::Text("Legado".into()));
+                        esperada[1][0][4] = Value::Text("Novo".into());
+                    }
+                    assert_eq!(foto_grupos_sql(banco), esperada);
+                    assert_eq!(banco.total_changes(), *mudancas + u64::from(alterou));
                 }
-                assert_eq!(foto_grupos_sql(banco), esperada);
-                assert_eq!(banco.total_changes(), *mudancas + u64::from(alterou));
                 assert_eq!(estado_processo_sql(banco), sql_inicial);
                 assert_eq!(
                     processos::ler(banco, &instalacao, CENARIO, "10").unwrap(),
@@ -357,7 +360,10 @@ fn executar_com_semente<T>(
             }
         }
         conferir_foto(&banco);
-        assert_eq!(alteracao_sim.load(Ordering::SeqCst), autorizar_alteracao);
+        assert_eq!(
+            alteracao_sim.load(Ordering::SeqCst),
+            autorizar_alteracao.is_some()
+        );
         EstadoFinal {
             catalogo: estado_sql(&banco),
             processo: estado_processo_sql(&banco),
@@ -384,7 +390,7 @@ fn executar_com_semente<T>(
                 assert!(!fase_envio.swap(true, Ordering::SeqCst), "POST repetido");
             }
             if metodo == "POST" && acao == "grupo_unidade_alterar" {
-                assert!(autorizar_alteracao);
+                assert!(autorizar_alteracao.is_some());
                 assert!(!alteracao_iniciada.swap(true, Ordering::SeqCst));
             }
             let resposta =

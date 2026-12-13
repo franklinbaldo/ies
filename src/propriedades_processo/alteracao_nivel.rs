@@ -5,7 +5,7 @@ use crate::formulario_web::localizar_formulario;
 
 type Hipotese<'a> = (&'a str, &'a str);
 
-fn alvo(pedida: &str) -> Result<(&str, Option<Hipotese<'_>>), ErroPropriedades> {
+pub(super) fn alvo(pedida: &str) -> Result<(&str, Option<Hipotese<'_>>), ErroPropriedades> {
     if pedida == "publico" {
         return Ok(("0", None));
     }
@@ -41,7 +41,7 @@ pub(super) fn atualizar(
 }
 
 /// A opção precisa estar publicada e habilitada no próprio formulário.
-fn conferir_controles(
+pub(super) fn conferir_controles(
     html: &crate::tela_html::HtmlServido,
     pedida: &str,
 ) -> Result<bool, ErroAlterar> {

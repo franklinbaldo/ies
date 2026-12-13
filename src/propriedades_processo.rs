@@ -6,7 +6,7 @@
 mod alteracao;
 mod tela;
 
-pub(crate) use alteracao::{ErroAssunto, resolver_assunto, tentar_alterar};
+pub(crate) use alteracao::{AlterarArgs, ErroAssunto, resolver_assunto, tentar_alterar};
 
 use crate::acao_do_sei::AcaoDoSei;
 

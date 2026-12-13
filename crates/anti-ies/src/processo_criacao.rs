@@ -14,6 +14,7 @@ mod alteracao;
 mod assuntos;
 mod assuntos_pen3;
 mod cadastro_goias;
+mod composta;
 pub(crate) use assuntos::autocompletar as autocompletar_assunto;
 mod interessados;
 pub(crate) use interessados::autocompletar as autocompletar_interessado;
