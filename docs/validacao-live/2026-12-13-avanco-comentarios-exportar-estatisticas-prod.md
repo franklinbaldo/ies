@@ -1,5 +1,5 @@
 ---
-type: LiveValidationReport
+type: SEIObservation
 title: Validação live e evolução de processo comentarios, processo exportar e unidade estatisticas para produção
 description: Evidências em treinamento (pen1, pen2, pen3, pen4, ufrj, go; unb NOT_RUN) e bancadas sintéticas
 ---
