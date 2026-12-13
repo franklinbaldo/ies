@@ -294,3 +294,31 @@ fn conflito_local_preserva_o_arquivo_e_o_numero_da_criacao_confirmada() {
         1
     );
 }
+
+#[test]
+fn copia_editavel_em_pasta_escolhida_grava_fora_do_cwd() {
+    let pasta = Pasta::nova();
+    let destino = pasta.0.join("saida_escolhida");
+    fs::create_dir(&destino).unwrap();
+    fs::set_permissions(&destino, fs::Permissions::from_mode(0o700)).unwrap();
+    let destino_texto = destino.to_string_lossy().into_owned();
+    let mut args = criar(true);
+    args.push("--copia-editavel");
+    args.push(&destino_texto);
+    let (saidas, trilha, quantidade) = executar_em(&pasta, &[&args], false, false);
+    let saida = &saidas[0];
+    assert!(
+        saida.status.success(),
+        "{}: {trilha:?}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    assert_eq!(quantidade, 2);
+    let resultado = json(saida);
+    let nome = "1000002.v2.html";
+    assert_eq!(resultado["copia_editavel"]["arquivo"], nome);
+    assert!(destino.join("1000002.v1.html").is_file());
+    assert!(destino.join(nome).is_file());
+    assert!(!pasta.0.join("1000002.v1.html").exists());
+    assert!(!pasta.0.join(nome).exists());
+}
+

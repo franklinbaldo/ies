@@ -258,7 +258,10 @@ pub(crate) enum DocumentoAcao {
             value_parser = crate::documento::NumeroDocumento::novo
         )]
         modelo: Option<crate::documento::NumeroDocumento>,
-        /// Cria uma vez no SEI e prepara os arquivos HTML no diretório atual.
+        /// Prepara a cópia editável HTML no diretório informado após `--confirmar`.
+        #[arg(long, value_name = "PASTA")]
+        copia_editavel: Option<std::path::PathBuf>,
+        /// Cria uma vez no SEI e prepara os arquivos HTML no diretório escolhido.
         #[arg(long)]
         confirmar: bool,
     },

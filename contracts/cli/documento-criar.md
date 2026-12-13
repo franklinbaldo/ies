@@ -2,7 +2,7 @@
 type: CommandContract
 title: Criar documento interno no processo pelo cadastro Web
 operation: documento.criar
-command: ies documento criar --processo NUP --tipo TIPO [--descricao TEXTO] [--numero TEXTO] [--nome-arvore TEXTO] [--observacao TEXTO] [--nivel NIVEL] [--hipotese-legal ID#NOME] [--texto-padrao NOME | --modelo NUMERO] [--confirmar]
+command: ies documento criar --processo NUP --tipo TIPO [--descricao TEXTO] [--numero TEXTO] [--nome-arvore TEXTO] [--observacao TEXTO] [--nivel NIVEL] [--hipotese-legal ID#NOME] [--texto-padrao NOME | --modelo NUMERO] [--copia-editavel PASTA] [--confirmar]
 effect: write
 implementation: partial
 source_commit: 323eb01
@@ -13,7 +13,7 @@ source_commit: 323eb01
 ## Limite
 
 Sintaxe: `ies documento criar --processo NUP --tipo TIPO
-[--descricao TEXTO] [--numero TEXTO] [--nome-arvore TEXTO] [--observacao TEXTO] [--nivel publico|restrito|sigiloso] [--hipotese-legal ID#NOME] [--confirmar]`.
+[--descricao TEXTO] [--numero TEXTO] [--nome-arvore TEXTO] [--observacao TEXTO] [--nivel publico|restrito|sigiloso] [--hipotese-legal ID#NOME] [--copia-editavel PASTA] [--confirmar]`.
 Os campos `--numero` (`txtNumero`), `--nome-arvore` (`txtNomeArvore`) e `--observacao` (`txaObservacoes`) conferem presença/limites em `frmDocumentoCadastro` (validados ao vivo em 12/12/2026 em `pen1..pen4`, `ufrj`, `go`, [relatório](../../docs/validacao-live/2026-12-12-avanco-capacidades-treinamento.md)); tipos sem numeração manual (ex.: `Despacho`) recusam `--numero` no servidor sem criar documento. `--nivel` e hipóteses são conferidos no cadastro e AJAX. Não grava texto nem assina.
 
 Estado `partial`: prévia nas telas com link direto para `documento_gerar` **e** com `escolher(ID)` validado no HTML servido; confirmação com único POST e releitura, para `--nivel publico` ou `--nivel restrito --hipotese-legal ID#NOME` (validado em 12/12/2026 em `pen1..pen4`, `ufrj`, `go`, liberado em produção). Nível `sigiloso` segue recusado antes da escrita.

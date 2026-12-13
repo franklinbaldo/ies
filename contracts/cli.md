@@ -131,7 +131,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 - `ies processo sobrestar NUP --motivo TEXTO [--confirmar]` e
   `ies processo retomar NUP [--confirmar]` ([contrato parcial](cli/processo-sobrestar.md):
   prévia Web; `--confirmar` com uma escrita e verificação por releitura, saída 1 se não confirmada)
-- `ies processo enviar NUP (--para SIGLA|--grupo ID) [--manter-aberto] [--retorno-ate DATA|--retorno-dias N [--retorno-dias-uteis]] [--confirmar]` ([contrato](cli/processo-enviar.md))
+- `ies processo enviar NUP (--para SIGLA ...|--grupo ID ...) [--manter-aberto] [--retorno-ate DATA|--retorno-dias N [--retorno-dias-uteis]] [--confirmar]` ([contrato](cli/processo-enviar.md))
 - `ies processo ciente NUP [--confirmar]` (ciência Web: um GET mutador,
   releitura da árvore e da lista; [contrato](cli/processo-ciente.md); #271)
 - `ies documento ciente NUMERO [--confirmar]` (GET único da ciência e verificação pela Lista de Ciências do documento; [contrato](cli/documento-ciente.md); #271)
