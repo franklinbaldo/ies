@@ -88,6 +88,71 @@ fn geometria(html: &HtmlServido, legenda: &Legenda) -> anyhow::Result<(usize, us
     Ok((indice, tamanho))
 }
 
+struct AlvoPaginacao {
+    destino: usize,
+    total_esperado: usize,
+    tamanho: usize,
+}
+
+fn navegar<V: EnvioDoControle>(
+    atual: &TelaAtual,
+    sessao: &ReferenciasDaSessao,
+    instalacao: &Instalacao,
+    unidade: &str,
+    alvo: AlvoPaginacao,
+    envio: &mut V,
+) -> anyhow::Result<(TelaAtual, Legenda, Vec<Linha>)> {
+    let AlvoPaginacao {
+        destino,
+        total_esperado,
+        tamanho,
+    } = alvo;
+    let inicio = destino
+        .checked_mul(tamanho)
+        .and_then(|n| n.checked_add(1))
+        .filter(|n| *n <= total_esperado && tamanho > 0)
+        .ok_or(ErroGrupo::PaginaNaoOferecida)?;
+    let indice = destino.to_string();
+    let campos = campos_da_pagina(&atual.html, &indice)?;
+    let tela = TelaServida {
+        url: &atual.url,
+        html: &atual.html,
+        codificacao: crate::pagina_do_controle::codificacao_da_tela(&atual.mime)
+            .ok_or(ErroGrupo::ListaIncompleta)?,
+    };
+    let post = derivar_submissao(&PAGINAR, instalacao, &tela, Some(unidade), &campos)?;
+    let url_post = post.url().to_owned();
+    let mut mime_post = String::new();
+    let RespostaDoEnvio::Html(proxima) =
+        enviar_submissao_via(post, sessao.cookie(), |post, cookie| {
+            let resposta = envio.post(post, cookie)?;
+            mime_post.clone_from(&resposta.resposta.mime);
+            Ok(resposta)
+        })?
+    else {
+        return Err(ErroGrupo::ListaIncompleta.into());
+    };
+    conferir_unidade_publicada(&proxima, unidade)?;
+    let (nova, linhas) = ler_pagina(&proxima)?;
+    let fim = inicio.saturating_add(tamanho - 1).min(total_esperado);
+    if nova.total != total_esperado
+        || nova.faixa.as_ref().map(|f| (f.inicio, f.fim)) != Some((inicio, fim))
+        || geometria(&proxima, &nova)? != (destino, tamanho)
+    {
+        return Err(ErroGrupo::ListaIncompleta.into());
+    }
+    Ok((
+        TelaAtual {
+            url: url_post,
+            html: proxima,
+            mime: mime_post,
+        },
+        nova,
+        linhas,
+    ))
+}
+
+#[allow(dead_code)]
 pub(super) fn ler_observada<V: EnvioDoControle>(
     tela: TelaAtual,
     sessao: &ReferenciasDaSessao,
@@ -96,49 +161,128 @@ pub(super) fn ler_observada<V: EnvioDoControle>(
     pagina: Option<u32>,
     envio: &mut V,
 ) -> anyhow::Result<(String, Legenda, Vec<Linha>)> {
-    let TelaAtual { url, html, mime } = tela;
-    conferir_unidade_publicada(&html, unidade)?;
-    let (legenda, linhas) = ler_pagina(&html)?;
+    ler_observada_com_alcance(tela, sessao, instalacao, unidade, pagina, false, envio)
+}
+
+pub(super) fn ler_observada_com_alcance<V: EnvioDoControle>(
+    tela: TelaAtual,
+    sessao: &ReferenciasDaSessao,
+    instalacao: &Instalacao,
+    unidade: &str,
+    pagina: Option<u32>,
+    todas: bool,
+    envio: &mut V,
+) -> anyhow::Result<(String, Legenda, Vec<Linha>)> {
+    conferir_unidade_publicada(&tela.html, unidade)?;
+    let (legenda, linhas) = ler_pagina(&tela.html)?;
+    if todas {
+        if legenda.faixa.is_none() {
+            return Ok((tela.url, legenda, linhas));
+        }
+        let total = legenda.total;
+        let (inicial, tamanho) = geometria(&tela.html, &legenda)?;
+        if tamanho == 0 || total == 0 {
+            return Ok((tela.url, legenda, linhas));
+        }
+        let total_paginas = total.div_ceil(tamanho);
+        let (mut atual, mut primeira) = if inicial == 0 {
+            (tela, linhas)
+        } else {
+            let (prox, _, prim) = navegar(
+                &tela,
+                sessao,
+                instalacao,
+                unidade,
+                AlvoPaginacao {
+                    destino: 0,
+                    total_esperado: total,
+                    tamanho,
+                },
+                envio,
+            )?;
+            (prox, prim)
+        };
+        let mut acumuladas = Vec::new();
+        let mut ids = std::collections::HashSet::new();
+        let mut cur_idx = 0usize;
+        for linha in std::mem::take(&mut primeira) {
+            if !ids.insert(linha.item.id.clone()) {
+                return Err(ErroGrupo::ListaIncompleta.into());
+            }
+            acumuladas.push(linha);
+        }
+        for idx in 1..total_paginas {
+            let (prox, _, page_linhas) = navegar(
+                &atual,
+                sessao,
+                instalacao,
+                unidade,
+                AlvoPaginacao {
+                    destino: idx,
+                    total_esperado: total,
+                    tamanho,
+                },
+                envio,
+            )?;
+            atual = prox;
+            cur_idx = idx;
+            for linha in page_linhas {
+                if !ids.insert(linha.item.id.clone()) {
+                    return Err(ErroGrupo::ListaIncompleta.into());
+                }
+                acumuladas.push(linha);
+            }
+        }
+        if acumuladas.len() != total {
+            return Err(ErroGrupo::ListaIncompleta.into());
+        }
+        if cur_idx != inicial {
+            let _ = navegar(
+                &atual,
+                sessao,
+                instalacao,
+                unidade,
+                AlvoPaginacao {
+                    destino: inicial,
+                    total_esperado: total,
+                    tamanho,
+                },
+                envio,
+            )?;
+        }
+        return Ok((
+            atual.url,
+            Legenda {
+                total,
+                faixa: Some(crate::legenda::Faixa {
+                    inicio: 1,
+                    fim: total,
+                }),
+            },
+            acumuladas,
+        ));
+    }
     let Some(pagina) = pagina else {
-        return Ok((url, legenda, linhas));
+        return Ok((tela.url, legenda, linhas));
     };
     let destino = usize::try_from(pagina.checked_sub(1).ok_or(ErroGrupo::PaginaNaoOferecida)?)?;
-    let (atual, tamanho) = geometria(&html, &legenda)?;
+    let (atual, tamanho) = geometria(&tela.html, &legenda)?;
     if destino == atual {
-        return Ok((url, legenda, linhas));
+        return Ok((tela.url, legenda, linhas));
     }
-    let inicio = destino
-        .checked_mul(tamanho)
-        .and_then(|n| n.checked_add(1))
-        .filter(|n| *n <= legenda.total && tamanho > 0)
-        .ok_or(ErroGrupo::PaginaNaoOferecida)?;
-    let indice = destino.to_string();
-    let campos = campos_da_pagina(&html, &indice)?;
-    let tela = TelaServida {
-        url: &url,
-        html: &html,
-        codificacao: crate::pagina_do_controle::codificacao_da_tela(&mime)
-            .ok_or(ErroGrupo::ListaIncompleta)?,
-    };
-    let post = derivar_submissao(&PAGINAR, instalacao, &tela, Some(unidade), &campos)?;
-    let url = post.url().to_owned();
-    let RespostaDoEnvio::Html(proxima) =
-        enviar_submissao_via(post, sessao.cookie(), |post, cookie| {
-            envio.post(post, cookie)
-        })?
-    else {
-        return Err(ErroGrupo::ListaIncompleta.into());
-    };
-    conferir_unidade_publicada(&proxima, unidade)?;
-    let (nova, linhas) = ler_pagina(&proxima)?;
-    let fim = inicio.saturating_add(tamanho - 1).min(legenda.total);
-    if nova.total != legenda.total
-        || nova.faixa.as_ref().map(|f| (f.inicio, f.fim)) != Some((inicio, fim))
-        || geometria(&proxima, &nova)? != (destino, tamanho)
-    {
-        return Err(ErroGrupo::ListaIncompleta.into());
-    }
-    Ok((url, nova, linhas))
+    let (prox, nova, linhas) = navegar(
+        &tela,
+        sessao,
+        instalacao,
+        unidade,
+        AlvoPaginacao {
+            destino,
+            total_esperado: legenda.total,
+            tamanho,
+        },
+        envio,
+    )?;
+    Ok((prox.url, nova, linhas))
 }
 
 #[derive(serde::Serialize)]

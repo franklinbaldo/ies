@@ -59,7 +59,12 @@ pub(crate) fn acrescentar_menu(
     resposta
 }
 
-fn lista(unidade: &str, grupos: &[Grupo]) -> Resposta {
+const TAMANHO_PAGINA: usize = 50;
+
+fn lista(unidade: &str, grupos: &[Grupo], indice: usize) -> Resposta {
+    if indice >= grupos.len().div_ceil(TAMANHO_PAGINA).max(1) {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    }
     let novo = escapar(&url(
         CADASTRAR,
         &format!("acao_origem={LISTAR}&acao_retorno={LISTAR}&"),
@@ -81,18 +86,24 @@ fn lista(unidade: &str, grupos: &[Grupo]) -> Resposta {
         escapar(unidade)
     );
     let n = grupos.len();
+    let inicio = indice * TAMANHO_PAGINA;
+    let fim = (inicio + TAMANHO_PAGINA).min(n);
     if n == 0 {
         corpo.push_str("<div id='divInfraAreaTabela'>Nenhum registro encontrado.</div>");
     } else {
-        let palavra = if n == 1 { "registro" } else { "registros" };
+        let legenda = match n {
+            1 => "1 registro".to_owned(),
+            2..=TAMANHO_PAGINA => format!("{n} registros"),
+            _ => format!("{n} registros - {} a {fim}", inicio + 1),
+        };
         write!(
             corpo,
             "<table summary='Tabela de Grupos de E-mail.'>
-            <caption>Lista de Grupos de E-mail. ({n} {palavra}):</caption>
+            <caption>Lista de Grupos de E-mail. ({legenda}):</caption>
             <tr><th></th><th>Nome</th><th>Descrição</th><th>Ações</th></tr>"
         )
         .expect("String");
-        for grupo in grupos {
+        for grupo in &grupos[inicio..fim] {
             let href = escapar(&url(
                 CONSULTAR,
                 &format!(
@@ -127,10 +138,21 @@ fn lista(unidade: &str, grupos: &[Grupo]) -> Resposta {
         }
         corpo.push_str("</table>");
     }
-    corpo.push_str("<input type='hidden' id='hdnInfraTipoPagina' name='hdnInfraTipoPagina' value='1'>
+    write!(
+        corpo,
+        "<input type='hidden' id='hdnInfraTipoPagina' name='hdnInfraTipoPagina' value='1'>
         <input type='hidden' id='hdnInfraItemId' name='hdnInfraItemId' value=''>
         <input type='hidden' id='hdnInfraItensSelecionados' name='hdnInfraItensSelecionados' value=''>
-        </form></body></html>");
+        <input type='hidden' id='hdnInfraPaginaAtual' name='hdnInfraPaginaAtual' value='{indice}'>"
+    )
+    .expect("String");
+    if indice > 0 {
+        corpo.push_str(r#"<a id='lnkInfraPaginaAnteriorSuperior' onclick="infraAcaoPaginar('-',0,'Infra', null);">Anterior</a>"#);
+    }
+    if fim < n {
+        corpo.push_str(r#"<a id='lnkInfraProximaPaginaSuperior' onclick="infraAcaoPaginar('+',0,'Infra', null);">Próxima</a>"#);
+    }
+    corpo.push_str("</form></body></html>");
     html(corpo)
 }
 
@@ -320,7 +342,18 @@ fn responder(
     let insuficiente = |_| Resposta::nova(Estado::DadosInsuficientes);
     match (metodo, acao) {
         ("GET", LISTAR) => {
-            estado::listar(banco, &e).map_or_else(insuficiente, |g| lista(&unidade, &g))
+            estado::listar(banco, &e).map_or_else(insuficiente, |g| lista(&unidade, &g, 0))
+        }
+        ("POST", LISTAR) => {
+            let Some(campos) = crate::processo_envio::pares(corpo) else {
+                return Resposta::nova(Estado::RequisicaoInvalida);
+            };
+            let Some(indice) = crate::processo_envio::campo_unico(&campos, "hdnInfraPaginaAtual")
+                .and_then(|v| v.parse::<usize>().ok())
+            else {
+                return Resposta::nova(Estado::RequisicaoInvalida);
+            };
+            estado::listar(banco, &e).map_or_else(insuficiente, |g| lista(&unidade, &g, indice))
         }
         ("GET", CADASTRAR) => formulario(&unidade, CADASTRAR, None),
         ("POST", EXCLUIR) => {

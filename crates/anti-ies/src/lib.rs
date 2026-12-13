@@ -23,6 +23,7 @@ mod documentos;
 pub mod editor_documento;
 mod escopo_da_unidade;
 mod estatisticas_unidade;
+mod favoritos;
 mod grupo_contato;
 mod grupo_email;
 mod grupo_envio;

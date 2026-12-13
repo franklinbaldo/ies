@@ -27,6 +27,9 @@ pub(crate) enum Acao {
     Listar {
         #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
         pagina: Option<u32>,
+        /// Lê todas as páginas publicadas até o fim e restaura a página inicial
+        #[arg(long, conflicts_with = "pagina")]
+        todas: bool,
     },
     /// Consulta o grupo pelo ID publicado na página observada.
     Obter { id: String },
@@ -400,14 +403,22 @@ fn listar_via<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     unidade_esperada: Option<&str>,
     pagina: Option<u32>,
+    todas: bool,
     colheita: &Colheita<'_>,
     envio: &mut V,
     receber_controle: impl FnOnce(TelaDoControle),
 ) -> anyhow::Result<(String, String, crate::legenda::Legenda, Vec<Linha>)> {
     let (unidade, instalacao, tela) =
         abrir_lista_com_controle(sessao, unidade_esperada, colheita, envio, receber_controle)?;
-    let (url, legenda, linhas) =
-        paginacao::ler_observada(tela, sessao, &instalacao, &unidade, pagina, envio)?;
+    let (url, legenda, linhas) = paginacao::ler_observada_com_alcance(
+        tela,
+        sessao,
+        &instalacao,
+        &unidade,
+        pagina,
+        todas,
+        envio,
+    )?;
     consulta_direta::colher_ofertas(&linhas, &url, sessao.origem(), colheita);
     Ok((unidade, url, legenda, linhas))
 }
@@ -430,6 +441,7 @@ pub(crate) fn obter_via<V: EnvioDoControle>(
         sessao,
         unidade_esperada,
         None,
+        false,
         colheita,
         envio,
         receber_controle,
@@ -465,9 +477,16 @@ fn ler_via<V: EnvioDoControle>(
     envio: &mut V,
 ) -> anyhow::Result<serde_json::Value> {
     match acao {
-        Acao::Listar { pagina } => {
-            let (unidade, _, legenda, linhas) =
-                listar_via(sessao, unidade_esperada, *pagina, colheita, envio, drop)?;
+        Acao::Listar { pagina, todas } => {
+            let (unidade, _, legenda, linhas) = listar_via(
+                sessao,
+                unidade_esperada,
+                *pagina,
+                *todas,
+                colheita,
+                envio,
+                drop,
+            )?;
             let itens: Vec<_> = linhas.into_iter().map(|linha| linha.item).collect();
             Ok(paginacao::saida(unidade, legenda, itens))
         }

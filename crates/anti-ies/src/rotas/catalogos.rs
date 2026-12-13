@@ -64,6 +64,9 @@ pub(super) fn rotear(
         crate::reaberturas::LISTAR | crate::reaberturas::EXCLUIR => {
             crate::reaberturas::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
+        crate::favoritos::LISTAR => {
+            crate::favoritos::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
         _ => return None,
     };
     Some(resposta)

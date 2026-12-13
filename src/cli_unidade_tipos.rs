@@ -60,7 +60,14 @@ pub(crate) enum UnidadeAcao {
         grupo: Option<String>,
     },
     /// Lista os grupos de e-mail publicados para a unidade ativa
-    ListarGruposEmail,
+    ListarGruposEmail {
+        /// Número da página (1-based)
+        #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+        pagina: Option<u32>,
+        /// Lê todas as páginas publicadas até o fim e restaura a página inicial
+        #[arg(long, conflicts_with = "pagina")]
+        todas: bool,
+    },
     /// Lista os controles de prazo publicados para a unidade ativa
     ListarPrazos {
         /// Pede a página N dos prazos (um POST que altera a página lembrada)
@@ -85,6 +92,15 @@ pub(crate) enum UnidadeAcao {
         /// Lista as reaberturas já efetivadas/processadas em vez das agendadas
         #[arg(long)]
         efetivadas: bool,
+    },
+    /// Lista os favoritos (modelos de protocolo) publicados para a unidade ativa
+    ListarFavoritos {
+        /// Número da página (1-based)
+        #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+        pagina: Option<u32>,
+        /// Lê todas as páginas publicadas até o fim e restaura a página inicial
+        #[arg(long, conflicts_with = "pagina")]
+        todas: bool,
     },
     /// Lista os processos da unidade na visão detalhada, com colunas
     ListarProcessos {

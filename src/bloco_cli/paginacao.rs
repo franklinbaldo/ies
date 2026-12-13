@@ -218,6 +218,80 @@ fn validar_geometria(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
+fn post_pagina<V: EnvioDoControle>(
+    url_tela: &str,
+    html_tela: &crate::tela_html::HtmlServido,
+    mime_tela: &str,
+    origem_tela: &crate::transporte::envio_post::TelaDoControle,
+    guardada: bool,
+    tipo: TipoBloco,
+    pagina: usize,
+    total: usize,
+    tamanho_referencia: Option<usize>,
+    unidade: &str,
+    sessao: &ReferenciasDaSessao,
+    envio: &mut V,
+    requisicoes: &mut usize,
+) -> Result<(ListaComLinks, String, crate::tela_html::HtmlServido, String), FalhaLeitura> {
+    let indice_alvo = (pagina - 1).to_string();
+    let atual_no_form = pagina_atual_no_formulario(html_tela);
+    let seletores = conferir_indice_da_pagina(html_tela, &indice_alvo, atual_no_form.as_deref())?;
+    let codificacao = codificacao_da_tela(mime_tela)
+        .ok_or(FalhaLeitura::Bloco(ErroBloco::PaginaDeBlocosNaoOferecida))?;
+    let servida = TelaServida {
+        url: url_tela,
+        html: html_tela,
+        codificacao,
+    };
+    let extras = extrair_campos_de_filtro(html_tela);
+    let mut campos: Vec<(&str, &str)> = vec![("hdnInfraPaginaAtual", indice_alvo.as_str())];
+    for seletor in seletores {
+        campos.push((seletor, indice_alvo.as_str()));
+    }
+    for (nome, valor) in &extras {
+        campos.push((*nome, valor.as_str()));
+    }
+    let operacao = operacao_paginar(tipo);
+    let submissao = derivar_submissao(
+        &operacao,
+        &origem_tela.instalacao,
+        &servida,
+        Some(unidade),
+        &campos,
+    )?;
+    let url_post = submissao.url().to_owned();
+    let mut mime_post = String::new();
+    *requisicoes += 1;
+    let resposta = enviar_submissao_via(submissao, sessao.cookie(), |post, cookie| {
+        let r = envio.post(post, cookie)?;
+        mime_post.clone_from(&r.resposta.mime);
+        Ok(r)
+    })?;
+    let RespostaDoEnvio::Html(html) = resposta else {
+        return Err(FalhaLeitura::Bloco(ErroBloco::FaixaDeBlocosIncoerente));
+    };
+    if guardada && conferir_escopo(origem_tela, &html, tipo, unidade).is_none() {
+        return Err(FalhaLeitura::HtmlDeBlocosInvalido);
+    }
+    if let Some(atual_depois) = pagina_atual_no_formulario(&html)
+        && atual_depois != indice_alvo
+    {
+        return Err(FalhaLeitura::Bloco(ErroBloco::FaixaDeBlocosIncoerente));
+    }
+    let lista_destino = bloco::ler_lista(&html, tipo)?;
+    if lista_destino.lista.total_declarado != total {
+        return Err(FalhaLeitura::Bloco(ErroBloco::FaixaDeBlocosIncoerente));
+    }
+    let faixa_destino = lista_destino
+        .lista
+        .faixa_observada
+        .as_ref()
+        .ok_or(FalhaLeitura::Bloco(ErroBloco::FaixaDeBlocosIncoerente))?;
+    validar_geometria(pagina, total, faixa_destino, tamanho_referencia)?;
+    Ok((lista_destino, url_post, html, mime_post))
+}
+
 /// Abre a página `pagina` (1-based) para qualquer tipo de bloco, reusando a
 /// resposta inicial quando ela já corresponde à página pedida e preservando
 /// filtros e checkboxes ativos ao paginar por POST.
@@ -257,56 +331,142 @@ pub(super) fn ler_pagina_solicitada<V: EnvioDoControle>(
     }
 
     let tela = &aberta.tela;
-    let seletores = conferir_indice_da_pagina(&tela.html, &indice_alvo, atual_no_form.as_deref())?;
-    let codificacao = codificacao_da_tela(&tela.mime)
-        .ok_or(FalhaLeitura::Bloco(ErroBloco::PaginaDeBlocosNaoOferecida))?;
-    let servida = TelaServida {
-        url: &tela.url,
-        html: &tela.html,
-        codificacao,
-    };
-    let extras = extrair_campos_de_filtro(&tela.html);
-    let mut campos: Vec<(&str, &str)> = vec![("hdnInfraPaginaAtual", indice_alvo.as_str())];
-    for seletor in seletores {
-        campos.push((seletor, indice_alvo.as_str()));
-    }
-    for (nome, valor) in &extras {
-        campos.push((*nome, valor.as_str()));
-    }
-    let operacao = operacao_paginar(tipo);
-    let submissao = derivar_submissao(
-        &operacao,
-        &tela.instalacao,
-        &servida,
-        Some(unidade),
-        &campos,
-    )?;
-
-    *requisicoes += 1;
-    let resposta = enviar_submissao_via(submissao, sessao.cookie(), |post, cookie| {
-        envio.post(post, cookie)
-    })?;
-    let RespostaDoEnvio::Html(html) = resposta else {
-        return Err(FalhaLeitura::Bloco(ErroBloco::FaixaDeBlocosIncoerente));
-    };
-    if aberta.guardada && conferir_escopo(tela, &html, tipo, unidade).is_none() {
-        return Err(FalhaLeitura::HtmlDeBlocosInvalido);
-    }
-    if let Some(atual_depois) = pagina_atual_no_formulario(&html)
-        && atual_depois != indice_alvo
-    {
-        return Err(FalhaLeitura::Bloco(ErroBloco::FaixaDeBlocosIncoerente));
-    }
-    let lista_destino = bloco::ler_lista(&html, tipo)?;
-    if lista_destino.lista.total_declarado != total {
-        return Err(FalhaLeitura::Bloco(ErroBloco::FaixaDeBlocosIncoerente));
-    }
-    let faixa_destino = lista_destino
-        .lista
-        .faixa_observada
-        .as_ref()
-        .ok_or(FalhaLeitura::Bloco(ErroBloco::FaixaDeBlocosIncoerente))?;
     let tamanho_referencia = (inicio_inicial == 1).then_some(fim_inicial);
-    validar_geometria(pagina, total, faixa_destino, tamanho_referencia)?;
+    let (lista_destino, _, _, _) = post_pagina(
+        &tela.url,
+        &tela.html,
+        &tela.mime,
+        tela,
+        aberta.guardada,
+        tipo,
+        pagina,
+        total,
+        tamanho_referencia,
+        unidade,
+        sessao,
+        envio,
+        requisicoes,
+    )?;
     Ok(Some(lista_destino))
+}
+
+pub(super) fn ler_todas_paginas<V: EnvioDoControle>(
+    aberta: ListaAberta,
+    tipo: TipoBloco,
+    unidade: &str,
+    sessao: &ReferenciasDaSessao,
+    envio: &mut V,
+    requisicoes: &mut usize,
+) -> Result<bloco::ListaDeBlocos, FalhaLeitura> {
+    let ListaAberta {
+        mut lista,
+        tela,
+        guardada,
+    } = aberta;
+    let total = lista.lista.total_declarado;
+    let Some(faixa_inicial) = lista.lista.faixa_observada.clone() else {
+        return Ok(lista.lista);
+    };
+    if faixa_inicial.inicio == 1 && faixa_inicial.fim == total {
+        return Ok(lista.lista);
+    }
+    let pagina_inicial = pagina_atual_no_formulario(&tela.html)
+        .and_then(|v| v.parse::<usize>().ok())
+        .map_or(1, |idx| idx + 1);
+    let mut cur_url = tela.url.clone();
+    let mut cur_html = tela.html.clone();
+    let mut cur_mime = tela.mime.clone();
+    let mut primeira_itens = if pagina_inicial == 1 {
+        std::mem::take(&mut lista.lista.itens)
+    } else {
+        let (p1, u, h, m) = post_pagina(
+            &cur_url,
+            &cur_html,
+            &cur_mime,
+            &tela,
+            guardada,
+            tipo,
+            1,
+            total,
+            None,
+            unidade,
+            sessao,
+            envio,
+            requisicoes,
+        )?;
+        cur_url = u;
+        cur_html = h;
+        cur_mime = m;
+        p1.lista.itens
+    };
+    let tamanho_pagina = primeira_itens.len();
+    if tamanho_pagina == 0 || total == 0 {
+        return Err(FalhaLeitura::Bloco(ErroBloco::FaixaDeBlocosIncoerente));
+    }
+    let mut acumuladas = Vec::new();
+    let mut vistos = std::collections::HashSet::new();
+    for item in primeira_itens.drain(..) {
+        if !vistos.insert(item.numero.clone()) {
+            return Err(FalhaLeitura::Bloco(ErroBloco::FaixaDeBlocosIncoerente));
+        }
+        acumuladas.push(item);
+    }
+    let total_paginas = total.div_ceil(tamanho_pagina);
+    let mut pagina_corrente = 1usize;
+    for pagina in 2..=total_paginas {
+        let (pn, u, h, m) = post_pagina(
+            &cur_url,
+            &cur_html,
+            &cur_mime,
+            &tela,
+            guardada,
+            tipo,
+            pagina,
+            total,
+            Some(tamanho_pagina),
+            unidade,
+            sessao,
+            envio,
+            requisicoes,
+        )?;
+        cur_url = u;
+        cur_html = h;
+        cur_mime = m;
+        pagina_corrente = pagina;
+        for item in pn.lista.itens {
+            if !vistos.insert(item.numero.clone()) {
+                return Err(FalhaLeitura::Bloco(ErroBloco::FaixaDeBlocosIncoerente));
+            }
+            acumuladas.push(item);
+        }
+    }
+    if acumuladas.len() != total {
+        return Err(FalhaLeitura::Bloco(ErroBloco::FaixaDeBlocosIncoerente));
+    }
+    if pagina_corrente != pagina_inicial {
+        let _ = post_pagina(
+            &cur_url,
+            &cur_html,
+            &cur_mime,
+            &tela,
+            guardada,
+            tipo,
+            pagina_inicial,
+            total,
+            Some(tamanho_pagina),
+            unidade,
+            sessao,
+            envio,
+            requisicoes,
+        )?;
+    }
+    Ok(bloco::ListaDeBlocos {
+        tipo,
+        total_declarado: total,
+        faixa_observada: Some(crate::legenda::Faixa {
+            inicio: 1,
+            fim: total,
+        }),
+        itens: acumuladas,
+    })
 }

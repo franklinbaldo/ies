@@ -331,7 +331,10 @@ mod fluxo {
         let erro = ler_via(
             &sessao,
             None,
-            &Acao::Listar { pagina: Some(2) },
+            &Acao::Listar {
+                pagina: Some(2),
+                todas: false,
+            },
             &Colheita::nenhuma(),
             &mut envio,
         )
@@ -350,7 +353,10 @@ mod fluxo {
             let resultado = ler_via(
                 &sessao,
                 None,
-                &Acao::Listar { pagina: None },
+                &Acao::Listar {
+                    pagina: None,
+                    todas: false,
+                },
                 &Colheita::nenhuma(),
                 &mut envio,
             );
@@ -371,7 +377,10 @@ mod fluxo {
             let resultado = ler_via(
                 &sessao,
                 None,
-                &Acao::Listar { pagina: Some(2) },
+                &Acao::Listar {
+                    pagina: Some(2),
+                    todas: false,
+                },
                 &Colheita::nenhuma(),
                 &mut envio,
             );
@@ -406,5 +415,62 @@ mod fluxo {
                 );
             }
         }
+    }
+
+    #[test]
+    fn listar_todas_coleta_todas_as_paginas_da_mesma_unidade() {
+        let pasta = std::env::temp_dir().join(format!("ies-grupo-todas-{}", std::process::id()));
+        std::fs::create_dir_all(&pasta).unwrap();
+        let url = pasta.join("url");
+        let origem = pasta.join("origem");
+        let cookie = pasta.join("cookie");
+        for (arquivo, valor) in [
+            (
+                &url,
+                format!("{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_hash={HASH}"),
+            ),
+            (&origem, ORIGEM.to_owned()),
+            (&cookie, "PHPSESSID=SINTETICO".to_owned()),
+        ] {
+            std::fs::write(arquivo, valor).unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(arquivo, std::fs::Permissions::from_mode(0o600)).unwrap();
+            }
+        }
+        let sessao = ReferenciasDaSessao::ler(&url, &origem, &cookie).unwrap();
+        let _ = std::fs::remove_dir_all(&pasta);
+
+        let pag1 = lista(A, 0).replace("value='6'></td><td>Grupo", "value='6'></td><td>Grupo 1");
+        let pag2 = lista(A, 1)
+            .replace("value='6'", "value='7'")
+            .replace("id_grupo_unidade=6", "id_grupo_unidade=7")
+            .replace(">Grupo<", ">Grupo 2<");
+
+        let mut envio = Envio {
+            respostas: [controle(), pag1.clone(), pag2, pag1].into(),
+            registro: Vec::new(),
+        };
+        let resultado = ler_via(
+            &sessao,
+            None,
+            &Acao::Listar {
+                pagina: None,
+                todas: true,
+            },
+            &Colheita::nenhuma(),
+            &mut envio,
+        )
+        .unwrap();
+        assert_eq!(envio.registro, ["GET", "GET", "POST", "POST"]);
+        assert_eq!(resultado["total_declarado"], 2);
+        let nomes: Vec<&str> = resultado["itens"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["nome"].as_str().unwrap())
+            .collect();
+        assert_eq!(nomes, ["Grupo 1", "Grupo 2"]);
     }
 }
