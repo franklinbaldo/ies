@@ -1,5 +1,5 @@
 ---
-type: ValidationReport
+type: SEIObservation
 title: Validação ao vivo — grupo-envio multipágina, marcador --pagina/--todas e documento incluir --bloco
 description: Ensaios de leitura, prévia, escrita confirmada, releitura e limpeza em pen1..pen4, ufrj e go (unb em NOT_RUN por timeout de login), habilitando o uso completo em produção
 ---
