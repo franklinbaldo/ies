@@ -247,10 +247,23 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
             None,
             Some(BlocoAcao::Alterar {
                 bloco,
+                tipo,
                 para,
+                retirar_para,
+                descricao,
                 confirmar,
             }),
-        ) => destinos::executar(cli, &bloco.to_string(), para, *confirmar),
+        ) => destinos::executar(
+            cli,
+            &bloco.to_string(),
+            destinos::PedidoAlteracao {
+                tipo: *tipo,
+                para: para.as_deref(),
+                retirar_para: retirar_para.as_deref(),
+                descricao: descricao.as_deref(),
+            },
+            *confirmar,
+        ),
         (
             None,
             Some(BlocoAcao::Disponibilizar {
@@ -415,7 +428,10 @@ mod tests {
             acao:
                 Some(BlocoAcao::Alterar {
                     bloco,
+                    tipo,
                     para,
+                    retirar_para,
+                    descricao,
                     confirmar,
                 }),
         }) = cli.command
@@ -423,7 +439,10 @@ mod tests {
             panic!("subcomando alterar esperado");
         };
         assert_eq!(bloco, 2195);
-        assert_eq!(para, "DESTINO");
+        assert_eq!(tipo, crate::bloco::TipoBloco::Assinatura);
+        assert_eq!(para.as_deref(), Some("DESTINO"));
+        assert!(retirar_para.is_none());
+        assert!(descricao.is_none());
         assert!(!confirmar);
     }
 

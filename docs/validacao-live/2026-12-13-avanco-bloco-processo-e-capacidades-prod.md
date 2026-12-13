@@ -18,11 +18,27 @@ Ensaios nas instalações públicas de treinamento ([credenciais públicas](../i
 - `go` (`https://seitreinamento.go.gov.br/sei`): acessível (`HTTP 301`).
 - `unb` (`https://sei.treinamento.unb.br/sei`): `NOT_RUN` (timeout de conexão HTTPS `HTTP 000`).
 
-## Frentes planejadas
+## Frentes executadas e planejadas
 
-1. **`ies bloco incluir BLOCO --processo NUP [--confirmar]` (em blocos `interno` e `reuniao`)**:
-   - Investigar as telas reais (`procedimento_visualizar` / `arvore_visualizar`, `bloco_selecionar_processo`, `rel_bloco_protocolo_cadastrar`) nas instalações de treinamento (`pen1..pen4`, `ufrj`, `go`), eliminar o bloqueio `InclusaoDeProcessoIndisponivel`, alinhar IES, `anti-ies` e contratos, validar ao vivo prévia, confirmação e releitura, e liberar uso em produção.
-2. **`ies bloco alterar` (`--descricao`, `--retirar-para`, `--tipo`)**:
-   - Investigar `frmBlocoCadastro` nos tipos `assinatura`, `interno` e `reuniao` nas instalações de treinamento, implementar alterações de descrição, destino e remoção de destino, validar ao vivo e liberar uso em produção.
-3. **Outras capacidades pendentes observadas no SEI real**:
-   - Avaliar `ies processo sobrestar --vincular` (`rdoSobrestar=V`), `ies documento incluir` (`--bloco`, `--observacao`, `--numero`, `--nome-arvore`), `ies cadastro` (`listar-tipos-documento`, `listar-hipoteses-legais`) e combinações cadastrais em `processo alterar`, implementando e validando ao vivo as fatias compatíveis com o SEI real.
+- Nota inicial: `ies bloco incluir --processo` já havia sido validado e liberado para produção no PR #1721 (`a5709c75`).
+
+### 1. `ies bloco alterar` (`--tipo assinatura|interno|reuniao`, `--descricao`, `--para`, `--retirar-para`) — CONCLUÍDA E LIBERADA EM PRODUÇÃO
+
+- **Descoberta ao vivo (`pen1`, `ufrj`, `go`):** `bloco_assinatura_alterar`, `bloco_interno_alterar` e `bloco_reuniao_alterar` compartilham `form#frmBlocoCadastro`, `sbmAlterarBloco="Salvar"`, `txtDescricao`/`txaDescricao`, `selGrupoBloco`, `selUnidades`, `hdnIdBloco`, `hdnUnidades` e respondem com 302 para `bloco_*_listar&acao_origem=bloco_*_alterar&...#ID-<bloco>`.
+- **Implementação e testes:** adicionada ação `BlocoInternoAlterar`, generalizada a derivação/confirmação tipada em `ies`, suporte no `iesei`/`anti-ies` (migração `0097_bloco_alterar_estendido.sql`), E2E em `tests/bloco_destino_https/composicao.rs`, contrato em `contracts/cli/blocos.md` e matriz em `docs/performance/matriz-requisicoes-blocos.md`. Rejeição explícita (`InternoSemDestinos`) ao informar `--para`/`--retirar-para` em `--tipo interno`.
+- **Validação ao vivo (13/12/2026, sessões temporárias e limpeza imediata dos blocos criados):**
+  - `pen1`: PASS (`assinatura #121`, `interno #122`, `reuniao #123` — prévia, `--para`, `--descricao`, idempotência, `--retirar-para` e `excluir`).
+  - `pen2`: PASS (`assinatura #29`, `interno #30`, `reuniao #31` — prévia, `--para`, `--descricao`, idempotência, `--retirar-para` e `excluir`).
+  - `pen3`: PASS (`assinatura #40`, `interno #41`, `reuniao #42` — prévia, `--para`, `--descricao`, idempotência, `--retirar-para` e `excluir`).
+  - `pen4`: PASS (`assinatura #31`, `interno #32`, `reuniao #33` — prévia, `--para`, `--descricao`, idempotência, `--retirar-para` e `excluir`).
+  - `ufrj`: PASS (`assinatura #530`, `interno #531`, `reuniao #532` — prévia, `--para`, `--descricao`, idempotência, `--retirar-para` e `excluir`).
+  - `go`: PASS (`assinatura #275436`, `interno #275437`, `reuniao #275438` — prévia, `--para`, `--descricao`, idempotência, `--retirar-para` e `excluir`).
+  - `unb`: `NOT_RUN` (timeout `HTTP 000`).
+
+### 2. `ies processo sobrestar --vincular NUP_DESTINO` (`rdoSobrestar=V`) — EM DESENVOLVIMENTO
+
+- **Descoberta ao vivo (`pen1`, `ufrj`, `go`):** `procedimento_sobrestar` resolve o destino via `protocolo_RI1023`, preenche `hdnIdProcedimentoDestino`, `txtProcedimentoDestino`, `txtIdentificacaoProcedimentoDestino`, redireciona por 302 para `arvore_visualizar` e publica `vinculacao` na tela `procedimento_sobrestado_listar` (`ies unidade sobrestados`).
+
+### 3. Outras capacidades em investigação
+
+- Avaliar `ies cadastro` / `ies documento incluir` (`documento_gerar`, `documento_gerar_multiplo`) conforme viabilidade e escopo deste PR.

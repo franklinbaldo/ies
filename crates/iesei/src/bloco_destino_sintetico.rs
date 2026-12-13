@@ -189,6 +189,191 @@ fn inserir(
     Ok(())
 }
 
+/// Leitura de cadastro para assinatura, interno ou reunião no cenário sintético.
+///
+/// # Errors
+/// Propaga erros do SQLite.
+pub fn ler_tipado(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    tipo: blocos::Tipo,
+    numero: &str,
+) -> rusqlite::Result<Option<Cadastro>> {
+    if tipo == blocos::Tipo::Assinatura {
+        return ler(banco, instalacao, cenario, numero);
+    }
+    if !origem_sintetica(banco, instalacao)? || cenario.is_empty() {
+        return Ok(None);
+    }
+    let Some(pagina) = blocos::ler(banco, instalacao, cenario, tipo)? else {
+        return Ok(None);
+    };
+    if bloco_detalhe::ler(banco, instalacao, cenario, tipo, numero)?.is_none() {
+        return Ok(None);
+    }
+    let Some(linha) = pagina.linhas.into_iter().find(|l| l.numero == numero) else {
+        return Ok(None);
+    };
+    let grupo: Option<String> = banco
+        .query_row(
+            "SELECT grupo FROM sim_bloco_cadastro_tipado
+             WHERE origem=?1 AND cenario=?2 AND tipo=?3 AND numero=?4",
+            params![instalacao.url_base(), cenario, tipo.nome(), numero],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let Some(grupo) = grupo else {
+        return Ok(None);
+    };
+    let destinos = if tipo == blocos::Tipo::Reuniao {
+        let mut stmt = banco.prepare(
+            "SELECT id,nome FROM sim_bloco_destino_tipado
+             WHERE origem=?1 AND cenario=?2 AND tipo=?3 AND numero=?4 ORDER BY posicao",
+        )?;
+        stmt.query_map(
+            params![instalacao.url_base(), cenario, tipo.nome(), numero],
+            |r| {
+                Ok(Destino {
+                    id: r.get(0)?,
+                    nome: r.get(1)?,
+                })
+            },
+        )?
+        .collect::<rusqlite::Result<Vec<_>>>()?
+    } else {
+        Vec::new()
+    };
+    Ok(Some(Cadastro {
+        descricao: linha.descricao,
+        grupo,
+        destinos,
+    }))
+}
+
+/// Aplica alteração cadastral tipada (descrição e/ou destinos) em transação Immediate.
+///
+/// # Errors
+/// Propaga erros do SQLite.
+pub fn alterar_tipado(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    tipo: blocos::Tipo,
+    numero: &str,
+    enviado: &Cadastro,
+    catalogo: &[Destino],
+) -> rusqlite::Result<Confirmacao> {
+    if !origem_sintetica(banco, instalacao)? {
+        return Ok(Confirmacao::CadastroIndisponivel);
+    }
+    let tx = Transaction::new_unchecked(banco, TransactionBehavior::Immediate)?;
+    let Some(atual) = ler_tipado(&tx, instalacao, cenario, tipo, numero)? else {
+        return Ok(Confirmacao::CadastroIndisponivel);
+    };
+    let gerado: bool = tx.query_row(
+        "SELECT count(*)=1 AND count(CASE WHEN estado='Gerado' THEN 1 END)=1
+         FROM sim_bloco_linha WHERE origem=?1 AND cenario=?2 AND tipo=?3 AND numero=?4",
+        params![instalacao.url_base(), cenario, tipo.nome(), numero],
+        |r| r.get(0),
+    )?;
+    if !gerado {
+        return Ok(Confirmacao::EstadoNaoGerado);
+    }
+    if atual.grupo != enviado.grupo || enviado.descricao.trim().is_empty() {
+        return Ok(Confirmacao::FormularioObsoleto);
+    }
+    if tipo == blocos::Tipo::Interno && !enviado.destinos.is_empty() {
+        return Ok(Confirmacao::DestinoInvalido);
+    }
+    let mut vistos = std::collections::HashSet::new();
+    let mut destinos_norm = Vec::with_capacity(enviado.destinos.len());
+    for d in &enviado.destinos {
+        if !par_valido(d) || !vistos.insert(d.id.as_str()) {
+            return Ok(Confirmacao::DestinoInvalido);
+        }
+        if let Some(previo) = atual.destinos.iter().find(|a| a.id == d.id) {
+            if previo.nome != d.nome {
+                return Ok(Confirmacao::FormularioObsoleto);
+            }
+            destinos_norm.push(previo.clone());
+        } else {
+            let mut matches = catalogo.iter().filter(|c| c.id == d.id);
+            let Some(cand) = matches.next() else {
+                return Ok(Confirmacao::DestinoInvalido);
+            };
+            if matches.next().is_some() || cand != d {
+                return Ok(Confirmacao::DestinoInvalido);
+            }
+            destinos_norm.push(cand.clone());
+        }
+    }
+    if normalizar_textarea(&atual.descricao) != normalizar_textarea(&enviado.descricao) {
+        let desc = normalizar_textarea(&enviado.descricao);
+        tx.execute(
+            "UPDATE sim_bloco_linha SET descricao=?5
+             WHERE origem=?1 AND cenario=?2 AND tipo=?3 AND numero=?4",
+            params![instalacao.url_base(), cenario, tipo.nome(), numero, desc],
+        )?;
+    }
+    if tipo != blocos::Tipo::Interno && atual.destinos != destinos_norm {
+        let tabela = if tipo == blocos::Tipo::Assinatura {
+            "sim_bloco_destino_sintetico"
+        } else {
+            "sim_bloco_destino_tipado"
+        };
+        let mut prox: i64 = tx
+            .query_row(
+                &format!(
+                    "SELECT MAX(posicao) FROM {tabela}
+                     WHERE origem=?1 AND cenario=?2 AND tipo=?3 AND numero=?4"
+                ),
+                params![instalacao.url_base(), cenario, tipo.nome(), numero],
+                |r| r.get::<_, Option<i64>>(0),
+            )?
+            .map_or(0, |m| m + 1);
+        for remoto in &atual.destinos {
+            if !destinos_norm.iter().any(|d| d.id == remoto.id) {
+                tx.execute(
+                    &format!(
+                        "DELETE FROM {tabela}
+                         WHERE origem=?1 AND cenario=?2 AND tipo=?3 AND numero=?4 AND id=?5"
+                    ),
+                    params![
+                        instalacao.url_base(),
+                        cenario,
+                        tipo.nome(),
+                        numero,
+                        remoto.id
+                    ],
+                )?;
+            }
+        }
+        for d in &destinos_norm {
+            if !atual.destinos.iter().any(|a| a.id == d.id) {
+                tx.execute(
+                    &format!(
+                        "INSERT INTO {tabela}(origem,cenario,tipo,numero,posicao,id,nome)
+                         VALUES(?1,?2,?3,?4,?5,?6,?7)"
+                    ),
+                    params![
+                        instalacao.url_base(),
+                        cenario,
+                        tipo.nome(),
+                        numero,
+                        prox,
+                        d.id,
+                        d.nome
+                    ],
+                )?;
+                prox = prox.checked_add(1).ok_or(rusqlite::Error::InvalidQuery)?;
+            }
+        }
+    }
+    tx.commit()?;
+    Ok(Confirmacao::Acrescentado)
+}
+
 #[cfg(test)]
 #[path = "bloco_destino_sintetico_tests.rs"]
 mod tests;

@@ -170,9 +170,14 @@ fn html(
     saida.push_str("<tr><th></th><th>Número</th><th>Estado</th><th>Descrição</th></tr>");
     for linha in &pagina.linhas {
         let numero = escapar(&linha.numero);
+        let acao_alterar = match pagina.tipo {
+            Tipo::Assinatura => "bloco_assinatura_alterar",
+            Tipo::Interno => "bloco_interno_alterar",
+            Tipo::Reuniao => "bloco_reuniao_alterar",
+        };
         let alterar = if alteraveis.contains(&linha.numero) {
             format!(
-                "<a href='controlador.php?acao=bloco_assinatura_alterar&amp;id_bloco={numero}&amp;infra_hash={HASH}'>Alterar</a>"
+                "<a href='controlador.php?acao={acao_alterar}&amp;id_bloco={numero}&amp;infra_hash={HASH}'>Alterar</a>"
             )
         } else {
             String::new()
@@ -315,18 +320,24 @@ pub(crate) fn responder(
             let mut devolviveis = Vec::new();
             let mut cancelaveis = Vec::new();
             let mut excluiveis = Vec::new();
-            if tipo == Tipo::Assinatura && instalacao.url_base() == "https://sei.test/sei" {
+            let sintetico = instalacao.url_base() == "https://sei.test/sei";
+            if sintetico {
                 for linha in &pagina.linhas {
-                    match iesei::bloco_destino_sintetico::ler(
+                    match iesei::bloco_destino_sintetico::ler_tipado(
                         &tx,
                         instalacao,
                         cenario,
+                        tipo,
                         &linha.numero,
                     ) {
                         Ok(Some(_)) => alteraveis.push(linha.numero.clone()),
                         Ok(None) => {}
                         Err(_) => return Resposta::nova(Estado::DadosInsuficientes),
                     }
+                }
+            }
+            if tipo == Tipo::Assinatura && sintetico {
+                for linha in &pagina.linhas {
                     if numero_pagina == 1 {
                         if linha.estado == "Gerado"
                             && observadas == [1]
@@ -461,9 +472,11 @@ pub(crate) fn tentar_responder(
         Some(devolver::ACAO) => {
             devolver::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
-        Some("bloco_assinatura_alterar") => crate::bloco_destino_sintetico::responder(
-            metodo, alvo, corpo, banco, instalacao, cenario,
-        ),
+        Some("bloco_assinatura_alterar" | "bloco_interno_alterar" | "bloco_reuniao_alterar") => {
+            crate::bloco_destino_sintetico::responder(
+                metodo, alvo, corpo, banco, instalacao, cenario,
+            )
+        }
         Some(
             "bloco_assinatura_cadastrar" | "bloco_interno_cadastrar" | "bloco_reuniao_cadastrar",
         ) => cadastro(metodo, alvo, corpo, banco, instalacao, cenario),

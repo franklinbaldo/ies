@@ -120,8 +120,14 @@ pub(in crate::bloco_cli) fn ler_confirmacao(
     let (campo_descricao, descricao) = campo_descricao(form)?;
     let grupo = controle(form, "selGrupoBloco", "select", None)?;
     let mut selecionadas = grupo.elementos("option").filter(|o| o.presente("selected"));
-    let opcao = selecionadas.next().ok_or(ErroCadastro::Forma)?;
-    if selecionadas.next().is_some() || opcao.presente("disabled") {
+    let opcao = selecionadas.next();
+    if selecionadas.next().is_some() {
+        return Err(ErroCadastro::Forma);
+    }
+    let opcao = opcao
+        .or_else(|| grupo.elementos("option").find(|o| !o.presente("disabled")))
+        .ok_or(ErroCadastro::Forma)?;
+    if opcao.presente("disabled") {
         return Err(ErroCadastro::Forma);
     }
     let grupo = opcao

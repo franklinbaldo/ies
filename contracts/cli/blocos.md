@@ -13,15 +13,11 @@ Parte do [contrato da CLI](../cli.md).
   [listar](bloco-listar.md) e [obter](bloco-obter.md); #256).
 - `ies bloco criar [--tipo assinatura|interno|reuniao] --descricao TEXTO [--confirmar]`
   (criação de bloco de assinatura, interno ou de reunião com padrão `assinatura`; validado em treinamento nas 6 instalações alcançáveis e liberado em produção).
-- `ies [--unidade ORIGEM] bloco alterar BLOCO --para DESTINO [--confirmar]`
-  (prévia de acréscimo de destino; confirmação restrita à bancada sintética;
-  na bancada, prévia e confirmação somente em Gerado,
-  [proposta e limites](../../docs/proposta-bloco-destino-876.md), #876).
-  A confirmação exige o 302 aceito e a releitura independente do cadastro
-  completo de destinos e do detalhe do bloco. Uma falha de submissão
-  preserva a causa tipada e encerra o fluxo sem GET posterior. Se as
-  releituras após o 302 falharem, o erro conserva as causas de cadastro
-  e detalhe. Cada POST ocorre uma vez.
+- `ies [--unidade ORIGEM] bloco alterar BLOCO [--tipo assinatura|interno|reuniao] [--para DESTINO] [--retirar-para DESTINO] [--descricao TEXTO] [--confirmar]`
+  (prévia e confirmação em produção e bancada para blocos de assinatura,
+  internos — apenas `--descricao` — e de reunião; acréscimo ou retirada de
+  unidades de destino e atualização de descrição, com releitura independente
+  do cadastro completo e do detalhe do bloco; cada POST ocorre uma vez).
 - `ies [--unidade ORIGEM] bloco disponibilizar BLOCO [--tipo assinatura|reuniao] [--confirmar]`
   (prévia e confirmação em produção e bancada; [contrato](bloco-disponibilizar.md), #876).
 - `ies [--unidade GERADORA] bloco cancelar-disponibilizacao BLOCO [--tipo assinatura|reuniao] [--confirmar]`

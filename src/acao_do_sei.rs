@@ -70,6 +70,7 @@ acoes_do_sei! {
         BlocoDisponibilizar => "bloco_disponibilizar",
         BlocoEscolher => "bloco_escolher",
         BlocoExcluir => "bloco_excluir",
+        BlocoInternoAlterar => "bloco_interno_alterar",
         BlocoInternoCadastrar => "bloco_interno_cadastrar",
         BlocoInternoListar => "bloco_interno_listar",
         BlocoReabrir => "bloco_reabrir",
