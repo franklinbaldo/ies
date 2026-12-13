@@ -15,14 +15,14 @@ use serde::Serialize;
 use std::num::ParseIntError;
 
 /// Intervalo `inicio a fim` que a legenda publica, 1-based.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub(crate) struct Faixa {
     pub(crate) inicio: usize,
     pub(crate) fim: usize,
 }
 
 /// Total declarado pela legenda e, quando publicada, a faixa.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Legenda {
     pub(crate) total: usize,
     pub(crate) faixa: Option<Faixa>,

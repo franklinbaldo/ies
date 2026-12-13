@@ -67,25 +67,27 @@ fn cadastro(id: &str, tipos: &[TipoExterno], selecionado: Option<&str>) -> Respo
         crate::documentos::hipotese::campos_form()
     )
     .expect("formatar HTML");
-    if let Some(tipo) = tipos
+    let tamanho_mb = tipos
         .iter()
         .find(|t| Some(t.id.as_str()) == Some(selecionado))
+        .or_else(|| tipos.first())
+        .map_or(200, |t| t.limite_bytes / (1024 * 1024));
+    let upload = if tipos
+        .iter()
+        .any(|t| Some(t.id.as_str()) == Some(selecionado))
     {
-        let tamanho_mb = tipo.limite_bytes / (1024 * 1024);
-        write!(
-            pagina,
-            "<script type='text/javascript'>\nvar arrExt = [];\n             arrExt[0] = {{nome : \"pdf\", tamanho : {tamanho_mb}}};\n             arrExt[1] = {{nome : \"html\", tamanho : {tamanho_mb}}};\n             arrExt[2] = {{nome : \"txt\", tamanho : {tamanho_mb}}};\n             objTabelaAnexos.adicionar([arr['nome_upload'],arr['nome'],arr['data_hora'],arr['tamanho'],infraFormatarTamanhoBytes(arr['tamanho'])]);\n             objUpload = new infraUpload('frmAnexos','controlador.php?acao=documento_upload_anexo&infra_hash={assinatura}&id_procedimento={id}');\n             {}\n             </script>",
-            crate::documentos::hipotese::script_ajax(assinatura)
+        format!(
+            "\n             objTabelaAnexos.adicionar([arr['nome_upload'],arr['nome'],arr['data_hora'],arr['tamanho'],infraFormatarTamanhoBytes(arr['tamanho'])]);\n             objUpload = new infraUpload('frmAnexos','controlador.php?acao=documento_upload_anexo&infra_hash={assinatura}&id_procedimento={id}');"
         )
-        .expect("formatar script");
     } else {
-        write!(
-            pagina,
-            "<script type='text/javascript'>{}</script>",
-            crate::documentos::hipotese::script_ajax(assinatura)
-        )
-        .expect("formatar script");
-    }
+        String::new()
+    };
+    write!(
+        pagina,
+        "<script type='text/javascript'>\nvar arrExt = [];\n             arrExt[0] = {{nome : \"pdf\", tamanho : {tamanho_mb}}};\n             arrExt[1] = {{nome : \"html\", tamanho : {tamanho_mb}}};\n             arrExt[2] = {{nome : \"txt\", tamanho : {tamanho_mb}}};{upload}\n             {}\n             </script>",
+        crate::documentos::hipotese::script_ajax(assinatura)
+    )
+    .expect("formatar script");
     pagina.push_str("</body></html>");
     html(pagina)
 }

@@ -132,7 +132,11 @@ impl Escrita {
     ///   (`unb` registrada como `NOT_RUN` por timeout de conexão externo ao IES);
     /// - bloco assinar (`ies bloco assinar`) e extensões `--tipo`/`--processo`:
     ///   `docs/validacao-live/2026-12-13-avanco-capacidades-prod.md`
-    ///   (validado em `pen1`..`pen4`, `ufrj`, `go`; `unb` `NOT_RUN`).
+    ///   (validado em `pen1`..`pen4`, `ufrj`, `go`; `unb` `NOT_RUN`);
+    /// - expansão de `documento criar-relacionada` (`--descricao`, `--observacao`,
+    ///   `--nivel restrito --hipotese-legal`, `--copia-editavel`, `--modelo`):
+    ///   `docs/validacao-live/2026-12-13-avanco-cadastro-catalogos-e-relacionada-prod.md`
+    ///   (validado na UFRJ `FCC`, `unb` `NOT_RUN`).
     fn aprovada_em_treinamento(self) -> bool {
         matches!(
             self,

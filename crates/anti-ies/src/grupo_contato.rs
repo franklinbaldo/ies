@@ -54,7 +54,7 @@ pub(crate) fn acrescentar_menu(
     resposta
 }
 
-fn lista(unidade: &str, grupos: &[Linha]) -> Resposta {
+fn lista(unidade: &str, grupos: &[Linha], indice: usize) -> Resposta {
     let unidade = escapar(unidade);
     let origem_lista = format!("acao_origem={LISTAR}&");
     let voltar = format!("{origem_lista}acao_retorno={LISTAR}&");
@@ -74,15 +74,18 @@ fn lista(unidade: &str, grupos: &[Linha]) -> Resposta {
     );
     let total = grupos.len();
     if total != 0 {
-        let palavra = if total == 1 { "registro" } else { "registros" };
+        let (inicio, fim) = crate::infra_paginacao::intervalo(total, indice);
+        let tamanho = fim - inicio;
+        let legenda =
+            crate::infra_paginacao::legenda("Lista de Grupos de Contatos.", total, inicio, fim);
         write!(
             html,
             r#"<table summary="Tabela de Grupos de Contatos.">
-            <caption>Lista de Grupos de Contatos. ({total} {palavra}):</caption>
+            <caption>{legenda}</caption>
             <tr><th></th><th>Nome</th><th>Ações</th></tr>"#
         )
         .expect("String");
-        for grupo in grupos {
+        for grupo in &grupos[inicio..fim] {
             let id = escapar(&grupo.id);
             let nome = escapar(&grupo.nome);
             let consulta = escapar(&url(CONSULTAR, &format!("{voltar}id_grupo_contato={id}&")));
@@ -93,14 +96,15 @@ fn lista(unidade: &str, grupos: &[Linha]) -> Resposta {
                 <a href="#ID-{id}" onclick="acaoExcluir('{id}','Grupo de Contatos');">Excluir</a></td></tr>"##)
                 .expect("String");
         }
-        let ids = ids(grupos);
+        let ids = ids(&grupos[inicio..fim]);
         write!(html, r#"</table></div>
-            <input type="hidden" id="hdnInfraNroItens" name="hdnInfraNroItens" value="{total}">
+            <input type="hidden" id="hdnInfraNroItens" name="hdnInfraNroItens" value="{tamanho}">
             <input type="hidden" id="hdnInfraItemId" name="hdnInfraItemId" value="">
             <input type="hidden" id="hdnInfraItens" name="hdnInfraItens" value="{ids}">
             <input type="hidden" id="hdnInfraItensHash" name="hdnInfraItensHash" value="{INFRA_HASH}">
             <input type="hidden" id="hdnInfraItensSelecionados" name="hdnInfraItensSelecionados" value="">"#)
             .expect("String");
+        crate::infra_paginacao::controles(&mut html, total, indice);
     } else {
         html.push_str("</div>");
     }
@@ -180,9 +184,9 @@ fn operacao<'a>(metodo: &str, alvo: &'a str) -> Option<Operacao<'a>> {
         return None;
     }
     match (metodo, campo("acao")?, campo("acao_origem"), pares.len()) {
-        ("GET", LISTAR, None, 4) | ("GET", LISTAR, Some(EXCLUIR | LISTAR | ALTERAR), 5) => {
-            Some(Operacao::Listar)
-        }
+        ("GET", LISTAR, None, 4)
+        | ("GET", LISTAR, Some(EXCLUIR | LISTAR | ALTERAR), 5)
+        | ("POST", LISTAR, Some(LISTAR), 5) => Some(Operacao::Listar),
         ("GET", CONSULTAR, Some(LISTAR), 7) if campo("acao_retorno") == Some(LISTAR) => Some(
             Operacao::Consultar(campo("id_grupo_contato").filter(|id| decimal(id))?),
         ),
@@ -206,11 +210,24 @@ fn selecao<'a>(corpo: &'a str, grupos: &[Linha]) -> Option<&'a str> {
     let pares = pares(corpo)?;
     let campo = |chave| campo_unico(&pares, chave);
     let id = campo("hdnInfraItemId").filter(|id| decimal(id))?;
-    let total = grupos.len().to_string();
-    (pares.len() == 7
-        && campo("hdnInfraTipoPagina") == Some("1")
-        && campo("hdnInfraNroItens") == Some(total.as_str())
-        && decodificar_formulario(campo("hdnInfraItens")?)? == ids(grupos)
+    let total = grupos.len();
+    let pagina_grupos = if total <= crate::infra_paginacao::TAMANHO_PAGINA {
+        if pares.len() != 7 {
+            return None;
+        }
+        grupos
+    } else {
+        if pares.len() != 8 {
+            return None;
+        }
+        let indice = campo("hdnInfraPaginaAtual")?.parse::<usize>().ok()?;
+        let (inicio, fim) = crate::infra_paginacao::intervalo(total, indice);
+        &grupos[inicio..fim]
+    };
+    let n = pagina_grupos.len().to_string();
+    (campo("hdnInfraTipoPagina") == Some("1")
+        && campo("hdnInfraNroItens") == Some(n.as_str())
+        && decodificar_formulario(campo("hdnInfraItens")?)? == ids(pagina_grupos)
         && campo("hdnInfraItensHash") == Some(INFRA_HASH)
         && campo("hdnInfraItensSelecionados") == Some("")
         && campo("hdnInfraSelecoes") == Some("Infra"))
@@ -255,7 +272,12 @@ pub(crate) fn responder(
         return Resposta::nova(falha);
     };
     let resposta = match operacao {
-        Operacao::Listar => lista(&unidade, &grupos),
+        Operacao::Listar => {
+            match crate::infra_paginacao::pagina_do_pedido(metodo, corpo, grupos.len()) {
+                Some(indice) => lista(&unidade, &grupos, indice),
+                None => return Resposta::nova(Estado::RequisicaoInvalida),
+            }
+        }
         Operacao::FormularioNovo => cadastro::pagina(&unidade, None),
         Operacao::FormularioAlteracao(id) => match grupo_contato::obter(&tx, contexto, id) {
             Ok(Some(grupo)) => cadastro::pagina(&unidade, Some(&grupo)),

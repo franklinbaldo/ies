@@ -14,10 +14,10 @@ use std::path::Path;
 const ORIENTACAO: &str = "Edite o arquivo e, de preferência, siga os estilos que ele já contém.";
 
 #[derive(Serialize)]
-pub(super) struct CopiaEditavel {
-    pub(super) arquivo: String,
+pub(crate) struct CopiaEditavel {
+    pub(crate) arquivo: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) orientacao: Option<&'static str>,
+    pub(crate) orientacao: Option<&'static str>,
 }
 
 #[derive(Debug, thiserror::Error)]

@@ -240,6 +240,7 @@ fn campos(form: crate::tela_html::Elemento<'_>) -> anyhow::Result<CamposDoDetalh
     })
 }
 
+#[cfg(test)]
 fn obter_via<R: Read>(
     url_controle: &str,
     origem: &str,
@@ -279,20 +280,60 @@ fn obter_via<R: Read>(
     })
 }
 
+fn obter_completo_via<V: crate::visao_do_controle::EnvioDoControle>(
+    url_controle: &str,
+    origem: &str,
+    cookie: &CookieDaSessao,
+    unidade: Option<&str>,
+    id: &str,
+    colheita: &Colheita<'_>,
+    envio: &mut V,
+) -> anyhow::Result<Detalhe> {
+    let instalacao = Instalacao::interpretar(origem).context("Origem do SEI não reconhecida")?;
+    if let Some(detalhe) = tentar_oferta(
+        url_controle,
+        &instalacao,
+        cookie,
+        unidade,
+        id,
+        colheita,
+        |url, c| envio.get(url, c),
+    )? {
+        return Ok(detalhe);
+    }
+    let catalogo =
+        super::catalogo_completo_via(url_controle, origem, cookie, unidade, colheita, envio)?;
+    let item = catalogo
+        .lista
+        .itens
+        .iter()
+        .find(|item| item.id == id)
+        .context("O ID do texto padrão não consta do catálogo da unidade ativa")?;
+    let url = link_do_texto(&catalogo, item)?;
+    let html = transporte::decodificar_resposta(envio.get(&url, cookie.valor()?)?)?;
+    Ok(Detalhe {
+        conteudo_html: conteudo(&html, &catalogo, item)?,
+        unidade: catalogo.lista.unidade.clone(),
+        id: item.id.clone(),
+        nome: item.nome.clone(),
+        descricao: item.descricao.clone(),
+    })
+}
+
 pub(crate) fn executar(unidade: Option<&str>, json: bool, id: &str) -> anyhow::Result<()> {
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
     let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
     let colheita = Colheita::das_referencias(&indice, &sessao);
-    let resultado = obter_via(
+    let resultado = obter_completo_via(
         sessao.url_do_controle(),
         sessao.origem(),
         sessao.cookie(),
         unidade,
         id,
         &colheita,
-        transporte::get_https,
+        &mut crate::visao_do_controle::EnvioHttps,
     )?;
     if json {
         println!("{}", serde_json::to_string(&resultado)?);

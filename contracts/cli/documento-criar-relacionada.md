@@ -1,62 +1,46 @@
 ---
 type: CommandContract
-title: Criar documento relacionado a uma publicação
+title: Criar documento relacionado a documento publicado
 operation: documento.criar_relacionada
-command: ies documento criar-relacionada NUMERO --processo NUP [--confirmar]
+command: ies documento criar-relacionada NUMERO --processo NUP [--descricao TEXTO] [--numero TEXTO] [--nome-arvore TEXTO] [--observacao TEXTO] [--nivel publico|restrito] [--hipotese-legal ID#NOME] [--texto-padrao NOME | --modelo NUMERO] [--copia-editavel PASTA] [--confirmar]
 effect: write
-implementation: partial
+implementation: complete
 ---
 
-# Criar documento relacionado a uma publicação
+# Criar documento relacionado a documento publicado
 
-Informe o número SEI do documento publicado e o NUP do processo.
-Use a prévia para conferir o tipo e a descrição que o cadastro oferece.
-A CLI exige que o processo esteja aberto na unidade ativa e que o SEI
-ofereça **Gerar Documento Relacionado** na barra do documento informado.
+Abre o processo pela via de escrita na unidade ativa e verifica que o documento
+de origem está publicado na árvore com link para `publicacao_gerar_relacionada`.
+Sem link publicado na árvore do documento de origem, recusa antes de abrir o
+formulário de geração.
 
-```sh
-ies --json documento criar-relacionada 1000001 --processo 00001.000001/2026-01
-```
+A prévia abre o formulário publicado e valida tipo, controles de nível, campos
+extras solicitados (`--numero`, `--nome-arvore`, `--observacao`), hipótese legal
+via AJAX (`--nivel restrito --hipotese-legal ID#NOME`) e texto inicial
+(`--texto-padrao NOME` via `texto_padrao_auto_completar` ou `--modelo NUMERO`
+via `txtProtocoloDocumentoTextoBase`), sem enviar o POST criador. Em telas que
+não declaram autocomplete de texto padrão para criação relacionada, `--texto-padrao`
+é recusado com `AutocompletarNaoDeclarado` antes de qualquer gravação.
 
-O cadastro observado oferece nível público e texto inicial **Nenhum**.
-A CLI preserva a descrição apresentada no cadastro. A prévia abre o
-cadastro com GET e retorna `confirmado: false` e `numero_sei: null`.
-`numero_documento_origem` identifica o documento publicado.
+Combinações inválidas (`--hipotese-legal` sem `--nivel restrito`, `--nivel restrito`
+sem `--hipotese-legal` na confirmação, `--nivel sigiloso`, ou `--texto-padrao`
+com `--modelo`) são recusadas antes de qualquer requisição de rede.
 
-Use `--confirmar` para enviar um único POST. A CLI confere o
-redirecionamento e relê o processo. A confirmação exige um novo documento
-do tipo oferecido e a preservação dos documentos anteriores. Se houver
-falha, consulte a árvore antes de repetir a operação.
+Com `--confirmar`, deriva e envia um único POST `publicacao_gerar_relacionada`,
+relê a árvore do processo para comprovar o novo documento (`numero_sei`, unicidade
+e preservação dos anteriores; quando `--numero` ou `--nome-arvore` são informados,
+confere a presença no rótulo publicado da árvore) e, com `--copia-editavel PASTA`,
+prepara a cópia editável HTML privada após a confirmação.
 
-## Evidência
+Uso em produção liberado em `src/origem_de_treinamento.rs` (`Escrita::DocumentoCriarRelacionada`).
+Validado em treinamento e replay offline (`tests/aies_documento_criar_cli/relacionada.rs`) e
+ao vivo na UFRJ (`FCC`, `2026-12-13`, `--descricao`, `--observacao`, `--nivel restrito`,
+`--hipotese-legal`, `--modelo` em prévia e `--copia-editavel`).
 
-Validado ao vivo em 2026-12-12 na `ufrj` (`FCC`, processo
-`99079.901804/2026-29`, documento publicado `0003140` — prévia sem
-escrita em 3 req, `--confirmar` com criação de `0003255` em 5 req,
-releitura independente da árvore e exclusão limpa com `documento excluir
---confirmar`; `pen1`, `pen2`, `pen3`, `pen4` e `go` não possuem documento
-publicado aberto elegível para `publicacao_gerar_relacionada`, e `unb`
-estava inacessível/`NOT_RUN`); uso em produção liberado em
-[origem_de_treinamento.rs](../../src/origem_de_treinamento.rs).
+## Replay focal
 
-A [cassette da UnB](../../cassettes/unb/documento-publicacao-relacionada-unb--d5d4ce4596d1.md)
-preserva a oferta, o formulário, a resposta 302 e a releitura. A gravação
-da resposta permite conferir o destino do POST. A comparação byte a byte
-com o corpo do navegador depende de uma captura futura e fica `NOT_RUN`.
-
-A bancada local usa TLS em loopback para conferir o POST criador e a
-releitura. O SQLite guarda o documento e seu vínculo na mesma transação.
-A origem publicada permanece protegida e a exclusão do documento criado
-remove seu vínculo.
-
-Em Linux, execute o teste da CLI e o teste de persistência com estes comandos.
-
-```sh
-cargo test --locked --test aies_documento_criar_cli relacionada::cli_cria_relacionada_so_do_documento_publicado -- --exact
-cargo test --locked -p iesei publicacao_documento::relacionada::tests::vinculo_e_criacao_tem_o_mesmo_commit -- --exact
-```
-
-Para repetir o cenário da UnB, coloque `todos-sei-cassettes-unb.zip` no
+Use a cassette [UnB](../../cassettes/unb/documento-publicacao-relacionada-unb--d5d4ce4596d1.md)
+ou [UFRJ](../../cassettes/ufrj/documento-publicacao-relacionada-ufrj--3679271ff804.md) no
 diretório referenciado por `IES_ACERVO_CACHE` e execute o replay.
 
 ```sh

@@ -28,6 +28,7 @@ mod grupo_email;
 mod grupo_envio;
 mod grupos_acompanhamento;
 mod grupos_bloco;
+mod infra_paginacao;
 mod lupa_unidades;
 mod marcador_cadastro;
 mod nivel_de_detalhe;
