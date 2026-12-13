@@ -121,9 +121,9 @@ pub(crate) fn responder(
             else {
                 return Resposta::nova(Estado::RequisicaoInvalida);
             };
-            if let Err(estado) =
-                crate::documentos::trabalho::validar_texto_inicial(corpo, banco, instalacao, cenario)
-            {
+            if let Err(estado) = crate::documentos::trabalho::validar_texto_inicial(
+                corpo, banco, instalacao, cenario,
+            ) {
                 return Resposta::nova(estado);
             }
             match crate::documento_cancelar::estado(
@@ -156,8 +156,8 @@ pub(crate) fn responder(
                     {
                         return Resposta::nova(Estado::DadosInsuficientes);
                     }
-                    let nome_na_arvore = campo_formulario_unico(corpo, "txtNomeArvore")
-                        .unwrap_or_default();
+                    let nome_na_arvore =
+                        campo_formulario_unico(corpo, "txtNomeArvore").unwrap_or_default();
                     let observacoes = campo_formulario_unico(corpo, "txaObservacoes")
                         .unwrap_or_default()
                         .replace("\r\n", "\n");

@@ -1,7 +1,5 @@
 //! Criação pelo cadastro publicado no nó de um documento já publicado.
-use super::campos_extras::{
-    CamposExtrasCriacao, derivar_submissao_criacao, validar_campos_extras,
-};
+use super::campos_extras::{CamposExtrasCriacao, derivar_submissao_criacao, validar_campos_extras};
 use super::confirmacao::{FotoDaCriacao, postar_e_verificar_com};
 use super::fluxo::validar_nivel_de_confirmacao;
 use super::{cadastro_oferece_salvar, conferir_cadastro, fluxo::CADASTRAR};
@@ -18,8 +16,7 @@ use crate::pagina_do_controle::codificacao_da_tela;
 use crate::processo_concluir::escrita::{Contador, leitura, obter_tela, siglas_abertas};
 use crate::processo_concluir_cli::com_sessao;
 use crate::processo_obter::{
-    ArvoreDoLote, abrir_para_escrever, reler_arvore_publicada,
-    reler_arvore_publicada_com_unidade,
+    ArvoreDoLote, abrir_para_escrever, reler_arvore_publicada, reler_arvore_publicada_com_unidade,
 };
 use crate::tela_html::{Elemento, HtmlServido, arvore};
 use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
@@ -150,9 +147,12 @@ fn validar_cadastro_relacionada(
             && !campo_descricao.presente("disabled"),
         "Descrição inválida no cadastro."
     );
-    let descricao_efetiva = descricao
-        .map(str::to_owned)
-        .unwrap_or_else(|| campo_descricao.atributo("value").unwrap_or_default().to_owned());
+    let descricao_efetiva = descricao.map(str::to_owned).unwrap_or_else(|| {
+        campo_descricao
+            .atributo("value")
+            .unwrap_or_default()
+            .to_owned()
+    });
     let nivel_efetivo = nivel.unwrap_or(NivelDeAcesso::Publico);
     conferir_cadastro(html, &tipo, Some(&descricao_efetiva), Some(nivel_efetivo))?;
     ensure!(
@@ -245,7 +245,10 @@ fn submissao_completa(
     modelo: Option<&str>,
     extras: CamposExtrasCriacao<'_>,
 ) -> Result<SubmissaoDerivada, ErroSubmissaoFormulario> {
-    if extras.vazio() && nivel == NivelDeAcesso::Publico && texto_padrao.is_none() && modelo.is_none()
+    if extras.vazio()
+        && nivel == NivelDeAcesso::Publico
+        && texto_padrao.is_none()
+        && modelo.is_none()
     {
         return derivar_submissao(
             &OPERACAO,
@@ -384,8 +387,7 @@ pub(crate) fn tentar_criar_relacionada(cli: &Cli) -> Option<anyhow::Result<()>> 
             texto_padrao.is_none() && modelo.is_none(),
         )?;
         validar_campos_extras(&html, extras)?;
-        let codificacao =
-            codificacao_da_tela(&mime).context("Codificação do cadastro ausente.")?;
+        let codificacao = codificacao_da_tela(&mime).context("Codificação do cadastro ausente.")?;
         let tela = TelaServida {
             url: &url,
             html: &html,
@@ -456,8 +458,7 @@ pub(crate) fn tentar_criar_relacionada(cli: &Cli) -> Option<anyhow::Result<()>> 
                             return Ok(FotoDaCriacao::da_arvore(&depois));
                         }
                     }
-                    let (depois, novas_acoes) =
-                        abrir_para_escrever(sessao, &pedido, indice, rede)?;
+                    let (depois, novas_acoes) = abrir_para_escrever(sessao, &pedido, indice, rede)?;
                     arvore_depois = Some(ArvoreDoLote {
                         nup: depois.arvore.processo.nup.clone(),
                         id_procedimento: depois.arvore.processo.id.clone(),

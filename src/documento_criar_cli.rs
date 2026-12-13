@@ -26,11 +26,13 @@ pub(crate) fn preparar_copia_editavel(
     envio: &mut impl crate::processo_obter::EnvioDoProcesso,
     arvore: &crate::processo_obter::ArvoreDoLote,
 ) -> anyhow::Result<CopiaEditavel> {
-    copia_editavel::preparar(pasta, numero_sei, nup, sessao, indice, envio, arvore).map_err(|erro| {
-        anyhow::Error::from(erro).context(CriadoSemCopia {
-            numero_sei: numero_sei.to_owned(),
-        })
-    })
+    copia_editavel::preparar(pasta, numero_sei, nup, sessao, indice, envio, arvore).map_err(
+        |erro| {
+            anyhow::Error::from(erro).context(CriadoSemCopia {
+                numero_sei: numero_sei.to_owned(),
+            })
+        },
+    )
 }
 
 pub(crate) fn tentar_criar(cli: &Cli) -> Option<anyhow::Result<()>> {
