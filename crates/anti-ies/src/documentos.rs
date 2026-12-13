@@ -1,7 +1,7 @@
 //! Rotas de navegação e criação de documento no anti-IES (#246).
 //! Modelo local sintético; HTML vem de SQLite, jamais de uma cassette congelada.
 pub(crate) mod hipotese;
-mod trabalho;
+pub(crate) mod trabalho;
 use super::{Estado, Resposta, eh_controlador_sei, escapar, parametro_unico};
 use iesei::documentos_simulados::{self as modelo, ErroDocumentosSimulados};
 use iesei::instalacao::Instalacao;
@@ -225,8 +225,7 @@ pub(crate) fn cadastro(
             ),
             format!(
                 "<input type='hidden' name='hdnIdDocumento' value='{documento}'>\
-                     <input type='hidden' name='hdnIdProcedimento' value='{id}'>\
-                     <input type='radio' id='optNenhum' name='rdoTextoInicial' value='N' checked>"
+                 <input type='hidden' name='hdnIdProcedimento' value='{id}'>"
             ),
             " checked",
         )
@@ -244,22 +243,18 @@ pub(crate) fn cadastro(
          function submeter() {{ document.getElementById('hdnFlagDocumentoCadastro').value='2';\
          document.getElementById('frmDocumentoCadastro').submit(); }}</script></head><body>\
          <label id='lblSerieTitulo'>{}</label>\
-         <form id='frmDocumentoCadastro' method='post' \
-         action='{}'>\
+         <form id='frmDocumentoCadastro' method='post' action='{}'>\
          <input type='hidden' name='hdnIdSerie' value='{id_serie}'>\
          <input type='hidden' id='hdnFlagDocumentoCadastro' name='hdnFlagDocumentoCadastro' value='1'>\
          <input type='radio' id='optPublico' name='rdoNivelAcesso' value='0'{nivel_padrao}>\
          <input type='text' id='txtDescricao' name='txtDescricao'>\
          <input type='text' id='txtNumero' name='txtNumero' maxlength='50'>\
          <input type='text' id='txtNomeArvore' name='txtNomeArvore' maxlength='50'>\
-         <textarea id='txaObservacoes' name='txaObservacoes'></textarea>\
-         {campos}</form><button type='button' id='btnSalvar' name='btnSalvar' onclick='confirmarDados()'>Salvar</button></body></html>",
+         <textarea id='txaObservacoes' name='txaObservacoes'></textarea>{campos}</form>\
+         <button type='button' id='btnSalvar' name='btnSalvar' onclick='confirmarDados()'>Salvar</button></body></html>",
         escapar(&tipo.nome),
         escapar(&action),
     ));
-    if id_documento_origem.is_some() {
-        return resposta;
-    }
     resposta.corpo =
         resposta
             .corpo
@@ -292,6 +287,12 @@ pub(crate) fn cadastro(
             "<script>\nobjAutoCompletarTextoPadrao = new infraAjaxAutoCompletar('hdnIdTextoPadrao','txtTextoPadrao','controlador_ajax.php?acao_ajax=texto_padrao_auto_completar&infra_sistema=100000100&infra_unidade_atual=110000001&infra_hash={hash}');\n</script></head>"
         );
         resposta.corpo = resposta.corpo.replacen("</head>", &script, 1);
+    } else if id_documento_origem.is_some() {
+        resposta.corpo = resposta.corpo.replacen(
+            "</form>",
+            "<input type='radio' id='optNenhum' name='rdoTextoInicial' value='N' checked></form>",
+            1,
+        );
     }
     resposta
 }
@@ -387,8 +388,7 @@ pub(crate) fn atender(
         ("procedimento_visualizar", "GET") => pagina_da_arvore(banco, origem, cenario, id),
         ("documento_escolher_tipo", "GET") => pagina_da_lista(banco, origem, cenario, id, false),
         ("documento_escolher_tipo", "POST") => {
-            // Um filtro T pede a lista inteira; a escolha de série continua
-            // sendo uma operação de navegação diferente da criação.
+            // Filtro T pede a lista inteira sem gravar no SQLite.
             let filtro_presente = corpo
                 .split('&')
                 .filter_map(|campo| campo.split_once('='))

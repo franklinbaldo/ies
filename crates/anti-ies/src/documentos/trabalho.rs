@@ -54,7 +54,7 @@ pub(super) fn pagina_do_processo(
     Resposta::html(html)
 }
 
-pub(super) fn validar_texto_inicial(
+pub(crate) fn validar_texto_inicial(
     corpo: &str,
     banco: &Connection,
     origem: &Instalacao,
