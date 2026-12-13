@@ -70,6 +70,75 @@ pub(in crate::bloco_cli) fn derivar_restauracao_padrao_tipada(
     derivar_estados(instalacao, tela, tipo, unidade, false)
 }
 
+pub(in crate::bloco_cli) fn derivar_estados_ativos_tipado(
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    tipo: TipoBloco,
+    unidade: &str,
+) -> anyhow::Result<SubmissaoDerivada> {
+    anyhow::ensure!(
+        escopo_sem_filtros_extras(tela.html),
+        FalhaLeitura::NaoConfirmado
+    );
+    derivar_estados(instalacao, tela, tipo, unidade, false)
+}
+
+fn escopo_sem_filtros_extras(html: &crate::tela_html::HtmlServido) -> bool {
+    let dom = arvore(html);
+    let mut forms = dom.com_id("frmBlocoLista");
+    let Some(form) = forms.next() else {
+        return false;
+    };
+    if form.nome() != "form" || forms.next().is_some() {
+        return false;
+    }
+    let controle = |nome: &str| {
+        let mut nos = form
+            .descendentes()
+            .filter(|no| no.atributo("name") == Some(nome));
+        let no = nos.next()?;
+        (nos.next().is_none() && !no.presente("disabled")).then_some(no)
+    };
+    let select_vazio = |nome: &str| {
+        controle(nome).is_some_and(|no| {
+            if no.nome() != "select" || no.presente("multiple") {
+                return false;
+            }
+            let mut selecionadas = no.elementos("option").filter(|o| o.presente("selected"));
+            selecionadas
+                .next()
+                .is_some_and(|o| o.atributo("value") == Some("") && !o.presente("disabled"))
+                && selecionadas.next().is_none()
+        })
+    };
+    let valor = |nome: &str, esperado: &str| {
+        controle(nome).is_some_and(|no| {
+            no.nome() == "input"
+                && no.atributo("type") != Some("checkbox")
+                && no.atributo("value") == Some(esperado)
+        })
+    };
+    select_vazio("selGrupoBloco")
+        && select_vazio("selUnidadeGeradora")
+        && valor("txtPalavrasPesquisaBloco", "")
+        && valor("hdnMeusBlocos", "T")
+        && [
+            ("chkSinPrioridade", false),
+            ("chkSinRevisao", false),
+            ("chkSinComentario", false),
+            ("chkSinEstadoDisponibilizado", false),
+            ("chkSinEstadoConcluido", false),
+        ]
+        .into_iter()
+        .all(|(nome, marcado)| {
+            controle(nome).is_some_and(|no| {
+                no.nome() == "input"
+                    && no.atributo("type") == Some("checkbox")
+                    && no.presente("checked") == marcado
+            })
+        })
+}
+
 fn derivar_estados(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,

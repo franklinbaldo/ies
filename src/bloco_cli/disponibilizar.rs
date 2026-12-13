@@ -108,6 +108,7 @@ fn efeito_incerto() -> anyhow::Error {
 struct Observado {
     foto: Foto,
     submissao: Option<SubmissaoDerivada>,
+    filtro_ampliado: bool,
 }
 
 fn observar<V: EnvioDoControle>(
@@ -119,13 +120,51 @@ fn observar<V: EnvioDoControle>(
     inicial: bool,
 ) -> anyhow::Result<Observado> {
     let (unidade, lista_aberta) = abertura.lista(tipo, esperada)?;
-    let url_lista = lista_aberta.tela.url.clone();
-    let html_lista = lista_aberta.tela.html.clone();
+    let mut url_lista = lista_aberta.tela.url.clone();
+    let mut html_lista = lista_aberta.tela.html.clone();
     let mime_lista = lista_aberta.tela.mime.clone();
-    let lista = lista_aberta.lista;
+    let mut lista = lista_aberta.lista;
     let instalacao = lista_aberta.tela.instalacao;
     let sintetico = super::acao_inline::sintetico(&instalacao);
     let cookie = abertura.sessao.cookie().valor()?;
+    let mut filtro_ampliado = false;
+    if !inicial
+        && !sintetico
+        && !lista
+            .lista
+            .itens
+            .iter()
+            .any(|b| b.numero.parse::<u64>() == Ok(alvo))
+        && let Some(codificacao) = crate::pagina_do_controle::codificacao_da_tela(&mime_lista)
+        && let Ok(filtro) = super::concluir::filtro::derivar_estados_ativos_tipado(
+            &instalacao,
+            &TelaServida {
+                url: &url_lista,
+                html: &html_lista,
+                codificacao,
+            },
+            tipo,
+            &unidade,
+        )
+    {
+        let url_filtro = filtro.url().to_owned();
+        let resposta = enviar_submissao_via(filtro, abertura.sessao.cookie(), |s, c| {
+            abertura.envio.post(s, c)
+        })?;
+        let RespostaDoEnvio::Html(filtrada) = resposta else {
+            return Err(FalhaLeitura::NaoConfirmado.into());
+        };
+        let dom_f = arvore(&filtrada);
+        let pub_u = crate::controle_contexto::unidade_html(&dom_f).map_err(FalhaLeitura::from)?;
+        anyhow::ensure!(
+            pub_u.as_deref().is_none_or(|u| u == unidade),
+            FalhaLeitura::UnidadeInesperada
+        );
+        lista = crate::bloco::ler_lista(&filtrada, tipo).map_err(FalhaLeitura::from)?;
+        html_lista = filtrada;
+        url_lista = url_filtro;
+        filtro_ampliado = true;
+    }
     let numero = selecionar(&lista.lista, alvo)?;
     anyhow::ensure!(lexical.is_none_or(|n| n == numero), "IdentidadeDoBloco");
     if inicial {
@@ -223,6 +262,7 @@ fn observar<V: EnvioDoControle>(
             detalhe,
         },
         submissao,
+        filtro_ampliado,
     })
 }
 
@@ -267,6 +307,7 @@ fn executar_via<V: EnvioDoControle>(
     let Observado {
         foto: mut esperada,
         submissao,
+        ..
     } = observar(
         Abertura::nova(sessao, colheita, envio),
         unidade,
@@ -322,7 +363,21 @@ fn executar_via<V: EnvioDoControle>(
         if !sintetico {
             esperada.cadastro = None;
         }
-        if !location_ok || depois.foto != esperada {
+        let foto_ok = if depois.filtro_ampliado {
+            depois.foto.unidade == esperada.unidade
+                && depois.foto.cadastro == esperada.cadastro
+                && depois.foto.detalhe == esperada.detalhe
+                && depois.foto.lista.tipo == esperada.lista.tipo
+                && depois.foto.lista.total_declarado >= esperada.lista.total_declarado
+                && esperada
+                    .lista
+                    .itens
+                    .iter()
+                    .all(|e| depois.foto.lista.itens.contains(e))
+        } else {
+            depois.foto == esperada
+        };
+        if !location_ok || !foto_ok {
             return Err(efeito_incerto());
         }
     }
@@ -378,3 +433,5 @@ pub(super) fn executar(
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_filtro;
