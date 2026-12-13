@@ -10,11 +10,11 @@ source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 
 # Processos sobrestados da unidade
 
-Para consultar os processos sobrestados na unidade ativa, execute `ies unidade sobrestados`. O comando também aceita `listar-sobrestados`. Para conferir a unidade antes da consulta, use `ies --unidade SIGLA unidade sobrestados`.
+Para consultar os processos sobrestados na unidade ativa, execute `ies unidade sobrestados [--pagina N]`. O comando também aceita `listar-sobrestados` e `--pagina N` (1-based, padrão `1`). Para conferir a unidade antes da consulta, use `ies --unidade SIGLA unidade sobrestados`.
 
 Com sessão válida, o comando segue em um GET o link de **Processos
 Sobrestados** guardado para a instalação, sessão e unidade. Sem o link,
-abre o Controle e lê a oferta atual, em dois GETs. A lista confirma a
+abre o Controle e lê a oferta atual, em dois GETs. Quando `--pagina N` (`N > 1`) é informada e o seletor ou seta da tela inicial oferece a página solicitada, a CLI envia um único POST no formulário `frmProcedimentoSobrestar` (`hdnInfraPaginaAtual = N - 1`). A lista confirma a
 unidade nos dois caminhos. Se a sessão vencer, a leitura segue a política
 de relogin. Se a própria CLI renovar a sessão e a lista ainda não estiver
 no índice, ela usa a tela do Controle carregada pelo login. Quando a lista
@@ -23,7 +23,7 @@ indexada for recusada e houver recuperação, a CLI consulta o Controle novament
 
 Com `--json`, a resposta inclui `unidade`, `origem`, `requisicoes`, `total_declarado`, `total_observado` e `sobrestados`. Cada processo traz `id`, `numero`, `usuario`, `data_sobrestamento`, `motivo` e `vinculacao`. A data mantém a forma publicada pelo SEI. Uma vinculação identificada contém `id` e `numero`. Uma célula sem vínculo identificado resulta em `null`.
 
-Quando a tela comprova lista vazia, os totais são zero e `sobrestados` é `[]`. A chave `faixa_observada` aparece para lista não vazia e informa o intervalo da página inteira. A CLI recusa paginação, unidade divergente, total incoerente e tela sem prova de lista ou zero. A falha sai com código 1 e sem resultado em `stdout`.
+Quando a tela comprova lista vazia, os totais são zero e `sobrestados` é `[]`. A chave `faixa_observada` aparece para lista não vazia e informa o intervalo da página observada (`inicio` e `fim`). A CLI recusa página inexistente ou não oferecida (`PaginaNaoOferecida`), paginação inconsistente (`PaginacaoNaoSuportada`), unidade divergente, total incoerente e tela sem prova de lista ou zero. A falha sai com código 1 e sem resultado em `stdout`.
 
 Os roteiros públicos das sete instalações registram listas em uma página ou vazias. [Evidência por instalação](../evidencias/unidade-listar_sobrestados.md).
 

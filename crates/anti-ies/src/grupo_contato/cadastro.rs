@@ -67,7 +67,7 @@ pub(super) fn pagina(unidade: &str, grupo: Option<&Grupo>) -> Resposta {
     ))
 }
 
-fn dados<'a>(corpo: &'a str, botao: &str) -> Option<(&'a str, String, String, Membro)> {
+fn dados<'a>(corpo: &'a str, botao: &str) -> Option<(&'a str, String, String, Vec<Membro>)> {
     let pares = pares(corpo)?;
     let campo = |chave| campo_unico(&pares, chave);
     if pares.len() != 8
@@ -84,19 +84,23 @@ fn dados<'a>(corpo: &'a str, botao: &str) -> Option<(&'a str, String, String, Me
     if !grupo_contato::descricao_valida(&descricao) {
         return None;
     }
-    let contato = decodificar_formulario(campo("hdnContatos")?)?;
-    let (id, rotulo) = contato.split_once('±')?;
-    CONTATOS_RI1225.contains(&(id, rotulo)).then(|| {
-        (
-            grupo,
-            nome,
-            descricao,
-            Membro {
-                id: id.to_owned(),
-                nome: rotulo.to_owned(),
-            },
-        )
-    })
+    let contatos = decodificar_formulario(campo("hdnContatos")?)?;
+    if contatos.is_empty() {
+        return None;
+    }
+    let mut ids = std::collections::HashSet::new();
+    let mut membros = Vec::new();
+    for item in contatos.split('¥') {
+        let (id, rotulo) = item.split_once('±')?;
+        if !CONTATOS_RI1225.contains(&(id, rotulo)) || !ids.insert(id) {
+            return None;
+        }
+        membros.push(Membro {
+            id: id.to_owned(),
+            nome: rotulo.to_owned(),
+        });
+    }
+    (!membros.is_empty()).then_some((grupo, nome, descricao, membros))
 }
 
 pub(super) fn criar(
@@ -104,13 +108,13 @@ pub(super) fn criar(
     contexto: Escopo<'_>,
     corpo: &str,
 ) -> Result<Resposta, Estado> {
-    let ("", nome, descricao, membro) = dados(corpo, "sbmCadastrarGrupoContato")
+    let ("", nome, descricao, membros) = dados(corpo, "sbmCadastrarGrupoContato")
         .filter(|(_, nome, _, _)| grupo_contato::nome_valido(nome))
         .ok_or(Estado::RequisicaoInvalida)?
     else {
         return Err(Estado::RequisicaoInvalida);
     };
-    let id = grupo_contato::criar(tx, contexto, &nome, &descricao, membro)
+    let id = grupo_contato::criar_varios(tx, contexto, &nome, &descricao, &membros)
         .map_err(|_| Estado::DadosInsuficientes)?;
     let destino = url(
         LISTAR,
@@ -124,9 +128,10 @@ pub(super) fn alterar(
     contexto: Escopo<'_>,
     corpo: &str,
 ) -> Result<Resposta, Estado> {
-    let (id, nome, descricao, membro) =
-        dados(corpo, "sbmAlterarGrupoContato").ok_or(Estado::RequisicaoInvalida)?;
-    match grupo_contato::alterar(tx, contexto, id, &nome, &descricao, &membro) {
+    let (id, nome, descricao, membros) = dados(corpo, "sbmAlterarGrupoContato")
+        .filter(|(_, nome, _, _)| grupo_contato::nome_valido(nome))
+        .ok_or(Estado::RequisicaoInvalida)?;
+    match grupo_contato::alterar_varios(tx, contexto, id, &nome, &descricao, &membros) {
         Ok(true) => {
             let destino = url(LISTAR, &format!("acao_origem={ALTERAR}&"));
             Ok(Resposta::redirecionar(format!("{destino}#ID-{id}")))

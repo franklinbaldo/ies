@@ -63,6 +63,8 @@ enum ErroLista {
     UnidadeDivergente,
     TabelaOuVazioNaoConfirmados,
     PaginacaoNaoSuportada,
+    PaginaNaoOferecida,
+    Submissao(#[from] crate::formulario_web::ErroSubmissaoFormulario),
     CabecalhoNaoReconhecido,
     LegendaAusenteOuAmbigua,
     Legenda(#[from] ErroLegenda),
@@ -71,12 +73,82 @@ enum ErroLista {
     ProcessoRepetido,
 }
 
+const PAGINA_OCULTA: &str = "hdnInfraPaginaAtual";
+const SELETORES_PAGINA: [&str; 2] = ["selInfraPaginacaoSuperior", "selInfraPaginacaoInferior"];
+
+const PAGINAR: crate::formulario_web::OperacaoDeFormulario =
+    crate::formulario_web::OperacaoDeFormulario {
+        acao: ACAO,
+        formulario: FORMULARIO,
+        envio: crate::formulario_web::EnvioDoFormulario::SubmitPorScript,
+        campos_ocultos_exigidos: &[PAGINA_OCULTA],
+        campos_ocultos_reescritos: &[PAGINA_OCULTA],
+        campos_usuario: &[],
+        resultado: crate::formulario_web::ResultadoDoEnvio::ConferidoPorLeituraPosterior,
+        unidade: crate::formulario_web::ConferenciaDaUnidade::NaTelaDoFormulario,
+        efeito: crate::formulario_web::EfeitoAvaliado::AlteraEstadoDaSessao {
+            o_que: crate::formulario_web::EstadoDeSessao::PaginaOuFiltroLembrado,
+        },
+    };
+
 fn unico<'a>(mut elementos: impl Iterator<Item = Elemento<'a>>) -> Option<Elemento<'a>> {
     let elemento = elementos.next()?;
     elementos.next().is_none().then_some(elemento)
 }
 
+fn script_corresponde(no: Elemento<'_>, atributo: &str, esperado: &str) -> bool {
+    no.atributo(atributo).is_some_and(|valor| {
+        valor
+            .chars()
+            .filter(|c| !c.is_ascii_whitespace())
+            .eq(esperado.chars())
+    })
+}
+
+fn destino_direto(form: Elemento<'_>, destino: usize) -> bool {
+    let valor = destino.to_string();
+    SELETORES_PAGINA.iter().any(|id| {
+        form.com_id(id).any(|no| {
+            no.nome() == "select"
+                && script_corresponde(
+                    no,
+                    "onchange",
+                    "infraAcaoPaginar('=',this.value,'Infra',null);",
+                )
+                && no
+                    .elementos("option")
+                    .filter(|opcao| {
+                        opcao.atributo("value") == Some(valor.as_str())
+                            && !opcao.presente("disabled")
+                    })
+                    .count()
+                    == 1
+        })
+    })
+}
+
+fn seta_proxima(form: Elemento<'_>) -> bool {
+    ["Superior", "Inferior"].into_iter().any(|sufixo| {
+        form.com_id(&format!("lnkInfraProximaPagina{sufixo}"))
+            .any(|no| {
+                no.nome() == "a"
+                    && script_corresponde(no, "onclick", "infraAcaoPaginar('+',0,'Infra',null);")
+            })
+    })
+}
+
 fn ler(html: &HtmlServido, unidade: &str) -> Result<Lista, ErroLista> {
+    ler_pagina(html, unidade, 1)
+}
+
+fn ler_pagina(
+    html: &HtmlServido,
+    unidade: &str,
+    pagina_esperada: usize,
+) -> Result<Lista, ErroLista> {
+    let Some(indice_esperado) = pagina_esperada.checked_sub(1) else {
+        return Err(ErroLista::PaginacaoNaoSuportada);
+    };
     let dom = arvore(html);
     let titulo =
         unico(dom.com_id("divInfraBarraLocalizacao")).filter(|e| e.texto().trim() == TITULO);
@@ -96,21 +168,25 @@ fn ler(html: &HtmlServido, unidade: &str) -> Result<Lista, ErroLista> {
         .and_then(|e| e.atributo("value"))
         .and_then(|v| v.parse::<usize>().ok())
         .ok_or(ErroLista::TabelaOuVazioNaoConfirmados)?;
-    let pagina_inicial = unico(form.com_id("hdnInfraPaginaAtual"))
-        .is_some_and(|e| e.nome() == "input" && e.atributo("value") == Some("0"));
-    let areas_sem_paginacao = [
+    let pagina_atual = unico(form.com_id(PAGINA_OCULTA))
+        .filter(|e| e.nome() == "input")
+        .and_then(|e| e.atributo("value"))
+        .and_then(|v| v.parse::<usize>().ok());
+    if pagina_atual != Some(indice_esperado) {
+        return Err(ErroLista::PaginacaoNaoSuportada);
+    }
+    let areas: Vec<_> = [
         "divInfraAreaPaginacaoSuperior",
         "divInfraAreaPaginacaoInferior",
     ]
     .into_iter()
-    .all(|id| {
-        unico(form.com_id(id)).is_some_and(|e| {
-            e.nome() == "div" && e.filhos().next().is_none() && e.texto().trim().is_empty()
-        })
-    });
-    if !pagina_inicial || !areas_sem_paginacao {
-        return Err(ErroLista::PaginacaoNaoSuportada);
-    }
+    .map(|id| unico(form.com_id(id)).filter(|e| e.nome() == "div"))
+    .collect::<Option<Vec<_>>>()
+    .ok_or(ErroLista::PaginacaoNaoSuportada)?;
+    let areas_vazias = areas
+        .iter()
+        .all(|e| e.filhos().next().is_none() && e.texto().trim().is_empty());
+
     let area = unico(form.com_id(AREA))
         .filter(|e| e.nome() == "div")
         .ok_or(ErroLista::TabelaOuVazioNaoConfirmados)?;
@@ -123,6 +199,9 @@ fn ler(html: &HtmlServido, unidade: &str) -> Result<Lista, ErroLista> {
             || conteudo.atributo("class") == Some("infraLabelTabelaNenhumRegistro"))
         && total_visivel == 0
     {
+        if pagina_esperada != 1 || !areas_vazias {
+            return Err(ErroLista::PaginacaoNaoSuportada);
+        }
         return Ok(Lista {
             total_declarado: 0,
             total_observado: 0,
@@ -133,15 +212,17 @@ fn ler(html: &HtmlServido, unidade: &str) -> Result<Lista, ErroLista> {
     if conteudo.nome() != "table" || conteudo.atributo("summary") != Some("Tabela de Processos.") {
         return Err(ErroLista::TabelaOuVazioNaoConfirmados);
     }
-    ler_tabela(conteudo, total_visivel)
+    ler_tabela(conteudo, total_visivel, pagina_esperada, areas_vazias)
 }
 
-fn ler_tabela(tabela: Elemento<'_>, total_visivel: usize) -> Result<Lista, ErroLista> {
+fn ler_tabela(
+    tabela: Elemento<'_>,
+    total_visivel: usize,
+    pagina_esperada: usize,
+    areas_vazias: bool,
+) -> Result<Lista, ErroLista> {
     let legenda = unico(tabela.elementos("caption")).ok_or(ErroLista::LegendaAusenteOuAmbigua)?;
     let legenda = ler_legenda(&legenda.texto())?;
-    if legenda.faixa.is_some() {
-        return Err(ErroLista::PaginacaoNaoSuportada);
-    }
     let mut linhas = tabela.elementos("tr");
     let cabecalho = linhas.next().ok_or(ErroLista::CabecalhoNaoReconhecido)?;
     if !cabecalho
@@ -153,9 +234,38 @@ fn ler_tabela(tabela: Elemento<'_>, total_visivel: usize) -> Result<Lista, ErroL
     }
     let sobrestados: Vec<_> = linhas.map(ler_linha).collect::<Result<_, _>>()?;
     let total = sobrestados.len();
-    if total == 0 || total != legenda.total || total != total_visivel {
+    if total == 0 || total != total_visivel {
         return Err(ErroLista::ContagemDivergente);
     }
+    if areas_vazias && (legenda.faixa.is_some() || legenda.total != total || pagina_esperada > 1) {
+        return Err(ErroLista::PaginacaoNaoSuportada);
+    }
+    let faixa_observada = match legenda.faixa {
+        Some(faixa) => {
+            if faixa.inicio == 0 || faixa.fim < faixa.inicio || faixa.fim > legenda.total {
+                return Err(ErroLista::PaginacaoNaoSuportada);
+            }
+            if (faixa.fim - faixa.inicio + 1) != total {
+                return Err(ErroLista::ContagemDivergente);
+            }
+            if (pagina_esperada == 1) != (faixa.inicio == 1) {
+                return Err(ErroLista::PaginacaoNaoSuportada);
+            }
+            faixa
+        }
+        None => {
+            if pagina_esperada != 1 {
+                return Err(ErroLista::PaginacaoNaoSuportada);
+            }
+            if total != legenda.total {
+                return Err(ErroLista::ContagemDivergente);
+            }
+            Faixa {
+                inicio: 1,
+                fim: total,
+            }
+        }
+    };
     let mut ids = HashSet::with_capacity(total);
     if !sobrestados
         .iter()
@@ -166,12 +276,35 @@ fn ler_tabela(tabela: Elemento<'_>, total_visivel: usize) -> Result<Lista, ErroL
     Ok(Lista {
         total_declarado: legenda.total,
         total_observado: total,
-        faixa_observada: Some(Faixa {
-            inicio: 1,
-            fim: total,
-        }),
+        faixa_observada: Some(faixa_observada),
         sobrestados,
     })
+}
+
+fn paginar(
+    instalacao: &crate::instalacao::Instalacao,
+    tela: &crate::formulario_web::TelaServida<'_>,
+    unidade: &str,
+    pagina_destino: usize,
+) -> Result<crate::formulario_web::SubmissaoDerivada, ErroLista> {
+    let Some(destino) = pagina_destino.checked_sub(1).filter(|&i| i >= 1) else {
+        return Err(ErroLista::PaginaNaoOferecida);
+    };
+    let dom = arvore(tela.html);
+    let form = unico(dom.com_id(FORMULARIO))
+        .filter(|e| e.nome() == "form")
+        .ok_or(ErroLista::TelaNaoReconhecida)?;
+    if !(destino_direto(form, destino) || (pagina_destino == 2 && seta_proxima(form))) {
+        return Err(ErroLista::PaginaNaoOferecida);
+    }
+    let indice = destino.to_string();
+    Ok(crate::formulario_web::derivar_submissao(
+        &PAGINAR,
+        instalacao,
+        tela,
+        Some(unidade),
+        &[(PAGINA_OCULTA, &indice)],
+    )?)
 }
 
 fn consulta_do_processo(link: Elemento<'_>) -> Option<ConsultaDoControlador<'_>> {

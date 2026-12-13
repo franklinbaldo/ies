@@ -124,7 +124,15 @@ pub(crate) enum UnidadeAcao {
     },
     /// Lista os processos sobrestados na unidade ativa
     #[command(visible_alias = "listar-sobrestados")]
-    Sobrestados,
+    Sobrestados {
+        /// Pede a página N da lista (1-based)
+        #[arg(
+            long,
+            value_name = "N",
+            value_parser = clap::value_parser!(u32).range(1..)
+        )]
+        pagina: Option<u32>,
+    },
     /// Lista os grupos de contatos publicados para a unidade ativa
     #[command(visible_alias = "grupos-contatos")]
     ListarGruposContatos,

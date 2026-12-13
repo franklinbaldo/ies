@@ -108,3 +108,54 @@ fn recusa_menu_de_outra_origem_ou_unidade_antes_do_get_da_lista() {
         assert!(matches!(erro, web::ErroLeitura::LinkNaoReconhecido));
     }
 }
+
+#[test]
+fn le_pagina_com_seletor_e_deriva_post_para_pagina_seguinte() {
+    let origem = crate::instalacao::Instalacao::interpretar("https://sei.test/sei").unwrap();
+    let url_lista = "https://sei.test/sei/controlador.php?acao=procedimento_sobrestado_listar&acao_origem=procedimento_controlar&infra_sistema=12&infra_unidade_atual=34&infra_hash=".to_owned() + &"a".repeat(64);
+    let tabela_p1 = tabela("Lista de Processos (2 registros - 1 a 1):", "007");
+    let paginador_p1 = "<select id='selInfraPaginacaoSuperior' onchange=\"infraAcaoPaginar('=',this.value,'Infra',null);\"><option value='0' selected='selected'>1</option><option value='1'>2</option></select>";
+    let html_p1 = HtmlServido::de_teste(&format!(
+            "<a id='lnkInfraUnidade'>TESTE</a>
+             <div id='divInfraBarraLocalizacao'><h1>Processos Sobrestados</h1></div>
+             <form id='{FORMULARIO}' method='post' action='controlador.php?acao=procedimento_sobrestado_listar&amp;acao_origem=procedimento_controlar&amp;infra_sistema=12&amp;infra_unidade_atual=34&amp;infra_hash={hash}'>
+             <input type='hidden' id='hdnInfraPaginaAtual' name='hdnInfraPaginaAtual' value='0'>
+             <input type='hidden' id='hdnInfraNroItens' name='hdnInfraNroItens' value='1'>
+             <div id='divInfraAreaPaginacaoSuperior'>{paginador_p1}</div>
+             <div id='{AREA}'>{tabela_p1}</div>
+             <div id='divInfraAreaPaginacaoInferior'></div></form>",
+            hash = "b".repeat(64)
+        ));
+    let lista_p1 = ler_pagina(&html_p1, "TESTE", 1).unwrap();
+    assert_eq!(lista_p1.total_declarado, 2);
+    assert_eq!(lista_p1.total_observado, 1);
+    assert_eq!(lista_p1.faixa_observada, Some(Faixa { inicio: 1, fim: 1 }));
+
+    let tela_p1 = crate::formulario_web::TelaServida {
+        url: &url_lista,
+        html: &html_p1,
+        codificacao: crate::formulario_web::CodificacaoDaTela::Iso88591,
+    };
+    let post = paginar(&origem, &tela_p1, "TESTE", 2).unwrap();
+    assert_eq!(post.corpo(), b"hdnInfraPaginaAtual=1&hdnInfraNroItens=1");
+    assert!(matches!(
+        paginar(&origem, &tela_p1, "TESTE", 3),
+        Err(ErroLista::PaginaNaoOferecida)
+    ));
+
+    let tabela_p2 =
+        tabela("Lista de Processos (2 registros - 2 a 2):", "008").replace("007", "008");
+    let html_p2 = HtmlServido::de_teste(&format!(
+            "<a id='lnkInfraUnidade'>TESTE</a>
+             <div id='divInfraBarraLocalizacao'><h1>Processos Sobrestados</h1></div>
+             <form id='{FORMULARIO}' method='post' action='controlador.php?acao=procedimento_sobrestado_listar'>
+             <input type='hidden' id='hdnInfraPaginaAtual' name='hdnInfraPaginaAtual' value='1'>
+             <input type='hidden' id='hdnInfraNroItens' name='hdnInfraNroItens' value='1'>
+             <div id='divInfraAreaPaginacaoSuperior'>{paginador_p1}</div>
+             <div id='{AREA}'>{tabela_p2}</div>
+             <div id='divInfraAreaPaginacaoInferior'></div></form>"
+        ));
+    let lista_p2 = ler_pagina(&html_p2, "TESTE", 2).unwrap();
+    assert_eq!(lista_p2.faixa_observada, Some(Faixa { inicio: 2, fim: 2 }));
+    assert_eq!(lista_p2.sobrestados[0].processo.id.as_str(), "008");
+}

@@ -48,6 +48,8 @@ fn opcoes_removidas_de_listar_processos_sao_erro_de_uso() {
         &["unidade", "colunas", "--pagina", "2"][..],
         &["unidade", "colunas", "--confirmar"][..],
         &["unidade", "colunas", "--definir"][..],
+        &["unidade", "sobrestados", "--pagina", "0"][..],
+        &["unidade", "sobrestados", "--pagina", "x"][..],
     ] {
         uso_invalido(args);
     }
@@ -85,6 +87,7 @@ fn listas_sem_sessao_falham_antes_de_qualquer_requisicao() {
         &["unidade", "listar-grupos-contatos", "--json"][..],
         &["unidade", "grupos-contatos", "--json"][..],
         &["unidade", "sobrestados", "--json"][..],
+        &["unidade", "sobrestados", "--pagina", "2", "--json"][..],
         &["unidade", "listar-sobrestados", "--json"][..],
         &["unidade", "recebidos", "--json"][..],
         &["unidade", "gerados", "--json"][..],

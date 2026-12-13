@@ -230,6 +230,129 @@ pub fn alterar(
     Ok(true)
 }
 
+/// Cria grupo com um ou mais membros mantendo a sequência numérica da unidade.
+///
+/// # Errors
+/// Recusa nome, descrição ou membros inválidos/duplicados e propaga falhas do SQLite.
+pub fn criar_varios(
+    tx: &Transaction<'_>,
+    contexto: Escopo<'_>,
+    nome: &str,
+    descricao: &str,
+    membros: &[Membro],
+) -> rusqlite::Result<String> {
+    let Some((primeiro, restantes)) = membros.split_first() else {
+        return Err(rusqlite::Error::InvalidQuery);
+    };
+    let mut ids = std::collections::HashSet::with_capacity(membros.len());
+    for membro in membros {
+        if membro.id.trim().is_empty()
+            || membro.nome.trim().is_empty()
+            || !ids.insert(membro.id.as_str())
+        {
+            return Err(rusqlite::Error::InvalidQuery);
+        }
+    }
+    let id_grupo = criar(
+        tx,
+        contexto,
+        nome,
+        descricao,
+        Membro {
+            id: primeiro.id.clone(),
+            nome: primeiro.nome.clone(),
+        },
+    )?;
+    let origem = contexto.instalacao.url_base();
+    for (deslocamento, membro) in restantes.iter().enumerate() {
+        let posicao = i64::try_from(deslocamento + 2).map_err(|_| rusqlite::Error::InvalidQuery)?;
+        tx.execute(
+            "INSERT INTO sim_grupo_contato_membro (origem,cenario,unidade,id_grupo,posicao,id_contato,nome)
+             VALUES (?1,?2,?3,?4,?5,?6,?7)",
+            params![
+                origem,
+                contexto.cenario,
+                contexto.unidade,
+                id_grupo,
+                posicao,
+                membro.id,
+                membro.nome,
+            ],
+        )?;
+    }
+    Ok(id_grupo)
+}
+
+/// Atualiza nome, descrição e/ou membros de grupo existente, preservando o ID lexical.
+///
+/// # Errors
+/// Recusa entrada inválida ou sem alteração efetiva e propaga falhas do SQLite.
+pub fn alterar_varios(
+    tx: &Transaction<'_>,
+    contexto: Escopo<'_>,
+    id: &str,
+    nome: &str,
+    descricao: &str,
+    membros: &[Membro],
+) -> rusqlite::Result<bool> {
+    if !id_valido(id) || !nome_valido(nome) || !descricao_valida(descricao) || membros.is_empty() {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    let mut ids = std::collections::HashSet::with_capacity(membros.len());
+    for membro in membros {
+        if membro.id.trim().is_empty()
+            || membro.nome.trim().is_empty()
+            || !ids.insert(membro.id.as_str())
+        {
+            return Err(rusqlite::Error::InvalidQuery);
+        }
+    }
+    let Some(atual) = obter(tx, contexto, id)? else {
+        return Ok(false);
+    };
+    if atual.nome == nome && atual.descricao == descricao && atual.membros == membros {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    let origem = contexto.instalacao.url_base();
+    tx.execute(
+        "DELETE FROM sim_grupo_contato_membro
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_grupo=?4",
+        params![origem, contexto.cenario, contexto.unidade, id],
+    )?;
+    for (indice, membro) in membros.iter().enumerate() {
+        let posicao = i64::try_from(indice + 1).map_err(|_| rusqlite::Error::InvalidQuery)?;
+        tx.execute(
+            "INSERT INTO sim_grupo_contato_membro (origem,cenario,unidade,id_grupo,posicao,id_contato,nome)
+             VALUES (?1,?2,?3,?4,?5,?6,?7)",
+            params![
+                origem,
+                contexto.cenario,
+                contexto.unidade,
+                id,
+                posicao,
+                membro.id,
+                membro.nome,
+            ],
+        )?;
+    }
+    let atualizados = tx.execute(
+        "UPDATE sim_grupo_contato SET nome=?5,descricao=?6
+         WHERE origem=?1 AND cenario=?2 AND unidade=?3 AND id_grupo=?4",
+        params![
+            origem,
+            contexto.cenario,
+            contexto.unidade,
+            id,
+            nome,
+            descricao
+        ],
+    )?;
+    if atualizados != 1 {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    Ok(true)
+}
+
 /// Lê o catálogo da unidade, incluindo catálogo sem linhas.
 ///
 /// # Errors
