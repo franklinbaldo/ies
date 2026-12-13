@@ -33,7 +33,7 @@ pub(crate) struct Processo {
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum ProcessoAcao {
-    /// Junta PDFs ao processo como documentos externos e confere os números relidos.
+    /// Junta documentos externos ao processo conforme extensões oferecidas (`arrExt`) e confere os números relidos.
     Juntar(crate::documento_externo_incluir_cli::JuntarArgs),
     /// Prévia da exclusão irreversível quando oferecida pela barra do processo.
     Excluir {

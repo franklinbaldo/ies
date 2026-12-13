@@ -135,3 +135,55 @@ fn nivel_restrito_com_hipotese_inexistente_recusa_sem_post_criador() {
         "recusa não pode disparar POST documento_gerar: {trilha:?}"
     );
 }
+
+#[test]
+fn criacao_envia_observacao_ao_anti_ies() {
+    let pasta = Pasta::nova();
+    let previa = [
+        "--json",
+        "documento",
+        "criar",
+        "--processo",
+        NUP,
+        "--tipo",
+        "Despacho",
+        "--observacao",
+        "Obs E2E\nLinha 2",
+    ];
+    let confirmar = [
+        "--json",
+        "documento",
+        "criar",
+        "--processo",
+        NUP,
+        "--tipo",
+        "Despacho",
+        "--observacao",
+        "Obs E2E\nLinha 2",
+        "--nivel",
+        "publico",
+        "--confirmar",
+    ];
+    let (saidas, trilha, estado) = executar_jornada(
+        &pasta,
+        false,
+        FalhaEdicao::Nenhuma,
+        false,
+        false,
+        |_, _| {},
+        |comando, _| [comando(&previa), comando(&confirmar)],
+    );
+    assert_eq!(saidas[0].status.code(), Some(0));
+    assert_eq!(saidas[1].status.code(), Some(0));
+    let j_previa: Value = serde_json::from_slice(&saidas[0].stdout).unwrap();
+    assert_eq!(j_previa["observacao"], "Obs E2E\nLinha 2");
+    let j_conf: Value = serde_json::from_slice(&saidas[1].stdout).unwrap();
+    assert_eq!(j_conf["confirmado"], true);
+    assert_eq!(j_conf["observacao"], "Obs E2E\nLinha 2");
+    assert_eq!(estado.documentos.len(), 2);
+    let post = trilha
+        .iter()
+        .find(|p| p.starts_with("POST documento_gerar:"))
+        .expect("POST documento_gerar");
+    assert!(post.contains("txaObservacoes"), "{post}");
+}

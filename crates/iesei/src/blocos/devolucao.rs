@@ -44,21 +44,23 @@ pub fn retirar_recebido(
 }
 
 // Reservas impedem reuso no cadastro local, não impedem uma nova observação.
-pub(super) fn maior_reservado(
+pub(super) fn maior_reservado_tipo(
     tx: &Transaction<'_>,
     instalacao: &Instalacao,
     cenario: &str,
+    tipo: Tipo,
 ) -> rusqlite::Result<u64> {
     let mut consulta = tx.prepare(
         "SELECT numero FROM sim_bloco_numero_retirado
-         WHERE (origem,cenario,tipo)=(?1,?2,'assinatura')
+         WHERE (origem,cenario,tipo)=(?1,?2,?3)
          UNION SELECT numero FROM sim_bloco_detalhe
-         WHERE (origem,cenario,tipo)=(?1,?2,'assinatura')",
+         WHERE (origem,cenario,tipo)=(?1,?2,?3)",
     )?;
     let mut maior = 0_u64;
-    let numeros = consulta.query_map(params![instalacao.url_base(), cenario], |r| {
-        r.get::<_, String>(0)
-    })?;
+    let numeros = consulta
+        .query_map(params![instalacao.url_base(), cenario, tipo.nome()], |r| {
+            r.get::<_, String>(0)
+        })?;
     for numero in numeros {
         maior = maior.max(
             numero?

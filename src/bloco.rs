@@ -28,6 +28,14 @@ impl TipoBloco {
             Self::Reuniao => AcaoDoSei::BlocoReuniaoListar,
         }
     }
+
+    pub(crate) const fn acao_cadastrar(self) -> AcaoDoSei {
+        match self {
+            Self::Assinatura => AcaoDoSei::BlocoAssinaturaCadastrar,
+            Self::Interno => AcaoDoSei::BlocoInternoCadastrar,
+            Self::Reuniao => AcaoDoSei::BlocoReuniaoCadastrar,
+        }
+    }
     pub(crate) const fn rotulo(self) -> &'static str {
         match self {
             Self::Assinatura => "assinatura",

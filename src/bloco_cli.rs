@@ -110,7 +110,7 @@ fn ler_tipado<V: EnvioDoControle>(
     pagina: Option<u32>,
 ) -> Result<Lido, FalhaLeitura> {
     let (unidade, lista) = abertura.lista(tipo, unidade_esperada)?;
-    let escopo_criacao = tipo == TipoBloco::Assinatura && bloco::escopo_criacao(&lista.tela.html);
+    let escopo_criacao = bloco::escopo_criacao(&lista.tela.html);
     let url_lista = abertura::conferir_escopo(&lista.tela, &lista.tela.html, tipo, &unidade)
         .map(|()| lista.tela.url.clone());
     let tela = &lista.tela;
@@ -237,10 +237,11 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
         (
             None,
             Some(BlocoAcao::Criar {
+                tipo,
                 descricao,
                 confirmar,
             }),
-        ) => criar::executar(cli, descricao, *confirmar),
+        ) => criar::executar(cli, *tipo, descricao, *confirmar),
         (
             None,
             Some(BlocoAcao::Alterar {
@@ -258,15 +259,25 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
         (None, Some(BlocoAcao::Devolver { bloco, confirmar })) => {
             devolver::executar(cli, bloco, *confirmar)
         }
-        (None, Some(BlocoAcao::Concluir { bloco, confirmar })) => {
-            concluir::executar(cli, bloco, *confirmar)
-        }
+        (
+            None,
+            Some(BlocoAcao::Concluir {
+                bloco,
+                tipo,
+                confirmar,
+            }),
+        ) => concluir::executar(cli, *tipo, bloco, *confirmar),
         (None, Some(BlocoAcao::Reabrir { bloco, confirmar })) => {
             reabrir::executar(cli, bloco, *confirmar)
         }
-        (None, Some(BlocoAcao::Excluir { bloco, confirmar })) => {
-            excluir::executar(cli, bloco, *confirmar)
-        }
+        (
+            None,
+            Some(BlocoAcao::Excluir {
+                bloco,
+                tipo,
+                confirmar,
+            }),
+        ) => excluir::executar(cli, *tipo, bloco, *confirmar),
         (
             None,
             Some(BlocoAcao::Anotar {

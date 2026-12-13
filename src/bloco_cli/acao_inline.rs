@@ -243,6 +243,22 @@ pub(super) fn aceite_lista(
     instalacao: &Instalacao,
     acao_origem: AcaoDoSei,
 ) -> bool {
+    aceite_lista_tipado(
+        localizacao,
+        url_envio,
+        instalacao,
+        acao_origem,
+        TipoBloco::Assinatura,
+    )
+}
+
+pub(super) fn aceite_lista_tipado(
+    localizacao: Option<&str>,
+    url_envio: &str,
+    instalacao: &Instalacao,
+    acao_origem: AcaoDoSei,
+    tipo: TipoBloco,
+) -> bool {
     let Some(local) = localizacao else {
         return false;
     };
@@ -261,7 +277,7 @@ pub(super) fn aceite_lista(
         return false;
     }
     ConsultaDoControlador::ler(query).is_ok_and(|c| {
-        c.acao() == Ok(TipoBloco::Assinatura.acao().como_na_url())
+        c.acao() == Ok(tipo.acao().como_na_url())
             && c.acao_de_origem() == Ok(acao_origem.como_na_url())
     })
 }

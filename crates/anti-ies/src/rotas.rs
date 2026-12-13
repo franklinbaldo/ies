@@ -209,40 +209,12 @@ pub(crate) fn responder(
         Some("protocolo_pesquisa_rapida") if eh_controlador_sei(alvo) => {
             pesquisa_documento::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
-        Some("bloco_assinatura_listar" | "bloco_interno_listar" | "bloco_reuniao_listar")
-            if eh_controlador_sei(alvo) =>
+        acao if eh_controlador_sei(alvo)
+            && let Some(r) = crate::blocos::tentar_responder(
+                acao, metodo, alvo, corpo, banco, instalacao, cenario,
+            ) =>
         {
-            crate::blocos::responder(metodo, alvo, corpo, banco, instalacao, cenario)
-        }
-        Some(crate::bloco_disponibilizar_sintetico::ACAO) if eh_controlador_sei(alvo) => {
-            crate::bloco_disponibilizar_sintetico::responder(
-                metodo, alvo, corpo, banco, instalacao, cenario,
-            )
-        }
-        Some(crate::blocos::excluir::ACAO) if eh_controlador_sei(alvo) => {
-            crate::blocos::excluir::responder(metodo, alvo, corpo, banco, instalacao, cenario)
-        }
-        Some(crate::blocos::cancelar_disponibilizacao::ACAO) if eh_controlador_sei(alvo) => {
-            crate::blocos::cancelar_disponibilizacao::responder(
-                metodo, alvo, corpo, banco, instalacao, cenario,
-            )
-        }
-        Some(crate::blocos::concluir::ACAO) if eh_controlador_sei(alvo) => {
-            crate::blocos::concluir::responder(metodo, alvo, corpo, banco, instalacao, cenario)
-        }
-        Some(crate::blocos::reabrir::ACAO) if eh_controlador_sei(alvo) => {
-            crate::blocos::reabrir::responder(metodo, alvo, corpo, banco, instalacao, cenario)
-        }
-        Some(crate::blocos::devolver::ACAO) if eh_controlador_sei(alvo) => {
-            crate::blocos::devolver::responder(metodo, alvo, corpo, banco, instalacao, cenario)
-        }
-        Some("bloco_assinatura_alterar") if eh_controlador_sei(alvo) => {
-            crate::bloco_destino_sintetico::responder(
-                metodo, alvo, corpo, banco, instalacao, cenario,
-            )
-        }
-        Some("bloco_assinatura_cadastrar") if eh_controlador_sei(alvo) => {
-            crate::blocos::cadastro(metodo, corpo, banco, instalacao, cenario)
+            r
         }
         Some("bloco_escolher") if eh_controlador_sei(alvo) => {
             crate::bloco_escolher::responder(metodo, alvo, corpo, banco, instalacao, cenario)

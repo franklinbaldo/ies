@@ -256,17 +256,29 @@ pub fn acrescentar_assinatura(
     cenario: &str,
     descricao: &str,
 ) -> rusqlite::Result<String> {
+    acrescentar(banco, instalacao, cenario, Tipo::Assinatura, descricao)
+}
+
+/// Cria identidade sintética no cadastro de bloco de página única para o tipo pedido.
+/// # Errors
+/// Recusa cadastro ausente/parcial e propaga falha SQLite sem gravar parcialmente.
+pub fn acrescentar(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    tipo: Tipo,
+    descricao: &str,
+) -> rusqlite::Result<String> {
     if descricao.trim().is_empty() {
         return Err(rusqlite::Error::InvalidQuery);
     }
     let tx = rusqlite::Transaction::new_unchecked(banco, rusqlite::TransactionBehavior::Immediate)?;
-    let tipo = Tipo::Assinatura;
     let foto = ler(&tx, instalacao, cenario, tipo)?.ok_or(rusqlite::Error::InvalidQuery)?;
     if paginas_observadas(&tx, instalacao, cenario, tipo)? != [1] || foto.total != foto.linhas.len()
     {
         return Err(rusqlite::Error::InvalidQuery);
     }
-    let mut maior = devolucao::maior_reservado(&tx, instalacao, cenario)?;
+    let mut maior = devolucao::maior_reservado_tipo(&tx, instalacao, cenario, tipo)?;
     for linha in &foto.linhas {
         let numero = linha
             .numero
@@ -308,7 +320,7 @@ pub fn acrescentar_assinatura(
     )?;
     // A criação não depende de um Controle resumido para existir.
     // A autoridade da geradora, ao contrário, depende de observação válida.
-    if instalacao.url_base() == "https://sei.test/sei" {
+    if tipo == Tipo::Assinatura && instalacao.url_base() == "https://sei.test/sei" {
         let fk: i64 = tx.query_row("PRAGMA foreign_keys", [], |r| r.get(0))?;
         if fk == 1 {
             tx.execute(
