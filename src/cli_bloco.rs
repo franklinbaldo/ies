@@ -71,6 +71,9 @@ pub(crate) enum BlocoAcao {
     Reabrir {
         /// Identidade lexical do bloco concluído
         bloco: String,
+        /// Tipo de bloco (assinatura, interno ou reuniao)
+        #[arg(long, value_enum, default_value = "assinatura")]
+        tipo: bloco::TipoBloco,
         /// Executa a reabertura após conferir a oferta na linha
         #[arg(long)]
         confirmar: bool,

@@ -20,12 +20,14 @@ Ensaios nas instalações públicas de treinamento ([credenciais públicas](../i
 
 ## Frentes planejadas
 
+> Nota de integração: a Frente 1 (`ies documento criar` com `--observacao`, `--nome-arvore` e `--numero`) e `ies bloco criar|concluir|excluir --tipo assinatura|interno|reuniao` foram integradas na `main` pelo PR #1728 (`d07141f`). Este registro preserva a validação ao vivo integral das 3 frentes nas 6 instalações alcançáveis; após rebase sobre a `main`, este PR entrega a Frente 2 (`ies processo criar --observacao` e `--assunto`) e completa o ciclo de vida tipado com `ies bloco reabrir --tipo assinatura|interno|reuniao`.
+
 1. **`ies documento criar`**:
-   - Suporte aos metadados cadastrais adicionais oferecidos em `frmDocumentoCadastro` (`--observacao`, `--nome-arvore`, além de verificar outros campos oferecidos nas instalações reais como `--numero` quando aplicável), mantendo prévia, confirmação única e releitura independente em produção.
+   - Suporte aos metadados cadastrais adicionais oferecidos em `frmDocumentoCadastro` (`--observacao`, `--nome-arvore`, `--numero`), mantendo prévia, confirmação única e releitura independente em produção.
 2. **`ies processo criar`**:
    - Suporte aos metadados cadastrais adicionais oferecidos em `frmProcedimentoCadastro` (`--observacao`, `--assunto` via autocomplete quando aplicável).
 3. **`ies bloco criar` e ciclo de vida de blocos `interno` / `reuniao`**:
-   - Investigar nas instalações reais de treinamento a criação (`--tipo assinatura|interno|reuniao`) e operações de ciclo de vida (`concluir`, `reabrir`, `excluir`, `anotar`, `retirar`, `alterar`) oferecidas pelo SEI para blocos internos e de reunião, implementando e validando ao vivo.
+   - Investigar nas instalações reais de treinamento a criação (`--tipo assinatura|interno|reuniao`) e operações de ciclo de vida (`concluir`, `reabrir`, `excluir`) oferecidas pelo SEI para blocos internos e de reunião, implementando e validando ao vivo.
 4. **Validação ao vivo nas instalações de treinamento e liberação em produção**:
    - Exercitar prévia, `--confirmar`, releitura independente e limpeza de dados descartáveis em `pen1..pen4`, `ufrj` e `go`.
 
@@ -59,16 +61,16 @@ Ampliado `ies processo criar` para aceitar `--observacao TEXTO` (`txaObservacoes
 
 ## Frente 3 — `ies bloco criar/concluir/reabrir/excluir` para `interno` e `reuniao` (PASS em 6/6 alcançáveis)
 
-Ampliado `ies bloco criar` com `--tipo assinatura|interno|reuniao` (`assinatura` por padrão, via `bloco_assinatura_cadastrar`, `bloco_interno_cadastrar` e `bloco_reuniao_cadastrar`) e `ies bloco concluir|reabrir|excluir` com `--tipo` opcional (autodescoberta na ordem `assinatura -> interno -> reuniao` quando omitido, preservando integralmente os orçamentos de requisições de `assinatura`). Em todas as 6 instalações alcançáveis foram validados prévia + `--confirmar` de criação (`interno` e `reuniao`), leitura individual (`bloco N`), conclusão (sem `--tipo` em `interno` e com `--tipo reuniao`), reabertura e exclusão dos blocos descartáveis criados. Liberado para produção.
+Ampliado `ies bloco criar`, `concluir`, `reabrir` e `excluir` com `--tipo assinatura|interno|reuniao` (`assinatura` por padrão, via ações e listas tipadas de assinatura, interno e reunião; na `main`, o contrato explícito `--tipo` substituiu a autodescoberta preservando os orçamentos sem `--tipo`). Em todas as 6 instalações alcançáveis foram validados ao vivo prévia + `--confirmar` de criação (`interno` e `reuniao`), leitura individual (`bloco N`), conclusão, reabertura e exclusão dos blocos descartáveis criados. Liberado para produção.
 
 | Instalação | Bloco interno | Bloco reunião | `criar` (prévia + confirmar) | `concluir` / `reabrir` | `excluir` (limpeza) | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| `pen1` | `81` | `82` | PASS (`interno` + `reuniao`) | PASS (autodescoberta + `--tipo`) | PASS (`excluido=true`) | **PASS** |
-| `pen2` | `18` | `19` | PASS (`interno` + `reuniao`) | PASS (autodescoberta + `--tipo`) | PASS (`excluido=true`) | **PASS** |
-| `pen3` | `25` | `26` | PASS (`interno` + `reuniao`) | PASS (autodescoberta + `--tipo`) | PASS (`excluido=true`) | **PASS** |
-| `pen4` | `16` | `17` | PASS (`interno` + `reuniao`) | PASS (autodescoberta + `--tipo`) | PASS (`excluido=true`) | **PASS** |
-| `ufrj` | `509` | `510` | PASS (`interno` + `reuniao`) | PASS (autodescoberta + `--tipo`) | PASS (`excluido=true`) | **PASS** |
-| `go` | `275426` | `275427` | PASS (`interno` + `reuniao`) | PASS (autodescoberta + `--tipo`) | PASS (`excluido=true`) | **PASS** |
+| `pen1` | `81` | `82` | PASS (`interno` + `reuniao`) | PASS (`--tipo` e lista tipada) | PASS (`excluido=true`) | **PASS** |
+| `pen2` | `18` | `19` | PASS (`interno` + `reuniao`) | PASS (`--tipo` e lista tipada) | PASS (`excluido=true`) | **PASS** |
+| `pen3` | `25` | `26` | PASS (`interno` + `reuniao`) | PASS (`--tipo` e lista tipada) | PASS (`excluido=true`) | **PASS** |
+| `pen4` | `16` | `17` | PASS (`interno` + `reuniao`) | PASS (`--tipo` e lista tipada) | PASS (`excluido=true`) | **PASS** |
+| `ufrj` | `509` | `510` | PASS (`interno` + `reuniao`) | PASS (`--tipo` e lista tipada) | PASS (`excluido=true`) | **PASS** |
+| `go` | `275426` | `275427` | PASS (`interno` + `reuniao`) | PASS (`--tipo` e lista tipada) | PASS (`excluido=true`) | **PASS** |
 | `unb` | — | — | — | — | — | **NOT_RUN** (`000` timeout) |
 
 

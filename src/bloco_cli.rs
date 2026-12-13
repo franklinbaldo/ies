@@ -267,9 +267,14 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
                 confirmar,
             }),
         ) => concluir::executar(cli, *tipo, bloco, *confirmar),
-        (None, Some(BlocoAcao::Reabrir { bloco, confirmar })) => {
-            reabrir::executar(cli, bloco, *confirmar)
-        }
+        (
+            None,
+            Some(BlocoAcao::Reabrir {
+                bloco,
+                tipo,
+                confirmar,
+            }),
+        ) => reabrir::executar(cli, *tipo, bloco, *confirmar),
         (
             None,
             Some(BlocoAcao::Excluir {
