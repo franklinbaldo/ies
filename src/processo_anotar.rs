@@ -125,33 +125,31 @@ pub(crate) fn executar<V: EnvioDoProcesso>(
     let antes = crate::processo_enviar::ler_anotacao(&html, &id)?;
     let anotacao_antes = antes.texto;
     let prioridade_antes = antes.prioridade;
-    let (texto_alvo, prioridade_alvo, confirmar, remover, alterar, texto_informado) =
-        match intencao {
-            Intencao::Consulta => (
-                anotacao_antes.clone(),
-                prioridade_antes,
-                false,
-                false,
-                false,
-                false,
-            ),
-            Intencao::Registro {
-                texto,
-                prioridade,
-                alterar,
-                confirmar,
-            } => (
-                texto.unwrap_or(&anotacao_antes).to_owned(),
-                prioridade.unwrap_or(prioridade_antes),
-                *confirmar,
-                false,
-                *alterar,
-                texto.is_some(),
-            ),
-            Intencao::Retirada { confirmar } => {
-                (String::new(), false, *confirmar, true, false, false)
-            }
-        };
+    let (texto_alvo, prioridade_alvo, confirmar, remover, alterar, texto_informado) = match intencao
+    {
+        Intencao::Consulta => (
+            anotacao_antes.clone(),
+            prioridade_antes,
+            false,
+            false,
+            false,
+            false,
+        ),
+        Intencao::Registro {
+            texto,
+            prioridade,
+            alterar,
+            confirmar,
+        } => (
+            texto.unwrap_or(&anotacao_antes).to_owned(),
+            prioridade.unwrap_or(prioridade_antes),
+            *confirmar,
+            false,
+            *alterar,
+            texto.is_some(),
+        ),
+        Intencao::Retirada { confirmar } => (String::new(), false, *confirmar, true, false, false),
+    };
     // Retirada com anotação comprovadamente vazia e sem prioridade dispensa POST.
     let alterado = if confirmar && (!remover || !anotacao_antes.is_empty() || prioridade_antes) {
         if !remover && texto_informado && !alterar && !anotacao_antes.trim().is_empty() {
@@ -172,13 +170,8 @@ pub(crate) fn executar<V: EnvioDoProcesso>(
         if prioridade_alvo {
             campos.push(("chkSinPrioridade", "on"));
         }
-        let submissao = derivar_submissao(
-            &REGISTRAR_ANOTACAO,
-            &instalacao,
-            &servida,
-            None,
-            &campos,
-        )?;
+        let submissao =
+            derivar_submissao(&REGISTRAR_ANOTACAO, &instalacao, &servida, None, &campos)?;
         let resposta = tentar_submissao_via(submissao, sessao.cookie, |sub, cookie| {
             rede.post(sub, cookie)
         });

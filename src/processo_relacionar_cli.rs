@@ -25,7 +25,13 @@ pub(crate) fn tentar_relacionar(cli: &Cli) -> Option<anyhow::Result<()>> {
     let nup = numero.clone();
     let Some(outro) = com.clone() else {
         return Some(com_sessao(cli, |sessao, indice| {
-            let lista = listar(sessao, &nup, cli.unidade.as_deref(), indice, &mut EnvioHttps)?;
+            let lista = listar(
+                sessao,
+                &nup,
+                cli.unidade.as_deref(),
+                indice,
+                &mut EnvioHttps,
+            )?;
             publicar_lista(cli.json, &lista, indice);
             Ok(())
         }));

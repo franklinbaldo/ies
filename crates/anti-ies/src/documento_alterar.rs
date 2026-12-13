@@ -144,7 +144,10 @@ pub(crate) fn responder(
             .filter(|n| n.encode_utf16().count() <= 50 && !n.contains('\0'))
             .ok_or(Estado::RequisicaoInvalida)?;
         let data_elaboracao = campo("txtDataElaboracao")
-            .filter(|d| !d.contains('\0') && (d.is_empty() || iesei::calendario::DataCivil::ler(d).is_some()))
+            .filter(|d| {
+                !d.contains('\0')
+                    && (d.is_empty() || iesei::calendario::DataCivil::ler(d).is_some())
+            })
             .ok_or(Estado::RequisicaoInvalida)?;
         let (nivel_num, hipotese): (u8, Option<(String, &'static str)>) =
             match campo("rdoNivelAcesso").as_deref() {

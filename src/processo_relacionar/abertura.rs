@@ -82,13 +82,8 @@ pub(super) fn abrir_tela<V: EnvioDoProcesso>(
     if let Some(tela) = tentar_guardada(sessao, nup, unidade, indice, instalacao, rede)? {
         return Ok(tela);
     }
-    let (aberto, acoes) = abrir_para_escrever(
-        sessao,
-        &leitura(nup, unidade, true),
-        indice,
-        rede,
-    )
-    .map_err(FalhaRelacionar::Abertura)?;
+    let (aberto, acoes) = abrir_para_escrever(sessao, &leitura(nup, unidade, true), indice, rede)
+        .map_err(FalhaRelacionar::Abertura)?;
     let id = aberto.arvore.processo.id;
     let url = acoes
         .relacionar

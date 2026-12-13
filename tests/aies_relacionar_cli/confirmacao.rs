@@ -345,7 +345,8 @@ fn executar_listagem(vinculo_inicial: bool, args: &[&str]) -> (Output, Vec<Strin
 
 #[test]
 fn listar_relacionamentos_sem_com_retorna_vazio_e_vinculos_sem_post() {
-    let (vazio_out, vazio_trilha) = executar_listagem(false, &["--json", "processo", "relacionar", NUP]);
+    let (vazio_out, vazio_trilha) =
+        executar_listagem(false, &["--json", "processo", "relacionar", NUP]);
     assert!(vazio_out.status.success(), "{vazio_out:?}");
     let vazio = saida_json(&vazio_out);
     assert_eq!(vazio["nup"], NUP);
@@ -362,7 +363,8 @@ fn listar_relacionamentos_sem_com_retorna_vazio_e_vinculos_sem_post() {
         "{vazio_trilha:?}"
     );
 
-    let (cheio_out, cheio_trilha) = executar_listagem(true, &["--json", "processo", "relacionar", NUP]);
+    let (cheio_out, cheio_trilha) =
+        executar_listagem(true, &["--json", "processo", "relacionar", NUP]);
     assert!(cheio_out.status.success(), "{cheio_out:?}");
     let cheio = saida_json(&cheio_out);
     assert_eq!(cheio["total"], 1);

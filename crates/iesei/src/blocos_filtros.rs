@@ -176,9 +176,7 @@ pub fn listar_filtrado(
             match filtro.grupo.as_str() {
                 "" => true,
                 "null" => !mapa_grupos.contains_key(&linha.numero),
-                id_alvo => mapa_grupos
-                    .get(&linha.numero)
-                    .is_some_and(|g| g == id_alvo),
+                id_alvo => mapa_grupos.get(&linha.numero).is_some_and(|g| g == id_alvo),
             }
         })
         .collect();

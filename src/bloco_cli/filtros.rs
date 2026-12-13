@@ -185,46 +185,57 @@ fn resolver_grupo(opcoes: &[(String, String)], pedido: &str) -> Result<String, F
     }
 }
 
-fn postar_filtro<V: EnvioDoControle>(
-    url_tela: &str,
-    html_tela: &HtmlServido,
-    mime_tela: &str,
-    instalacao: &Instalacao,
+struct ParametrosPost<'a> {
+    url_tela: &'a str,
+    html_tela: &'a HtmlServido,
+    mime_tela: &'a str,
+    instalacao: &'a Instalacao,
     tipo: TipoBloco,
-    unidade: &str,
-    pagina_idx: &str,
-    palavras: &str,
-    grupo: &str,
-    snap: &SnapshotFiltros,
-    estados: &BTreeSet<&'static str>,
+    unidade: &'a str,
+    pagina_idx: &'a str,
+    palavras: &'a str,
+    grupo: &'a str,
+    snap: &'a SnapshotFiltros,
+    estados: &'a BTreeSet<&'static str>,
+}
+
+fn postar_filtro<V: EnvioDoControle>(
+    params: &ParametrosPost<'_>,
     sessao: &ReferenciasDaSessao,
     envio: &mut V,
     requisicoes: &mut usize,
 ) -> Result<(String, HtmlServido, String), FalhaLeitura> {
-    let codificacao = codificacao_da_tela(mime_tela).ok_or(FalhaLeitura::HtmlDeBlocosInvalido)?;
+    let codificacao =
+        codificacao_da_tela(params.mime_tela).ok_or(FalhaLeitura::HtmlDeBlocosInvalido)?;
     let servida = TelaServida {
-        url: url_tela,
-        html: html_tela,
+        url: params.url_tela,
+        html: params.html_tela,
         codificacao,
     };
     let mut campos: Vec<(&str, &str)> = vec![
-        ("hdnInfraPaginaAtual", pagina_idx),
-        ("txtPalavrasPesquisaBloco", palavras),
-        ("selGrupoBloco", grupo),
+        ("hdnInfraPaginaAtual", params.pagina_idx),
+        ("txtPalavrasPesquisaBloco", params.palavras),
+        ("selGrupoBloco", params.grupo),
     ];
-    if let Some(ug) = snap.unidade_geradora.as_deref() {
+    if let Some(ug) = params.snap.unidade_geradora.as_deref() {
         campos.push(("selUnidadeGeradora", ug));
     }
-    for (k, v) in &snap.extras_marcados {
+    for (k, v) in &params.snap.extras_marcados {
         campos.push((k, v.as_str()));
     }
     for nome in TODOS_ESTADOS {
-        if estados.contains(nome) {
+        if params.estados.contains(nome) {
             campos.push((nome, "on"));
         }
     }
-    let operacao = operacao_filtrar(tipo);
-    let submissao = derivar_submissao(&operacao, instalacao, &servida, Some(unidade), &campos)?;
+    let operacao = operacao_filtrar(params.tipo);
+    let submissao = derivar_submissao(
+        &operacao,
+        params.instalacao,
+        &servida,
+        Some(params.unidade),
+        &campos,
+    )?;
     let url_novo = submissao.url().to_owned();
     let mut mime_novo = String::new();
     *requisicoes += 1;
@@ -237,7 +248,7 @@ fn postar_filtro<V: EnvioDoControle>(
         return Err(FalhaLeitura::NaoConfirmado);
     };
     let controle_novo = TelaDoControle {
-        instalacao: instalacao.clone(),
+        instalacao: params.instalacao.clone(),
         url: url_novo.clone(),
         html: html_novo.clone(),
         mime: mime_novo.clone(),
@@ -246,8 +257,8 @@ fn postar_filtro<V: EnvioDoControle>(
         &controle_novo,
         &html_novo,
         "frmBlocoLista",
-        tipo.acao(),
-        unidade,
+        params.tipo.acao(),
+        params.unidade,
     )
     .is_none()
     {
@@ -256,7 +267,6 @@ fn postar_filtro<V: EnvioDoControle>(
     Ok((url_novo, html_novo, mime_novo))
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(super) fn listar_com_filtros<V: EnvioDoControle>(
     mut abertura: Abertura<'_, '_, V>,
     unidade_esperada: Option<&str>,
@@ -318,17 +328,19 @@ pub(super) fn listar_com_filtros<V: EnvioDoControle>(
 
     let instalacao = aberta.tela.instalacao.clone();
     let (url_f, html_f, mime_f) = postar_filtro(
-        &aberta.tela.url,
-        &aberta.tela.html,
-        &aberta.tela.mime,
-        &instalacao,
-        tipo,
-        &unidade,
-        "0",
-        palavras_alvo,
-        grupo_efetivo,
-        &snap,
-        &estados_alvo,
+        &ParametrosPost {
+            url_tela: &aberta.tela.url,
+            html_tela: &aberta.tela.html,
+            mime_tela: &aberta.tela.mime,
+            instalacao: &instalacao,
+            tipo,
+            unidade: &unidade,
+            pagina_idx: "0",
+            palavras: palavras_alvo,
+            grupo: grupo_efetivo,
+            snap: &snap,
+            estados: &estados_alvo,
+        },
         sessao,
         envio,
         requisicoes,
@@ -379,17 +391,19 @@ pub(super) fn listar_com_filtros<V: EnvioDoControle>(
     };
 
     let _ = postar_filtro(
-        &ultimo.0,
-        &ultimo.1,
-        &ultimo.2,
-        &instalacao,
-        tipo,
-        &unidade,
-        &snap.pagina_inicial_idx,
-        &snap.palavras,
-        &snap.grupo,
-        &snap,
-        &snap.estados_marcados,
+        &ParametrosPost {
+            url_tela: &ultimo.0,
+            html_tela: &ultimo.1,
+            mime_tela: &ultimo.2,
+            instalacao: &instalacao,
+            tipo,
+            unidade: &unidade,
+            pagina_idx: &snap.pagina_inicial_idx,
+            palavras: &snap.palavras,
+            grupo: &snap.grupo,
+            snap: &snap,
+            estados: &snap.estados_marcados,
+        },
         sessao,
         envio,
         requisicoes,

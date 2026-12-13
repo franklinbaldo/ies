@@ -369,8 +369,13 @@ pub(super) fn ler_todas_sem_restaurar<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     envio: &mut V,
     requisicoes: &mut usize,
-) -> Result<(bloco::ListaDeBlocos, (String, crate::tela_html::HtmlServido, String)), FalhaLeitura>
-{
+) -> Result<
+    (
+        bloco::ListaDeBlocos,
+        (String, crate::tela_html::HtmlServido, String),
+    ),
+    FalhaLeitura,
+> {
     ler_todas_paginas_interno(aberta, tipo, unidade, sessao, envio, requisicoes, false)
 }
 
@@ -382,8 +387,13 @@ fn ler_todas_paginas_interno<V: EnvioDoControle>(
     envio: &mut V,
     requisicoes: &mut usize,
     restaurar_pagina: bool,
-) -> Result<(bloco::ListaDeBlocos, (String, crate::tela_html::HtmlServido, String)), FalhaLeitura>
-{
+) -> Result<
+    (
+        bloco::ListaDeBlocos,
+        (String, crate::tela_html::HtmlServido, String),
+    ),
+    FalhaLeitura,
+> {
     let ListaAberta {
         mut lista,
         tela,

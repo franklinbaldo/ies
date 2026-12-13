@@ -1,7 +1,5 @@
 //! O cadastro continua fresco quando a oferta da prévia já está no índice.
-use super::{
-    PropriedadesLidas, cadastro_do_documento, eh_acao_alterar, ler_formulario, ler_link,
-};
+use super::{PropriedadesLidas, cadastro_do_documento, eh_acao_alterar, ler_formulario, ler_link};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
 use crate::consulta_do_controlador::id_decimal;
@@ -193,7 +191,9 @@ fn pelo_indice<V: EnvioDoProcesso>(
                 FalhaTransporte::ControleRedirecionadoParaOLogin(_)
                 | FalhaTransporte::PaginaDeLoginRecebidaNoControle,
             ) => {
-                return Err(FalhaDaTela::SessaoEncerrada(crate::erro_publico::SessaoEncerrada).into());
+                return Err(
+                    FalhaDaTela::SessaoEncerrada(crate::erro_publico::SessaoEncerrada).into(),
+                );
             }
             Err(erro) => return Err(erro.into()),
         }
@@ -259,13 +259,7 @@ pub(crate) fn guardar_oferta(
         && unidade_dos_links(&link.url).as_ref() == Ok(&unidade)
         && cadastro.is_none_or(|html| {
             unidade_do_formulario(
-                instalacao,
-                link.fonte,
-                html,
-                processo,
-                documento,
-                &unidade,
-                None,
+                instalacao, link.fonte, html, processo, documento, &unidade, None,
             )
         })
     {

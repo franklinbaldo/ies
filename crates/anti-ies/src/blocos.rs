@@ -296,13 +296,15 @@ pub(crate) fn responder(
     };
     let Ok((filtro_render, observadas, pagina)) = filtros::resolver_e_carregar(
         &tx,
-        instalacao,
-        cenario,
-        tipo,
-        unidade.as_deref(),
-        metodo,
-        corpo,
-        numero_pagina,
+        filtros::ConsultaFiltro {
+            instalacao,
+            cenario,
+            tipo,
+            unidade: unidade.as_deref(),
+            metodo,
+            corpo,
+            numero_pagina,
+        },
     ) else {
         return Resposta::nova(Estado::DadosInsuficientes);
     };

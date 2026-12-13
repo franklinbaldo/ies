@@ -18,18 +18,30 @@ Frente iniciada sobre `origin/main` (`ab0348e`) para investigar, implementar e v
 - `go` (`https://seitreinamento.go.gov.br/sei`): acessível (`HTTP 302`).
 - `unb` (`https://sei.treinamento.unb.br/sei`): `NOT_RUN` (timeout de conexão HTTPS nesta rede).
 
-## Frentes planejadas
+## Resultados da validação ao vivo (13/12/2026)
 
-1. **`ies processo anotar` (`--prioridade`, `--sem-prioridade` e leitura de `prioridade`)**:
-   - Investigar nas instalações reais (`pen1..pen4`, `ufrj`, `go`) a marcação `chkSinPrioridade` em `frmAnotacaoCadastro` e atualizar consulta, prévia, confirmação, releitura, `anti-ies` e contratos.
-2. **`ies processo relacionar NUP` (listagem sem `--com`)**:
-   - Permitir consultar a lista de processos relacionados (`frmProcedimentoListarRelacionamentos` / `tblProtocolosRelacionados`) sem mutação quando `--com` não for informado.
-3. **`ies documento alterar` (campos cadastrais adicionais, como `--numero` e `--data`)**:
-   - Verificar nos formulários reais de SEI 4.0/4.1/5.0 os campos editáveis `txtNumero` e `txtDataElaboracao` (além de interessados/destinatários conforme oferta real), ampliar a CLI, `anti-ies` e releitura independente.
-4. **`ies bloco listar` (filtros `--estado`, `--grupo`, `--palavras`)**:
-   - Investigar os controles de filtro de `frmBlocoLista` (`chkSinEstado*`, `selGrupoBloco`, `txtPalavrasPesquisaBloco`), ampliar `ies bloco listar` com compatibilidade total com `--pagina` e `--todas`, e validar ao vivo.
+| Instalação | `processo anotar` (`--prioridade`/`--alterar`) | `processo relacionar` (listagem sem `--com`) | `documento alterar` (`--numero`/`--data`, interno + externo) | `bloco listar` (`--estado`/`--grupo`/`--palavras`/`--todas`) | Status |
+| --- | --- | --- | --- | --- | --- |
+| `pen1` | PASS | PASS | PASS (interno bloqueado antes do POST com `NumeroSemEdicao`; externo via `documento_alterar_recebido` editado, relido e limpo) | PASS (`bloco criar`, filtro, `--todas`, limpeza) | **PASS** |
+| `pen2` | PASS | PASS | PASS (interno + externo) | PASS (`bloco criar`, filtro, `--todas`, limpeza) | **PASS** |
+| `pen3` | PASS | PASS | PASS (interno + externo) | PASS (`bloco criar`, filtro, `--todas`, limpeza) | **PASS** |
+| `pen4` | PASS | PASS | PASS (interno + externo) | PASS (`bloco criar`, filtro, `--todas`, limpeza) | **PASS** |
+| `ufrj` | PASS | PASS | PASS (interno + externo em PDF) | PASS (`--grupo Todos`, `--estado`, `--palavras`, `--todas` sobre blocos existentes da unidade `PR-P`) | **PASS** |
+| `go` | PASS | PASS | PASS (interno + externo em PDF) | PASS (`--grupo Todos`, `--estado`, `--palavras`, `--todas` sobre blocos existentes da unidade `CGE/GETEC-18153`) | **PASS** |
+| `unb` | `NOT_RUN` | `NOT_RUN` | `NOT_RUN` | `NOT_RUN` | `NOT_RUN` |
 
-## Regras de segurança
+### Achados de protocolo confirmados ao vivo
 
-- Sessões e arquivos privados (`0700`/`0600`) apenas fora do repositório.
-- Nenhuma credencial, cookie, `infra_hash` ou URL assinada será gravada em commits ou documentos.
+1. **Prioridade de anotação (`frmAnotacaoCadastro`)**: `chkSinPrioridade` alterna e persiste corretamente junto a `--texto`, `--sem-prioridade` e `--alterar`, sem perda do texto existente quando apenas a prioridade é alterada.
+2. **Listagem de relacionamentos (`frmProcedimentoListarRelacionamentos`)**: consultar `ies processo relacionar NUP` sem `--com` lê `tblProtocolosRelacionados` em GET sem disparar POSTs mutadores.
+3. **Número e data em documentos (`documento_alterar` vs `documento_alterar_recebido`)**:
+   - Documentos internos com numeração automática ocultam `#divSerieDataElaboracao` / `#txtNumero` via `display:none` e rejeitam alteração de número no servidor (`"Não é possível alterar o número do documento."`); a CLI valida a visibilidade CSS antes do POST e devolve `NumeroSemEdicao`/`DataSemEdicao`.
+   - Documentos externos (`incluir-externo` -> `documento_alterar_recebido`) expõem `#txtNumero` e `#txtDataElaboracao` visíveis e aceitam prévia, confirmação, releitura independente via `documento --com-propriedades`, detecção de no-op (`sem_alteracao`) e limpeza (`--numero ""`).
+4. **Filtros persistentes de blocos (`frmBlocoLista`)**: em instalações com filtro prévio salvo na sessão (`ufrj` e `go`), `ies bloco listar` com `--grupo Todos`, `--estado`, `--palavras` e `--todas` localiza todos os blocos correspondentes e restaura o filtro anterior da sessão ao final da consulta.
+
+## Liberação em produção e higiene
+
+- Todas as operações de escrita validadas nas instalações de treinamento seguem habilitadas para uso em produção em `src/origem_de_treinamento.rs` (`aprovada_em_treinamento()`).
+- Todos os processos descartáveis e blocos temporários criados nos ensaios foram concluídos/excluídos ao final de cada rodada.
+- Nenhuma credencial, cookie, `infra_hash` ou URL assinada foi gravada no repositório.
+

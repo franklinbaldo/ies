@@ -43,13 +43,7 @@ impl FiltroRender {
 fn eh_padrao(filtro: &FiltroLista) -> bool {
     filtro.palavras.is_empty()
         && filtro.grupo.is_empty()
-        && filtro.estados
-            == [
-                "Gerado",
-                "Disponibilizado",
-                "Recebido",
-                "Retornado",
-            ]
+        && filtro.estados == ["Gerado", "Disponibilizado", "Recebido", "Retornado"]
 }
 
 fn apenas_concluido_ligado(filtro: &FiltroLista) -> bool {
@@ -65,16 +59,29 @@ fn apenas_concluido_ligado(filtro: &FiltroLista) -> bool {
             ]
 }
 
+pub(super) struct ConsultaFiltro<'a> {
+    pub(super) instalacao: &'a Instalacao,
+    pub(super) cenario: &'a str,
+    pub(super) tipo: Tipo,
+    pub(super) unidade: Option<&'a str>,
+    pub(super) metodo: &'a str,
+    pub(super) corpo: &'a str,
+    pub(super) numero_pagina: usize,
+}
+
 pub(super) fn resolver_e_carregar(
     tx: &Transaction<'_>,
-    instalacao: &Instalacao,
-    cenario: &str,
-    tipo: Tipo,
-    unidade: Option<&str>,
-    metodo: &str,
-    corpo: &str,
-    numero_pagina: usize,
+    consulta: ConsultaFiltro<'_>,
 ) -> Result<(FiltroRender, Vec<usize>, Option<Pagina>), Estado> {
+    let ConsultaFiltro {
+        instalacao,
+        cenario,
+        tipo,
+        unidade,
+        metodo,
+        corpo,
+        numero_pagina,
+    } = consulta;
     let grupos_disponiveis = match unidade {
         Some(u) => grupos_bloco::listar(
             tx,
@@ -90,15 +97,13 @@ pub(super) fn resolver_e_carregar(
     };
 
     let tem_filtro_no_post = metodo == "POST"
-        && (crate::documentos::campo_formulario_unico(corpo, "txtPalavrasPesquisaBloco")
-            .is_some()
+        && (crate::documentos::campo_formulario_unico(corpo, "txtPalavrasPesquisaBloco").is_some()
             || crate::documentos::campo_formulario_unico(corpo, "selGrupoBloco").is_some());
 
     let mut concluido_sozinho_em_um = false;
     let render = if tem_filtro_no_post {
-        let palavras =
-            crate::documentos::campo_formulario_unico(corpo, "txtPalavrasPesquisaBloco")
-                .unwrap_or_default();
+        let palavras = crate::documentos::campo_formulario_unico(corpo, "txtPalavrasPesquisaBloco")
+            .unwrap_or_default();
         let grupo =
             crate::documentos::campo_formulario_unico(corpo, "selGrupoBloco").unwrap_or_default();
         let mut estados = Vec::new();

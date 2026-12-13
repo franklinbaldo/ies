@@ -362,7 +362,15 @@ fn listar_com_filtros_por_estado_grupo_palavras_e_restauracao() {
 
     // 1. Filtrar por estado concluido
     let out1 = rodar_cli(
-        &["--json", "--unidade", "TESTE", "bloco", "listar", "--estado", "concluido"],
+        &[
+            "--json",
+            "--unidade",
+            "TESTE",
+            "bloco",
+            "listar",
+            "--estado",
+            "concluido",
+        ],
         &pasta,
         &controle,
         &cookie,
@@ -370,7 +378,11 @@ fn listar_com_filtros_por_estado_grupo_palavras_e_restauracao() {
         &cert,
         porta,
     );
-    assert!(out1.status.success(), "{}", String::from_utf8_lossy(&out1.stderr));
+    assert!(
+        out1.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out1.stderr)
+    );
     let j1 = json(&out1);
     assert_eq!(j1["requisicoes"], 4);
     assert_eq!(j1["lista"]["total_declarado"], 1);
@@ -397,7 +409,11 @@ fn listar_com_filtros_por_estado_grupo_palavras_e_restauracao() {
         &cert,
         porta,
     );
-    assert!(out2.status.success(), "{}", String::from_utf8_lossy(&out2.stderr));
+    assert!(
+        out2.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out2.stderr)
+    );
     let j2 = json(&out2);
     assert_eq!(j2["requisicoes"], 3);
     assert_eq!(j2["lista"]["total_declarado"], 2);
@@ -427,7 +443,11 @@ fn listar_com_filtros_por_estado_grupo_palavras_e_restauracao() {
         &cert,
         porta,
     );
-    assert!(out3.status.success(), "{}", String::from_utf8_lossy(&out3.stderr));
+    assert!(
+        out3.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out3.stderr)
+    );
     let j3 = json(&out3);
     assert_eq!(j3["requisicoes"], 3);
     assert_eq!(j3["lista"]["total_declarado"], 0);
@@ -468,7 +488,11 @@ fn listar_com_filtros_por_estado_grupo_palavras_e_restauracao() {
         &cert,
         porta,
     );
-    assert!(out5.status.success(), "{}", String::from_utf8_lossy(&out5.stderr));
+    assert!(
+        out5.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out5.stderr)
+    );
     let j5 = json(&out5);
     assert_eq!(j5["requisicoes"], 1);
     assert_eq!(j5["lista"]["total_declarado"], 4);
