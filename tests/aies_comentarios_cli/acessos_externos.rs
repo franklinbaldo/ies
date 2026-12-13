@@ -10,6 +10,8 @@ mod cancelamento_arvore;
 
 #[path = "acessos_externos/jornada_com_pontos.rs"]
 mod jornada_com_pontos;
+#[path = "acessos_externos/parcial.rs"]
+mod parcial;
 
 const COMANDO: &[&str] = &[
     "--json",

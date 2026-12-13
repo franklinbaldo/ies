@@ -126,3 +126,122 @@ fn cli_envia_processo_sem_anexo_e_rele_correspondencia_no_historico() {
         }
     }
 }
+
+#[test]
+fn cli_envia_processo_com_anexo_multiplos_destinatarios_e_cco() {
+    for confirmar in [false, true] {
+        let mut args = vec![
+            "--json",
+            "processo",
+            "enviar-email",
+            NUP_A,
+            "--de",
+            "unidade@example.test",
+            "--para",
+            "um@example.test",
+            "--para",
+            "dois@example.test",
+            "--cco",
+            "--documento",
+            DOC_A,
+            "--assunto",
+            "Com anexo e CCO",
+            "--mensagem",
+            "Segue anexo.",
+        ];
+        if confirmar {
+            args.push("--confirmar");
+        }
+        let (saida, trilha) = apoio::executar_email(confirmar, &args);
+        assert_eq!(
+            saida.status.code(),
+            Some(0),
+            "{}; trilha={trilha:?}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        let saida = json(&saida);
+        assert_eq!(
+            saida["para"],
+            serde_json::json!(["um@example.test", "dois@example.test"])
+        );
+        assert_eq!(saida["cco"], true);
+        assert_eq!(saida["documentos"], serde_json::json!([DOC_A]));
+        assert!(trilha.iter().any(|p| p == "GET documento_selecionar"));
+        if confirmar {
+            assert_eq!(saida["estado"], "confirmado");
+            assert_eq!(saida["correspondencia"], "2");
+            assert_eq!(
+                trilha
+                    .iter()
+                    .filter(|p| p.as_str() == "POST procedimento_enviar_email")
+                    .count(),
+                1
+            );
+        } else {
+            assert_eq!(saida["estado"], "previa");
+            assert!(
+                !trilha
+                    .iter()
+                    .any(|p| p.as_str() == "POST procedimento_enviar_email")
+            );
+        }
+    }
+}
+
+#[test]
+fn cli_recusa_anexo_inexistente_ou_destinatario_duplicado_sem_post() {
+    let (doc_ausente, trilha_doc) = apoio::executar_email(
+        false,
+        &[
+            "--json",
+            "processo",
+            "enviar-email",
+            NUP_A,
+            "--de",
+            "unidade@example.test",
+            "--para",
+            "um@example.test",
+            "--documento",
+            "9999999",
+            "--assunto",
+            "Doc ausente",
+            "--mensagem",
+            "Teste.",
+            "--confirmar",
+        ],
+    );
+    assert!(!doc_ausente.status.success());
+    assert!(
+        String::from_utf8_lossy(&doc_ausente.stderr)
+            .contains("DocumentoNaoOferecidoParaEnvioDeEmail")
+    );
+    assert!(
+        !trilha_doc
+            .iter()
+            .any(|p| p == "POST procedimento_enviar_email")
+    );
+
+    let (dup, trilha_dup) = apoio::executar_email(
+        false,
+        &[
+            "--json",
+            "processo",
+            "enviar-email",
+            NUP_A,
+            "--de",
+            "unidade@example.test",
+            "--para",
+            "um@example.test",
+            "--para",
+            "UM@example.test",
+            "--assunto",
+            "Duplicado",
+            "--mensagem",
+            "Teste.",
+            "--confirmar",
+        ],
+    );
+    assert!(!dup.status.success());
+    assert!(String::from_utf8_lossy(&dup.stderr).contains("Destinatário duplicado"));
+    assert!(trilha_dup.is_empty());
+}

@@ -17,6 +17,7 @@ mod abertura;
 pub(crate) use abertura::conferir_escopo_da_lista;
 mod acao_inline;
 mod anotar;
+mod assinar;
 mod cancelar_disponibilizacao;
 mod concluir;
 pub(crate) mod criar;
@@ -250,15 +251,30 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
                 confirmar,
             }),
         ) => destinos::executar(cli, &bloco.to_string(), para, *confirmar),
-        (None, Some(BlocoAcao::Disponibilizar { bloco, confirmar })) => {
-            disponibilizar::executar(cli, *bloco, *confirmar)
-        }
-        (None, Some(BlocoAcao::CancelarDisponibilizacao { bloco, confirmar })) => {
-            cancelar_disponibilizacao::executar(cli, bloco, *confirmar)
-        }
-        (None, Some(BlocoAcao::Devolver { bloco, confirmar })) => {
-            devolver::executar(cli, bloco, *confirmar)
-        }
+        (
+            None,
+            Some(BlocoAcao::Disponibilizar {
+                bloco,
+                tipo,
+                confirmar,
+            }),
+        ) => disponibilizar::executar(cli, *tipo, *bloco, *confirmar),
+        (
+            None,
+            Some(BlocoAcao::CancelarDisponibilizacao {
+                bloco,
+                tipo,
+                confirmar,
+            }),
+        ) => cancelar_disponibilizacao::executar(cli, *tipo, bloco, *confirmar),
+        (
+            None,
+            Some(BlocoAcao::Devolver {
+                bloco,
+                tipo,
+                confirmar,
+            }),
+        ) => devolver::executar(cli, *tipo, bloco, *confirmar),
         (
             None,
             Some(BlocoAcao::Concluir {
@@ -287,19 +303,47 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
             None,
             Some(BlocoAcao::Anotar {
                 bloco,
+                tipo,
                 documento,
+                processo,
                 texto,
                 confirmar,
             }),
-        ) => anotar::executar(cli, bloco, documento.as_str(), texto, *confirmar),
+        ) => anotar::executar(
+            cli,
+            *tipo,
+            bloco,
+            documento.as_ref().map(|d| d.as_str()),
+            processo.as_ref().map(|p| p.as_str()),
+            texto,
+            *confirmar,
+        ),
         (
             None,
             Some(BlocoAcao::Retirar {
                 bloco,
+                tipo,
                 documento,
+                processo,
                 confirmar,
             }),
-        ) => retirar::executar(cli, bloco, documento.as_str(), *confirmar),
+        ) => retirar::executar(
+            cli,
+            *tipo,
+            bloco,
+            documento.as_ref().map(|d| d.as_str()),
+            processo.as_ref().map(|p| p.as_str()),
+            *confirmar,
+        ),
+        (
+            None,
+            Some(BlocoAcao::Assinar {
+                bloco,
+                documentos,
+                cargo,
+                confirmar,
+            }),
+        ) => assinar::executar(cli, bloco, documentos, cargo.as_deref(), *confirmar),
         (None, Some(BlocoAcao::Listar { tipo, pagina })) => {
             executar_leitura(cli, *tipo, None, *pagina)
         }
@@ -421,3 +465,5 @@ mod tests {
 #[cfg(test)]
 #[path = "bloco_cli/tests_fluxo.rs"]
 mod tests_fluxo;
+#[cfg(test)]
+mod tests_reuniao;

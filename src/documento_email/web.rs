@@ -23,7 +23,7 @@ const ENVIAR: OperacaoDeFormulario = OperacaoDeFormulario {
     envio: EnvioDoFormulario::SubmitPorScript,
     campos_ocultos_exigidos: &["hdnFlagEmail", "hdnDestinatario", "hdnDocumentos"],
     campos_ocultos_reescritos: &["hdnFlagEmail", "hdnDestinatario", "hdnDocumentos"],
-    campos_usuario: &["selDe", "txtAssunto", "txaMensagem"],
+    campos_usuario: &["selDe", "txtAssunto", "txaMensagem", "chkSinCCO"],
     resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
     unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
     efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
@@ -136,12 +136,39 @@ fn seletor<'a>(form: Elemento<'a>, nome: &str) -> Result<Elemento<'a>> {
     Ok(encontrado)
 }
 
+fn verificar_cco(form: Elemento<'_>, cco: bool) -> Result<()> {
+    if !cco {
+        return Ok(());
+    }
+    let mut caixas = form
+        .elementos("input")
+        .filter(|n| n.atributo("name") == Some("chkSinCCO"));
+    let caixa = caixas.next().context("OpcaoDeCcoAusente")?;
+    ensure!(
+        !caixa.presente("disabled") && caixas.next().is_none(),
+        "OpcaoDeCcoIndisponivel"
+    );
+    Ok(())
+}
+
+#[cfg(test)]
 pub(crate) fn derivar(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
     alvo: (&str, &str),
     unidade: Option<&str>,
     email: &Email<'_>,
+) -> Result<SubmissaoDerivada> {
+    derivar_com_opcoes(instalacao, tela, alvo, unidade, email, false)
+}
+
+pub(crate) fn derivar_com_opcoes(
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    alvo: (&str, &str),
+    unidade: Option<&str>,
+    email: &Email<'_>,
+    cco: bool,
 ) -> Result<SubmissaoDerivada> {
     let dom = arvore(tela.html);
     let form = localizar_formulario(&dom, ENVIAR.formulario)?;
@@ -151,6 +178,7 @@ pub(crate) fn derivar(
         alvo,
     )?;
     let sel_de = conferir_remetente_e_campos(form, email)?;
+    verificar_cco(form, cco)?;
     let anexos = seletor(form, "selDocumentos")?;
     let mut anexos = anexos.elementos("option");
     let anexo = anexos
@@ -172,19 +200,19 @@ pub(crate) fn derivar(
         "Rótulo do anexo fora da forma observada"
     );
     let documentos = valor_da_lupa([(alvo.1, rotulo.as_str())]);
+    let mut campos = vec![
+        ("selDe", sel_de),
+        ("hdnDestinatario", email.para),
+        ("txtAssunto", email.assunto),
+        ("txaMensagem", email.mensagem),
+        ("hdnFlagEmail", "1"),
+        ("hdnDocumentos", &documentos),
+    ];
+    if cco {
+        campos.push(("chkSinCCO", "on"));
+    }
     Ok(derivar_submissao(
-        &ENVIAR,
-        instalacao,
-        tela,
-        unidade,
-        &[
-            ("selDe", sel_de),
-            ("hdnDestinatario", email.para),
-            ("txtAssunto", email.assunto),
-            ("txaMensagem", email.mensagem),
-            ("hdnFlagEmail", "1"),
-            ("hdnDocumentos", &documentos),
-        ],
+        &ENVIAR, instalacao, tela, unidade, &campos,
     )?)
 }
 
@@ -278,6 +306,7 @@ fn conferir_remetente_e_campos<'a>(form: Elemento<'a>, email: &Email<'_>) -> Res
     Ok(sel_de)
 }
 
+#[cfg(test)]
 pub(crate) fn derivar_processo(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
@@ -285,9 +314,20 @@ pub(crate) fn derivar_processo(
     unidade: Option<&str>,
     email: &Email<'_>,
 ) -> Result<SubmissaoDerivada> {
+    derivar_processo_com_opcoes(instalacao, tela, processo, unidade, email, false, None)
+}
+
+pub(crate) fn derivar_processo_com_opcoes(
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    processo: &str,
+    unidade: Option<&str>,
+    email: &Email<'_>,
+    cco: bool,
+    hdn_documentos: Option<&str>,
+) -> Result<SubmissaoDerivada> {
     const PROCESSO: OperacaoDeFormulario = OperacaoDeFormulario {
         acao: AcaoDoSei::ProcedimentoEnviarEmail,
-        campos_ocultos_reescritos: &["hdnFlagEmail", "hdnDestinatario"],
         ..ENVIAR
     };
     let dom = arvore(tela.html);
@@ -298,6 +338,7 @@ pub(crate) fn derivar_processo(
         processo,
     )?;
     let sel_de = conferir_remetente_e_campos(form, email)?;
+    verificar_cco(form, cco)?;
     let anexos = seletor(form, "selDocumentos")?;
     let mut ocultos = form
         .elementos("input")
@@ -310,22 +351,25 @@ pub(crate) fn derivar_processo(
         anexos.elementos("option").next().is_none(),
         "O formulário do processo oferece anexos distintos do cenário observado"
     );
+    let mut campos = vec![
+        ("selDe", sel_de),
+        ("hdnDestinatario", email.para),
+        ("txtAssunto", email.assunto),
+        ("txaMensagem", email.mensagem),
+        ("hdnFlagEmail", "1"),
+    ];
+    if let Some(docs) = hdn_documentos {
+        campos.push(("hdnDocumentos", docs));
+    }
+    if cco {
+        campos.push(("chkSinCCO", "on"));
+    }
     Ok(derivar_submissao(
-        &PROCESSO,
-        instalacao,
-        tela,
-        unidade,
-        &[
-            ("selDe", sel_de),
-            ("hdnDestinatario", email.para),
-            ("txtAssunto", email.assunto),
-            ("txaMensagem", email.mensagem),
-            ("hdnFlagEmail", "1"),
-        ],
+        &PROCESSO, instalacao, tela, unidade, &campos,
     )?)
 }
 
-fn endereco_de_email(endereco: &str) -> bool {
+pub(crate) fn endereco_de_email(endereco: &str) -> bool {
     let Some((antes, depois)) = endereco.split_once('@') else {
         return false;
     };
@@ -351,8 +395,9 @@ fn remetente_valido(remetente: &str) -> bool {
 }
 
 pub(crate) fn validar(email: &Email<'_>) -> Result<()> {
+    let destinatarios_ok = !email.para.is_empty() && email.para.split(';').all(endereco_de_email);
     ensure!(
-        remetente_valido(email.de) && endereco_de_email(email.para),
+        remetente_valido(email.de) && destinatarios_ok,
         "Remetente ou destinatário inválido"
     );
     ensure!(

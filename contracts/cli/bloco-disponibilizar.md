@@ -1,21 +1,21 @@
 ---
 type: CommandContract
-title: Disponibilizar bloco de assinatura
-description: Prévia e confirmação da disponibilização de bloco de assinatura com releitura semântica
+title: Disponibilizar bloco de assinatura ou reunião
+description: Prévia e confirmação da disponibilização de bloco de assinatura ou reunião com releitura semântica
 operation: bloco.disponibilizar
-command: ies bloco disponibilizar BLOCO [--confirmar]
+command: ies bloco disponibilizar BLOCO [--tipo assinatura|reuniao] [--confirmar]
 effect: write
 implementation: implemented
 ---
 
 # ies bloco disponibilizar
 
-Disponibiliza bloco de assinatura no SEI real (ação inline `acaoDisponibilizar` em `frmBlocoLista` para `bloco_disponibilizar`, promovido em `origem_de_treinamento` após validação ao vivo em treinamento) e na bancada sintética (`https://sei.test/sei`, ação e formulário sintéticos para verificação multiunidade determinística).
+Disponibiliza bloco de assinatura ou reunião no SEI real (ação inline `acaoDisponibilizar` em `frmBlocoLista` para `bloco_disponibilizar`, promovido em `origem_de_treinamento` após validação ao vivo em treinamento) e na bancada sintética (`https://sei.test/sei`, ação e formulário sintéticos para verificação multiunidade determinística). Blocos internos (`--tipo interno`) não admitem disponibilização e são recusados antes de mutar estado.
 
-A lista completa de assinatura permite selecionar exatamente uma
+A lista completa do tipo (`assinatura` por padrão, ou `reuniao`) permite selecionar exatamente uma
 identidade numérica, conservando a grafia lexical do identificador
 publicado. A linha deve estar Gerado. O cadastro contém destinos
-e o detalhe completo contém documentos; exigir ação única oferecida.
+e o detalhe completo contém documentos ou processos; exigir ação única oferecida.
 O estado do detalhe deriva da lista e não é segunda testemunha.
 
 Sem --confirmar, apenas ler e derivar a submissão. Com confirmação,

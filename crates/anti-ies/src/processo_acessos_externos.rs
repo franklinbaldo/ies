@@ -128,6 +128,13 @@ fn observacao(
     Ok((unidade, itens))
 }
 
+pub(crate) fn aceita_acao(acao: &str) -> bool {
+    matches!(
+        acao,
+        ACAO | ACAO_CANCELAR | liberacao::ACAO | liberacao::ACAO_PROTOCOLOS
+    )
+}
+
 pub(crate) fn responder(
     metodo: &str,
     alvo: &str,
@@ -142,6 +149,9 @@ pub(crate) fn responder(
         }
         Some(liberacao::ACAO) => {
             return liberacao::responder(metodo, alvo, corpo, banco, instalacao, cenario);
+        }
+        Some(liberacao::ACAO_PROTOCOLOS) => {
+            return liberacao::responder_protocolos(metodo, alvo, banco, instalacao, cenario);
         }
         _ => {}
     }

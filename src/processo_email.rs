@@ -67,28 +67,74 @@ pub(crate) fn link_do_formulario(
     Ok(url.clone())
 }
 
+struct PedidoEnvio<'a> {
+    processo: &'a str,
+    unidade: Option<&'a str>,
+    email: &'a Email<'a>,
+    cco: bool,
+    documentos: &'a [crate::documento::NumeroDocumento],
+}
+
+fn montar_submissao<V: EnvioDoProcesso>(
+    rede: &mut Contador<'_, V>,
+    cookie: &str,
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    pedido: PedidoEnvio<'_>,
+) -> Result<(crate::formulario_web::SubmissaoDerivada, Vec<String>)> {
+    if pedido.documentos.is_empty() {
+        let post = web::derivar_processo_com_opcoes(
+            instalacao,
+            tela,
+            pedido.processo,
+            pedido.unidade,
+            pedido.email,
+            pedido.cco,
+            None,
+        )?;
+        return Ok((post, Vec::new()));
+    }
+    let url_lupa =
+        crate::documento_email::anexos::url_lupa_documentos(instalacao, tela, pedido.processo)?;
+    let selecionados = crate::documento_email::anexos::selecionar_documentos(
+        rede,
+        cookie,
+        &url_lupa,
+        pedido.documentos,
+    )?;
+    let hdn = crate::formulario_web::valor_da_lupa(
+        selecionados
+            .iter()
+            .map(|d| (d.id_documento.as_str(), d.rotulo.as_str())),
+    );
+    let numeros = selecionados.iter().map(|d| d.numero_sei.clone()).collect();
+    let post = web::derivar_processo_com_opcoes(
+        instalacao,
+        tela,
+        pedido.processo,
+        pedido.unidade,
+        pedido.email,
+        pedido.cco,
+        Some(&hdn),
+    )?;
+    Ok((post, numeros))
+}
+
 fn ler_formulario<V: EnvioDoProcesso>(
     rede: &mut Contador<'_, V>,
     cookie: &str,
     instalacao: &Instalacao,
     url: &str,
-    processo: &str,
-    unidade: Option<&str>,
-    email: &Email<'_>,
-) -> Result<crate::formulario_web::SubmissaoDerivada> {
+    pedido: PedidoEnvio<'_>,
+) -> Result<(crate::formulario_web::SubmissaoDerivada, Vec<String>)> {
     let (html, mime) = obter_tela(rede, cookie, url)?;
-    web::derivar_processo(
-        instalacao,
-        &TelaServida {
-            url,
-            html: &html,
-            codificacao: crate::pagina_do_controle::codificacao_da_tela(&mime)
-                .context("Charset da tela de envio não reconhecido")?,
-        },
-        processo,
-        unidade,
-        email,
-    )
+    let tela = TelaServida {
+        url,
+        html: &html,
+        codificacao: crate::pagina_do_controle::codificacao_da_tela(&mime)
+            .context("Charset da tela de envio não reconhecido")?,
+    };
+    montar_submissao(rede, cookie, instalacao, &tela, pedido)
 }
 
 /// Uma oferta guardada pode estar vencida, mas uma recusa de transporte não
@@ -99,11 +145,9 @@ fn tentar_formulario_guardado<V: EnvioDoProcesso>(
     cookie: &str,
     instalacao: &Instalacao,
     url: &str,
-    processo: &str,
-    unidade: Option<&str>,
-    email: &Email<'_>,
-) -> Result<Option<crate::formulario_web::SubmissaoDerivada>> {
-    let Ok(url) = conferir_endereco_guardado(instalacao, url, processo) else {
+    pedido: PedidoEnvio<'_>,
+) -> Result<Option<(crate::formulario_web::SubmissaoDerivada, Vec<String>)>> {
+    let Ok(url) = conferir_endereco_guardado(instalacao, url, pedido.processo) else {
         return Ok(None);
     };
     let (html, mime) = match obter_tela(rede, cookie, &url) {
@@ -121,39 +165,59 @@ fn tentar_formulario_guardado<V: EnvioDoProcesso>(
         codificacao: crate::pagina_do_controle::codificacao_da_tela(&mime)
             .context("Charset da tela de envio não reconhecido")?,
     };
-    Ok(web::derivar_processo(instalacao, &tela, processo, unidade, email).ok())
+    if pedido.documentos.is_empty() {
+        return Ok(web::derivar_processo_com_opcoes(
+            instalacao,
+            &tela,
+            pedido.processo,
+            pedido.unidade,
+            pedido.email,
+            pedido.cco,
+            None,
+        )
+        .ok()
+        .map(|post| (post, Vec::new())));
+    }
+    Ok(Some(montar_submissao(
+        rede, cookie, instalacao, &tela, pedido,
+    )?))
 }
 
 pub(crate) fn tentar_enviar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
     use crate::arvore_processo::janela_email_do_processo;
     use crate::cli_processo::{Processo, ProcessoAcao};
+    use crate::documento_email::ProcessoEnviarEmailArgs;
     use crate::processo_concluir::escrita::{Contador, leitura};
     use crate::processo_concluir_cli::com_sessao;
     use crate::processo_obter::abrir_para_escrever;
     use crate::visao_do_controle::EnvioHttps;
 
     let crate::Domain::Processo(Processo {
-        acao:
-            Some(ProcessoAcao::EnviarEmail {
-                numero,
-                de,
-                para,
-                assunto,
-                mensagem,
-                confirmar,
-            }),
+        acao: Some(ProcessoAcao::EnviarEmail(args)),
         ..
     }) = &cli.command
     else {
         return None;
     };
-    let email = Email {
+    let ProcessoEnviarEmailArgs {
+        numero,
         de,
         para,
+        cco,
+        documentos,
         assunto,
         mensagem,
-    };
-    Some(web::validar(&email).and_then(|()| {
+        confirmar,
+    } = args;
+    Some((|| {
+        let destinatarios = crate::documento_email::anexos::juntar_destinatarios(para)?;
+        let email = Email {
+            de,
+            para: &destinatarios,
+            assunto,
+            mensagem,
+        };
+        web::validar(&email)?;
         com_sessao(cli, |sessao, indice| {
             if *confirmar {
                 crate::origem_de_treinamento::exigir(
@@ -185,15 +249,20 @@ pub(crate) fn tentar_enviar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
             let url_guardada = chave
                 .and_then(|chave| indice.link(&instalacao, chave))
                 .map(|url| url.url().to_owned());
+            let pedido = || PedidoEnvio {
+                processo: alvo,
+                unidade: aberto.unidade.as_deref(),
+                email: &email,
+                cco: *cco,
+                documentos,
+            };
             let formulario = if let Some(url) = url_guardada {
                 match tentar_formulario_guardado(
                     &mut rede,
                     &acoes.cookie,
                     &instalacao,
                     &url,
-                    alvo,
-                    aberto.unidade.as_deref(),
-                    &email,
+                    pedido(),
                 )? {
                     Some(formulario) => Some(formulario),
                     None => {
@@ -206,24 +275,16 @@ pub(crate) fn tentar_enviar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
             } else {
                 None
             };
-            let post = if let Some(formulario) = formulario {
+            let (post, anexos_selecionados) = if let Some(formulario) = formulario {
                 formulario
             } else {
                 let (tela, _) = obter_tela(&mut rede, &acoes.cookie, janela.as_str())?;
                 let url = link_do_formulario(&instalacao, &tela, alvo)?;
-                let post = ler_formulario(
-                    &mut rede,
-                    &acoes.cookie,
-                    &instalacao,
-                    &url,
-                    alvo,
-                    aberto.unidade.as_deref(),
-                    &email,
-                )?;
+                let res = ler_formulario(&mut rede, &acoes.cookie, &instalacao, &url, pedido())?;
                 if let Some(chave) = chave {
                     indice.guardar_link(&instalacao, chave, &url);
                 }
-                post
+                res
             };
             let correspondencia = if *confirmar {
                 Some(web::confirmar(
@@ -247,6 +308,9 @@ pub(crate) fn tentar_enviar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
                 let mut valor = serde_json::json!({
                     "processo": numero.as_str(),
                     "id_procedimento": alvo,
+                    "para": para.iter().map(|p| p.trim()).collect::<Vec<_>>(),
+                    "cco": cco,
+                    "documentos": anexos_selecionados,
                     "correspondencia": correspondencia,
                     "estado": estado,
                     "requisicoes": rede.feitas(),
@@ -258,5 +322,5 @@ pub(crate) fn tentar_enviar(cli: &crate::Cli) -> Option<anyhow::Result<()>> {
             }
             Ok(())
         })
-    }))
+    })())
 }

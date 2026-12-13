@@ -24,6 +24,15 @@ fn ajax(id: &str, acao: &str) -> String {
     )
 }
 
+pub(crate) const ACAO_PROTOCOLOS: &str = "acesso_externo_protocolo_selecionar";
+
+fn destino_protocolos(id: &str) -> String {
+    format!(
+        "controlador.php?acao={ACAO_PROTOCOLOS}&tipo_selecao=2&id_object=objLupaProtocolos&id_procedimento={id}&infra_sistema=100000100&infra_unidade_atual=110000001&infra_hash={}",
+        "a".repeat(64)
+    )
+}
+
 pub(super) fn formulario(id: &str, oferta: &Oferta) -> String {
     format!(
         "<script>
@@ -33,13 +42,17 @@ pub(super) fn formulario(id: &str, oferta: &Oferta) -> String {
         }}
         objAutoCompletarDestinatario = new infraAjaxAutoCompletar('hdnIdContato','txtDestinatario','{}');
         objAjaxComplementarDestinatario = new infraAjaxComplementar(null,'{}');
+        objLupaProtocolos = new infraLupaSelect('selProtocolos','hdnProtocolos','{}');
         </script>
         <select id='selEmailUnidade' name='selEmailUnidade'><option value='null'>Selecione</option>
         <option value='1' selected>{}</option></select>
         <input id='txtDestinatario' name='txtDestinatario'>
         <input id='txtEmailDestinatario' name='txtEmailDestinatario'>
         <textarea name='txaMotivo'></textarea>
-        <input type='radio' name='rdoTipo' value='I' checked>
+        <input id='optIntegral' type='radio' name='rdoTipo' value='I' checked>
+        <input id='optParcial' type='radio' name='rdoTipo' value='P'>
+        <select id='selProtocolos' name='selProtocolos' multiple></select>
+        <input id='hdnProtocolos' name='hdnProtocolos' type='hidden' value=''>
         <input name='txtDias' type='text'>
         <input id='pwdSenha' name='pwdSenha' type='password'>
         <input id='hdnIdContato' name='hdnIdContato' type='hidden' value=''>
@@ -51,6 +64,7 @@ pub(super) fn formulario(id: &str, oferta: &Oferta) -> String {
         destino(id),
         ajax(id, AUTOCOMPLETE),
         ajax(id, COMPLEMENTO),
+        destino_protocolos(id),
         escapar(&oferta.remetente),
     )
 }
@@ -164,6 +178,36 @@ pub(crate) fn consultar(
     ))
 }
 
+fn protocolos_escolhidos(
+    hdn_protocolos: &str,
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    processo: &str,
+) -> Result<Vec<String>, Estado> {
+    if hdn_protocolos.is_empty() {
+        return Err(Estado::RequisicaoInvalida);
+    }
+    let disponiveis = liberacao::protocolos_selecionaveis(banco, instalacao, cenario, processo)
+        .map_err(|_| Estado::DadosInsuficientes)?;
+    let mut vistos = std::collections::HashSet::new();
+    let mut ids = Vec::new();
+    for item in hdn_protocolos.split('¥') {
+        let Some((id, rotulo)) = item.split_once('±') else {
+            return Err(Estado::RequisicaoInvalida);
+        };
+        if id.is_empty()
+            || rotulo.is_empty()
+            || !vistos.insert(id.to_owned())
+            || !disponiveis.iter().any(|p| p.id_documento == id)
+        {
+            return Err(Estado::RequisicaoInvalida);
+        }
+        ids.push(id.to_owned());
+    }
+    Ok(ids)
+}
+
 fn salvar(
     alvo: &str,
     corpo: &str,
@@ -193,9 +237,11 @@ fn salvar(
                 && !email.chars().any(|c| c.is_control() || c.is_whitespace())
         })
         .ok_or(Estado::RequisicaoInvalida)?;
-    if campos.len() != 12
+    let tipo = campo("rdoTipo");
+    let hdn_protocolos = texto("hdnProtocolos").ok_or(Estado::RequisicaoInvalida)?;
+    if campos.len() != 13
         || campo("selEmailUnidade") != Some("1")
-        || campo("rdoTipo") != Some("I")
+        || !matches!(tipo, Some("I" | "P"))
         || campo("hdnFlag") != Some("1")
         || campo("hdnIdParticipante") != Some(contato.participante.as_str())
         || campo("hdnIdUsuarioExterno") != Some(contato.externo.as_str())
@@ -206,15 +252,91 @@ fn salvar(
     {
         return Err(Estado::RequisicaoInvalida);
     }
+    let ids_parciais = if tipo == Some("P") {
+        Some(protocolos_escolhidos(
+            &hdn_protocolos,
+            banco,
+            instalacao,
+            cenario,
+            processo,
+        )?)
+    } else {
+        if !hdn_protocolos.is_empty() {
+            return Err(Estado::RequisicaoInvalida);
+        }
+        None
+    };
     let pedido = Solicitacao {
         contato,
         email: &email,
         dias,
     };
-    liberacao::liberar(banco, instalacao, cenario, processo, &unidade, pedido)
+    let id_acesso = liberacao::liberar(banco, instalacao, cenario, processo, &unidade, pedido)
         .map_err(|_| Estado::DadosInsuficientes)?
         .ok_or(Estado::RequisicaoInvalida)?;
+    if let Some(ids) = ids_parciais {
+        let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+        liberacao::marcar_parcial(
+            banco, instalacao, cenario, processo, &unidade, &id_acesso, &refs,
+        )
+        .map_err(|_| Estado::DadosInsuficientes)?;
+    }
     Ok(endereco(processo))
+}
+
+fn identidade_protocolos(alvo: &str) -> Option<&str> {
+    let (caminho, consulta) = alvo.split_once('?')?;
+    if caminho.rsplit('/').next() != Some("controlador.php") {
+        return None;
+    }
+    let campos = pares(consulta)?;
+    let id = campo_unico(&campos, "id_procedimento")
+        .filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))?;
+    let esperado = destino_protocolos(id);
+    let (_, consulta_esperada) = esperado.split_once('?')?;
+    let esperados = pares(consulta_esperada)?;
+    (campos.len() == esperados.len()
+        && esperados
+            .iter()
+            .all(|(chave, valor)| campo_unico(&campos, chave) == Some(*valor)))
+    .then_some(id)
+}
+
+pub(super) fn responder_protocolos(
+    metodo: &str,
+    alvo: &str,
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+) -> Resposta {
+    if metodo != "GET" {
+        return Resposta::nova(Estado::MetodoNaoPermitido);
+    }
+    let Some(processo) = identidade_protocolos(alvo) else {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    };
+    if let Err(estado) = oferta(banco, instalacao, cenario, processo) {
+        return Resposta::nova(estado);
+    }
+    let Ok(protocolos) = liberacao::protocolos_selecionaveis(banco, instalacao, cenario, processo)
+    else {
+        return Resposta::nova(Estado::DadosInsuficientes);
+    };
+    let n = protocolos.len();
+    let reg = if n == 1 { "registro" } else { "registros" };
+    let mut linhas = String::new();
+    for (idx, proto) in protocolos.iter().enumerate() {
+        let titulo = escapar(&format!("{} ({})", proto.tipo, proto.numero_sei));
+        let id = escapar(&proto.id_documento);
+        let num = escapar(&proto.numero_sei);
+        let tipo = escapar(&proto.tipo);
+        linhas.push_str(&format!(
+            "<tr class='infraTrClara'><td><input class='infraCheckbox' id='chkInfraItem{idx}' name='chkInfraItem{idx}' title='{titulo}' type='checkbox' value='{id}'></td><td data-label='Protocolo'><a href='#'>{num}</a></td><td>{tipo}</td></tr>"
+        ));
+    }
+    Resposta::html(format!(
+        "<html><head><meta charset='utf-8'></head><body><table class='infraTable'><caption class='infraCaption'>Lista de Protocolos ({n} {reg}):</caption><tr><th></th><th>Protocolo</th><th>Tipo</th></tr>{linhas}</table></body></html>"
+    ))
 }
 
 pub(super) fn responder(

@@ -99,7 +99,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 - `ies unidade colunas` (Nível de detalhe, só leitura) e
   `ies unidade colunas --definir todas|LISTA [--confirmar]` (escrita da
   preferência de colunas, com prévia, confirmação e verificação)
-- [`ies processo enviar-email`](cli/processo-enviar-email.md) prepara a correspondência sem anexos e relê o histórico.
+- [`ies processo enviar-email`](cli/processo-enviar-email.md) prepara a correspondência com ou sem anexos e relê o histórico.
 - [`ies documento incluir`](cli/documento-incluir.md) cria um documento interno em cada processo selecionado na caixa.
 - [`ies documento enviar-email`](cli/documento-enviar-email.md) prepara o envio e confere o histórico após confirmação.
 - [`ies grupo-email alterar`](cli/grupo-email-alterar.md) altera um ID e relê os membros.

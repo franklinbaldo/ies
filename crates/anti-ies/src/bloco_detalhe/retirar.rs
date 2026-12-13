@@ -87,8 +87,16 @@ pub(super) fn formulario(bloco: &str, ids: &[String], tabela: &str) -> String {
 }
 
 pub(super) fn link(bloco: &str, id: &str, numero: &str) -> String {
+    link_tipado(bloco, id, numero, 'G')
+}
+
+pub(super) fn link_processo(bloco: &str, id: &str, nup: &str) -> String {
+    link_tipado(bloco, id, nup, 'P')
+}
+
+fn link_tipado(bloco: &str, id: &str, rotulo: &str, codigo: char) -> String {
     format!(
-        r##"<a href="#ID-{id}-{bloco}" onclick="acaoExcluir('{id}-{bloco}','{numero}','G');"><img title="Retirar Processo/Documento do Bloco" alt="Retirar Processo/Documento do Bloco"></a>"##
+        r##"<a href="#ID-{id}-{bloco}" onclick="acaoExcluir('{id}-{bloco}','{rotulo}','{codigo}');"><img title="Retirar Processo/Documento do Bloco" alt="Retirar Processo/Documento do Bloco"></a>"##
     )
 }
 
@@ -155,11 +163,10 @@ pub(crate) fn responder(
         cenario,
         bloco,
     };
-    if escopo.gerado_na_geradora().is_none() {
+    let Some((tipo, _)) = escopo.tipo_gerado_na_geradora() else {
         return Resposta::nova(Estado::AcessoNegado);
-    }
-    let Ok(Some(detalhe)) = bloco_detalhe::ler(&tx, instalacao, cenario, Tipo::Assinatura, bloco)
-    else {
+    };
+    let Ok(Some(detalhe)) = bloco_detalhe::ler(&tx, instalacao, cenario, tipo, bloco) else {
         return Resposta::nova(dados);
     };
     if !detalhe_integral(&detalhe) {
@@ -175,15 +182,31 @@ pub(crate) fn responder(
     let Some(id) = alvo_da_submissao(bloco, &ids, corpo) else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
-    let Some(numero_sei) = escopo
-        .alvo(&detalhe, id)
-        .and_then(|item| item.documento.as_deref())
-    else {
-        return Resposta::nova(dados);
+    let retira = match tipo {
+        Tipo::Assinatura => {
+            let Some(numero_sei) = escopo
+                .alvo(&detalhe, id)
+                .and_then(|item| item.documento.as_deref())
+            else {
+                return Resposta::nova(dados);
+            };
+            retirar_documento_na_transacao(&tx, instalacao, cenario, bloco, numero_sei)
+        }
+        Tipo::Interno | Tipo::Reuniao => {
+            let Some(item) = escopo.alvo_processual(&detalhe, id) else {
+                return Resposta::nova(dados);
+            };
+            bloco_detalhe::retirar_processo_na_transacao(
+                &tx,
+                instalacao,
+                cenario,
+                tipo,
+                bloco,
+                &item.processo,
+            )
+        }
     };
-    if retirar_documento_na_transacao(&tx, instalacao, cenario, bloco, numero_sei).is_err()
-        || tx.commit().is_err()
-    {
+    if retira.is_err() || tx.commit().is_err() {
         return Resposta::nova(dados);
     }
     Resposta::redirecionar(url(bloco, LISTA, ACAO))

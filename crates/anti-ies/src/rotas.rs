@@ -144,13 +144,13 @@ pub(crate) fn responder(
         Some("comentario_listar" | "comentario_cadastrar") if eh_controlador_sei(alvo) => {
             crate::processo_comentarios::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
-        Some(
-            crate::processo_acessos_externos::ACAO
-            | crate::processo_acessos_externos::ACAO_CANCELAR
-            | crate::processo_acessos_externos::liberacao::ACAO,
-        ) if eh_controlador_sei(alvo) => crate::processo_acessos_externos::responder(
-            metodo, alvo, corpo, banco, instalacao, cenario,
-        ),
+        Some(acao)
+            if eh_controlador_sei(alvo) && crate::processo_acessos_externos::aceita_acao(acao) =>
+        {
+            crate::processo_acessos_externos::responder(
+                metodo, alvo, corpo, banco, instalacao, cenario,
+            )
+        }
         Some(crate::processo_pontos_controle::ACAO) if eh_controlador_sei(alvo) => {
             crate::processo_pontos_controle::responder(
                 metodo, alvo, corpo, banco, instalacao, cenario,
@@ -344,9 +344,7 @@ pub(crate) fn responder(
         Some("documento_ciencia" | "protocolo_ciencia_listar") if eh_controlador_sei(alvo) => {
             documento_ciencia::responder(metodo, alvo, banco, instalacao, cenario)
         }
-        Some("documento_enviar_email" | "procedimento_enviar_email")
-            if eh_controlador_sei(alvo) =>
-        {
+        Some(acao) if eh_controlador_sei(alvo) && crate::documento_email::aceita_acao(acao) => {
             crate::documento_email::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some("documento_mover") if eh_controlador_sei(alvo) => {

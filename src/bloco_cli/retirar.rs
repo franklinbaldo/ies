@@ -78,7 +78,7 @@ fn ler_oferta(
     instalacao: &Instalacao,
     html: &HtmlServido,
     bloco: &str,
-    documento: &str,
+    alvo: super::documentos::AlvoBloco<'_>,
     posicao: usize,
     total: usize,
 ) -> anyhow::Result<Oferta> {
@@ -105,7 +105,11 @@ fn ler_oferta(
         .and_then(|v| v.strip_prefix("acaoExcluir('"))
         .and_then(|v| v.strip_suffix("');"))
         .context("AcaoDeRetiradaNaoReconhecida")?;
-    let sufixo = format!("','{documento}','G");
+    let (rotulo, codigo) = match alvo {
+        super::documentos::AlvoBloco::Documento(doc) => (doc, 'G'),
+        super::documentos::AlvoBloco::Processo(proc) => (proc, 'P'),
+    };
+    let sufixo = format!("','{rotulo}','{codigo}");
     let composta = chamada
         .strip_suffix(&sufixo)
         .context("DocumentoDaRetiradaDivergente")?;
@@ -206,11 +210,14 @@ fn conferir_retorno(
 
 pub(super) fn executar(
     cli: &Cli,
+    tipo: crate::bloco::TipoBloco,
     bloco: &str,
-    documento: &str,
+    documento: Option<&str>,
+    processo: Option<&str>,
     confirmar: bool,
 ) -> anyhow::Result<()> {
     ensure!(decimal(bloco), "IdentidadeDoBlocoInvalida");
+    let alvo = super::documentos::resolver_alvo(tipo, documento, processo)?;
     let arquivos = configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
@@ -223,22 +230,16 @@ pub(super) fn executar(
     let mut envio = EnvioHttps;
     let indice = IndiceLocal::da_configuracao(&arquivos);
     let colheita = Colheita::das_referencias(&indice, &sessao);
-    let foto = documentos::observar(
+    let foto = documentos::observar_tipado(
         Abertura::nova(&sessao, &colheita, &mut envio),
         cli.unidade.as_deref(),
+        tipo,
         bloco,
     )?;
     let mut requisicoes = foto.requisicoes;
-    let posicao = foto.alvo(documento)?;
+    let posicao = foto.alvo_generico(alvo)?;
     let total = foto.detalhe.total_declarado;
-    let oferta = ler_oferta(
-        &foto.instalacao,
-        &foto.html,
-        bloco,
-        documento,
-        posicao,
-        total,
-    )?;
+    let oferta = ler_oferta(&foto.instalacao, &foto.html, bloco, alvo, posicao, total)?;
     foto.conferir_contexto(&oferta.sistema, &oferta.unidade)?;
     let codificacao = foto.codificacao.context("CharsetDaRetiradaNaoConfirmado")?;
     let submissao = derivar_submissao_com_action(
@@ -272,23 +273,41 @@ pub(super) fn executar(
         ensure!(releitura.detalhe == esperado, limite);
     }
     if cli.json {
-        println!(
-            "{}",
-            json!({
-                "unidade": foto.unidade, "bloco": bloco, "documento": documento, "total_anterior": total,
+        let payload = match alvo {
+            super::documentos::AlvoBloco::Documento(doc) => json!({
+                "unidade": foto.unidade, "bloco": bloco, "documento": doc, "total_anterior": total,
                 "confirmado": confirmar, "retirado": confirmar, "requisicoes": requisicoes,
-            })
-        );
+            }),
+            super::documentos::AlvoBloco::Processo(proc) => json!({
+                "unidade": foto.unidade, "tipo": tipo.rotulo(), "bloco": bloco, "processo": proc, "total_anterior": total,
+                "confirmado": confirmar, "retirado": confirmar, "requisicoes": requisicoes,
+            }),
+        };
+        println!("{}", payload);
     } else if confirmar {
-        println!(
-            "Documento {documento} retirado do bloco {bloco} na unidade {}.",
-            foto.unidade
-        );
+        match alvo {
+            super::documentos::AlvoBloco::Documento(doc) => println!(
+                "Documento {doc} retirado do bloco {bloco} na unidade {}.",
+                foto.unidade
+            ),
+            super::documentos::AlvoBloco::Processo(proc) => println!(
+                "Processo {proc} retirado do bloco {bloco} ({}) na unidade {}.",
+                tipo.rotulo(),
+                foto.unidade
+            ),
+        }
     } else {
-        println!(
-            "Prévia de retirada do documento {documento} do bloco {bloco} na unidade {}.",
-            foto.unidade
-        );
+        match alvo {
+            super::documentos::AlvoBloco::Documento(doc) => println!(
+                "Prévia de retirada do documento {doc} do bloco {bloco} na unidade {}.",
+                foto.unidade
+            ),
+            super::documentos::AlvoBloco::Processo(proc) => println!(
+                "Prévia de retirada do processo {proc} do bloco {bloco} ({}) na unidade {}.",
+                tipo.rotulo(),
+                foto.unidade
+            ),
+        }
     }
     Ok(())
 }

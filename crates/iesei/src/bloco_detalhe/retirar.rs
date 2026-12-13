@@ -22,27 +22,31 @@ pub fn retirar_documento(
     tx.commit()
 }
 
-/// Retira a associação na transação que validou a autoridade do bloco.
-///
-/// # Errors
-/// Recusa identidade ambígua, estado inadequado, detalhe parcial ou erro SQLite.
-/// O chamador deve reverter a transação em caso de erro.
-pub fn retirar_documento_na_transacao(
+#[derive(Clone, Copy)]
+enum AlvoRetirada<'a> {
+    Documento(&'a str),
+    Processo(&'a str),
+}
+
+fn retirar_na_transacao(
     tx: &Transaction<'_>,
     instalacao: &Instalacao,
     cenario: &str,
+    tipo: Tipo,
     numero: &str,
-    documento: &str,
+    alvo: AlvoRetirada<'_>,
 ) -> rusqlite::Result<()> {
-    if documento.is_empty() || !documento.bytes().all(|b| b.is_ascii_digit()) {
-        return Err(rusqlite::Error::InvalidQuery);
+    match (tipo, alvo) {
+        (Tipo::Assinatura, AlvoRetirada::Documento(doc))
+            if !doc.is_empty() && doc.bytes().all(|b| b.is_ascii_digit()) => {}
+        (Tipo::Interno | Tipo::Reuniao, AlvoRetirada::Processo(proc)) if !proc.is_empty() => {}
+        _ => return Err(rusqlite::Error::InvalidQuery),
     }
     let origem = instalacao.url_base();
-    let tipo = Tipo::Assinatura;
     let (linhas, gerados): (i64, i64) = tx.query_row(
-        "SELECT count(*), count(CASE WHEN tipo='assinatura' AND estado='Gerado' THEN 1 END)
+        "SELECT count(*), count(CASE WHEN tipo=?4 AND estado='Gerado' THEN 1 END)
          FROM sim_bloco_linha WHERE origem=?1 AND cenario=?2 AND numero=?3",
-        params![origem, cenario, numero],
+        params![origem, cenario, numero, tipo.nome()],
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
     if (linhas, gerados) != (1, 1) {
@@ -57,7 +61,10 @@ pub fn retirar_documento_na_transacao(
         .itens
         .iter()
         .enumerate()
-        .filter(|(_, item)| item.documento.as_deref() == Some(documento))
+        .filter(|(_, item)| match alvo {
+            AlvoRetirada::Documento(doc) => item.documento.as_deref() == Some(doc),
+            AlvoRetirada::Processo(proc) => item.processo == proc && item.documento.is_none(),
+        })
         .map(|(pos, _)| pos)
         .collect();
     let [posicao] = alvos.as_slice() else {
@@ -79,12 +86,19 @@ pub fn retirar_documento_na_transacao(
     if !posicoes.iter().copied().eq(0..total) {
         return Err(rusqlite::Error::InvalidQuery);
     }
-    if tx.execute(
-        "DELETE FROM sim_bloco_item WHERE origem=?1 AND cenario=?2 AND tipo=?3
-         AND numero=?4 AND posicao=?5 AND documento=?6",
-        params![origem, cenario, tipo.nome(), numero, posicao, documento],
-    )? != 1
-    {
+    let deletados = match alvo {
+        AlvoRetirada::Documento(doc) => tx.execute(
+            "DELETE FROM sim_bloco_item WHERE origem=?1 AND cenario=?2 AND tipo=?3
+             AND numero=?4 AND posicao=?5 AND documento=?6",
+            params![origem, cenario, tipo.nome(), numero, posicao, doc],
+        )?,
+        AlvoRetirada::Processo(proc) => tx.execute(
+            "DELETE FROM sim_bloco_item WHERE origem=?1 AND cenario=?2 AND tipo=?3
+             AND numero=?4 AND posicao=?5 AND processo=?6 AND documento IS NULL",
+            params![origem, cenario, tipo.nome(), numero, posicao, proc],
+        )?,
+    };
+    if deletados != 1 {
         return Err(rusqlite::Error::InvalidQuery);
     }
     // Ordem crescente: cada destino foi liberado pelo DELETE/UPDATE anterior.
@@ -110,6 +124,50 @@ pub fn retirar_documento_na_transacao(
         return Err(rusqlite::Error::InvalidQuery);
     }
     Ok(())
+}
+
+/// Retira a associação na transação que validou a autoridade do bloco.
+///
+/// # Errors
+/// Recusa identidade ambígua, estado inadequado, detalhe parcial ou erro SQLite.
+/// O chamador deve reverter a transação em caso de erro.
+pub fn retirar_documento_na_transacao(
+    tx: &Transaction<'_>,
+    instalacao: &Instalacao,
+    cenario: &str,
+    numero: &str,
+    documento: &str,
+) -> rusqlite::Result<()> {
+    retirar_na_transacao(
+        tx,
+        instalacao,
+        cenario,
+        Tipo::Assinatura,
+        numero,
+        AlvoRetirada::Documento(documento),
+    )
+}
+
+/// Retira processo de bloco interno ou de reunião na transação.
+///
+/// # Errors
+/// Recusa tipo inadequado, alvo ausente/ambíguo, estado não Gerado ou erro SQLite.
+pub fn retirar_processo_na_transacao(
+    tx: &Transaction<'_>,
+    instalacao: &Instalacao,
+    cenario: &str,
+    tipo: Tipo,
+    numero: &str,
+    processo: &str,
+) -> rusqlite::Result<()> {
+    retirar_na_transacao(
+        tx,
+        instalacao,
+        cenario,
+        tipo,
+        numero,
+        AlvoRetirada::Processo(processo),
+    )
 }
 
 #[cfg(test)]

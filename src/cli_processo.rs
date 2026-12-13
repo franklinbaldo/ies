@@ -43,20 +43,7 @@ pub(crate) enum ProcessoAcao {
         confirmar: bool,
     },
     /// Prepara o envio do processo por e-mail e relê o histórico após confirmação.
-    EnviarEmail {
-        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
-        numero: crate::processo::NumeroProcesso,
-        #[arg(long)]
-        de: String,
-        #[arg(long)]
-        para: String,
-        #[arg(long)]
-        assunto: String,
-        #[arg(long)]
-        mensagem: String,
-        #[arg(long)]
-        confirmar: bool,
-    },
+    EnviarEmail(crate::documento_email::ProcessoEnviarEmailArgs),
     /// Duplica o processo com um ou mais documentos selecionados pelo número SEI.
     Duplicar(crate::processo_duplicar::ArgsDuplicar),
     /// Exibe a prévia da alteração cadastral; permite combinar textos ou tipo e especificação.
@@ -111,28 +98,8 @@ pub(crate) enum ProcessoAcao {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
         numero: crate::processo::NumeroProcesso,
     },
-    /// Libera acesso Integral ao processo para um contato do SEI.
-    LiberarAcessoExterno {
-        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
-        numero: crate::processo::NumeroProcesso,
-        /// Nome oferecido pelo autocomplete do SEI.
-        #[arg(long)]
-        destinatario: String,
-        /// E-mail, quando o contato não é usuário externo cadastrado.
-        #[arg(long)]
-        email: Option<String>,
-        /// Validade em dias.
-        #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
-        dias: u32,
-        /// Motivo da disponibilização.
-        #[arg(long)]
-        motivo: String,
-        /// ID ou rótulo do remetente oferecido pela unidade.
-        #[arg(long)]
-        de: Option<String>,
-        #[arg(long)]
-        confirmar: bool,
-    },
+    /// Libera acesso externo (integral ou parcial) ao processo para um contato do SEI.
+    LiberarAcessoExterno(crate::processo_acessos_externos::LiberarAcessoExternoArgs),
     /// Prevê e confirma o cancelamento de uma disponibilização de acesso externo.
     CancelarAcessoExterno {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]

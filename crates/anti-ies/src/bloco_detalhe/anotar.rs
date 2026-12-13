@@ -146,29 +146,45 @@ pub(crate) fn responder(
         cenario,
         bloco,
     };
-    if escopo.gerado_na_geradora().is_none() {
+    let Some((tipo, _)) = escopo.tipo_gerado_na_geradora() else {
         return Resposta::nova(Estado::AcessoNegado);
-    }
-    let Ok(Some(detalhe)) = bloco_detalhe::ler(&tx, instalacao, cenario, Tipo::Assinatura, bloco)
-    else {
+    };
+    let Ok(Some(detalhe)) = bloco_detalhe::ler(&tx, instalacao, cenario, tipo, bloco) else {
         return Resposta::nova(dados);
     };
     if !detalhe_integral(&detalhe) {
         return Resposta::nova(dados);
     }
-    let Some(item) = escopo.alvo(&detalhe, documento) else {
+    let item = match tipo {
+        Tipo::Assinatura => escopo.alvo(&detalhe, documento),
+        Tipo::Interno | Tipo::Reuniao => escopo.alvo_processual(&detalhe, documento),
+    };
+    let Some(item) = item else {
         return Resposta::nova(dados);
     };
-    let Some(numero_sei) = item.documento.as_deref() else {
-        return Resposta::nova(dados);
-    };
-    if let Some(novo) = &texto
-        && bloco_detalhe::anotar_documento_na_transacao(
-            &tx, instalacao, cenario, bloco, numero_sei, novo,
-        )
-        .is_err()
-    {
-        return Resposta::nova(dados);
+    if let Some(novo) = &texto {
+        let anota = match tipo {
+            Tipo::Assinatura => {
+                let Some(numero_sei) = item.documento.as_deref() else {
+                    return Resposta::nova(dados);
+                };
+                bloco_detalhe::anotar_documento_na_transacao(
+                    &tx, instalacao, cenario, bloco, numero_sei, novo,
+                )
+            }
+            Tipo::Interno | Tipo::Reuniao => bloco_detalhe::anotar_processo_na_transacao(
+                &tx,
+                instalacao,
+                cenario,
+                tipo,
+                bloco,
+                &item.processo,
+                novo,
+            ),
+        };
+        if anota.is_err() {
+            return Resposta::nova(dados);
+        }
     }
     if tx.commit().is_err() {
         return Resposta::nova(dados);

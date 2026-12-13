@@ -42,12 +42,20 @@ const OCULTOS: &[&str] = &[
     "hdnIdUsuarioExterno",
     "hdnFlag",
 ];
+const OCULTOS_REESCRITOS: &[&str] = &[
+    "hdnIdContato",
+    "hdnEmailDestinatario",
+    "hdnIdParticipante",
+    "hdnIdUsuarioExterno",
+    "hdnFlag",
+    "hdnProtocolos",
+];
 const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
     acao: ACAO,
     formulario: FORMULARIO,
     envio: EnvioDoFormulario::SubmitPorScript,
     campos_ocultos_exigidos: OCULTOS,
-    campos_ocultos_reescritos: OCULTOS,
+    campos_ocultos_reescritos: OCULTOS_REESCRITOS,
     campos_usuario: &[
         "selEmailUnidade",
         "txtDestinatario",
@@ -127,6 +135,7 @@ pub(super) struct DadosDoEnvio<'a> {
     pub(super) motivo: &'a str,
     pub(super) dias: u32,
     pub(super) senha: &'a str,
+    pub(super) hdn_protocolos: Option<&'a str>,
 }
 
 pub(super) fn derivar(
@@ -141,7 +150,7 @@ pub(super) fn derivar(
         .context("DestinoDeLiberacaoDivergente")?;
     let contato = dados.contato;
     let dias = dados.dias.to_string();
-    let campos = [
+    let mut campos = vec![
         ("selEmailUnidade", dados.remetente),
         ("txtDestinatario", contato.nome.as_str()),
         ("hdnIdContato", contato.id.as_str()),
@@ -150,11 +159,21 @@ pub(super) fn derivar(
         ("txtEmailDestinatario", contato.email.as_str()),
         ("hdnEmailDestinatario", contato.email.as_str()),
         ("txaMotivo", dados.motivo),
-        ("rdoTipo", "I"),
+        (
+            "rdoTipo",
+            if dados.hdn_protocolos.is_some() {
+                "P"
+            } else {
+                "I"
+            },
+        ),
         ("hdnFlag", "1"),
         ("txtDias", dias.as_str()),
         ("pwdSenha", dados.senha),
     ];
+    if let Some(protocolos) = dados.hdn_protocolos {
+        campos.push(("hdnProtocolos", protocolos));
+    }
     let post = derivar_submissao_com_action(
         &OPERACAO,
         instalacao,
@@ -275,21 +294,22 @@ pub(crate) fn aceite_302(localizacao: Option<&str>, origem: &str, processo: &str
 
 pub(crate) fn tentar_liberar(cli: &Cli) -> Option<anyhow::Result<()>> {
     let Domain::Processo(Processo {
-        acao:
-            Some(ProcessoAcao::LiberarAcessoExterno {
-                numero,
-                destinatario,
-                email,
-                dias,
-                motivo,
-                de,
-                confirmar,
-            }),
+        acao: Some(ProcessoAcao::LiberarAcessoExterno(args)),
         ..
     }) = &cli.command
     else {
         return None;
     };
+    let crate::processo_acessos_externos::LiberarAcessoExternoArgs {
+        numero,
+        destinatario,
+        email,
+        dias,
+        motivo,
+        de,
+        documentos,
+        confirmar,
+    } = args;
     Some(com_sessao(cli, |sessao, indice| {
         let motivo = motivo.trim();
         ensure!(!motivo.is_empty(), "MotivoDeLiberacaoVazio");
@@ -329,6 +349,24 @@ pub(crate) fn tentar_liberar(cli: &Cli) -> Option<anyhow::Result<()>> {
             );
         }
         let remetente = remetente(&tela, de.as_deref())?;
+        let selecionados = if documentos.is_empty() {
+            Vec::new()
+        } else {
+            let url_lupa = super::protocolos::url_lupa_protocolos(&instalacao, &tela, processo)?;
+            super::protocolos::selecionar_protocolos(
+                &mut rede,
+                &lista.cookie,
+                &url_lupa,
+                documentos,
+            )?
+        };
+        let hdn_protocolos = (!selecionados.is_empty()).then(|| {
+            crate::formulario_web::valor_da_lupa(
+                selecionados
+                    .iter()
+                    .map(|p| (p.id_documento.as_str(), p.rotulo.as_str())),
+            )
+        });
         let contato = resolver_contato(
             &instalacao,
             &tela,
@@ -351,6 +389,7 @@ pub(crate) fn tentar_liberar(cli: &Cli) -> Option<anyhow::Result<()>> {
                     dias: *dias,
                     motivo,
                     senha: credenciais.senha(),
+                    hdn_protocolos: hdn_protocolos.as_deref(),
                 },
             )?;
             id_liberado = Some(
@@ -400,9 +439,16 @@ pub(crate) fn tentar_liberar(cli: &Cli) -> Option<anyhow::Result<()>> {
         } else {
             "previa"
         };
+        let tipo = if selecionados.is_empty() {
+            "integral"
+        } else {
+            "parcial"
+        };
+        let docs_json: Vec<&str> = selecionados.iter().map(|d| d.numero_sei.as_str()).collect();
         if cli.json {
             let mut valor = serde_json::json!({
-                "processo": numero.as_str(), "estado": estado, "destinatario": contato.nome,
+                "processo": numero.as_str(), "estado": estado, "tipo": tipo,
+                "documentos": docs_json, "destinatario": contato.nome,
                 "id_acesso_externo": id_liberado, "dias": dias, "requisicoes": rede.feitas(),
                 "id_contato": contato.id, "email": contato.email,
                 "id_remetente": remetente, "motivo": motivo,
@@ -410,19 +456,33 @@ pub(crate) fn tentar_liberar(cli: &Cli) -> Option<anyhow::Result<()>> {
             crate::indice_local::anexar_avisos(&mut valor, indice);
             println!("{valor}");
         } else if id_liberado.is_none() {
-            println!(
-                "Prévia: liberar acesso externo integral ao processo {} para {:?} (contato {}, e-mail {:?}) por {} dia(s). Remetente: ID {:?}. Motivo: {:?}. Nenhum acesso liberado. Use --confirmar no treinamento.",
-                numero.as_str(),
-                contato.nome,
-                contato.id,
-                contato.email,
-                dias,
-                remetente,
-                motivo
-            );
+            if selecionados.is_empty() {
+                println!(
+                    "Prévia: liberar acesso externo integral ao processo {} para {:?} (contato {}, e-mail {:?}) por {} dia(s). Remetente: ID {:?}. Motivo: {:?}. Nenhum acesso liberado. Use --confirmar no treinamento.",
+                    numero.as_str(),
+                    contato.nome,
+                    contato.id,
+                    contato.email,
+                    dias,
+                    remetente,
+                    motivo
+                );
+            } else {
+                println!(
+                    "Prévia: liberar acesso externo parcial ({}) ao processo {} para {:?} (contato {}, e-mail {:?}) por {} dia(s). Remetente: ID {:?}. Motivo: {:?}. Nenhum acesso liberado. Use --confirmar no treinamento.",
+                    docs_json.join(", "),
+                    numero.as_str(),
+                    contato.nome,
+                    contato.id,
+                    contato.email,
+                    dias,
+                    remetente,
+                    motivo
+                );
+            }
         } else {
             println!(
-                "Acesso externo ao processo {} para {} por {} dia(s). Estado {}.",
+                "Acesso externo ({tipo}) ao processo {} para {} por {} dia(s). Estado {}.",
                 numero.as_str(),
                 contato.nome,
                 dias,
