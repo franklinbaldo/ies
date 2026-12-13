@@ -13,6 +13,8 @@ use serde::Serialize;
 use std::collections::HashSet;
 use std::io::Read;
 
+#[path = "unidade_grupos_email/alteracao.rs"]
+mod alteracao;
 #[path = "unidade_grupos_email/consulta.rs"]
 mod consulta;
 #[path = "unidade_grupos_email/criacao.rs"]
