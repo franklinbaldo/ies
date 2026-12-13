@@ -1,6 +1,10 @@
 //! Envio por e-mail do documento selecionado e releitura do seu processo.
+pub(crate) mod anexos;
+mod cli;
 mod oferta;
 pub(crate) mod web;
+
+pub(crate) use cli::{DocumentoEnviarEmailArgs, ProcessoEnviarEmailArgs};
 
 use crate::instalacao::Instalacao;
 use crate::processo_concluir::escrita::Contador;
@@ -12,28 +16,30 @@ use anyhow::Context;
 
 pub(crate) fn tentar_enviar(cli: &Cli) -> Option<anyhow::Result<()>> {
     let Domain::Documento(Documento {
-        acao:
-            Some(DocumentoAcao::EnviarEmail {
-                numero,
-                de,
-                para,
-                assunto,
-                mensagem,
-                confirmar,
-            }),
+        acao: Some(DocumentoAcao::EnviarEmail(args)),
         processo,
         ..
     }) = &cli.command
     else {
         return None;
     };
+    let DocumentoEnviarEmailArgs {
+        numero,
+        de,
+        para,
+        cco,
+        assunto,
+        mensagem,
+        confirmar,
+    } = args;
     Some((|| {
         let processo = processo
             .as_ref()
             .context("Informe --processo NUP para enviar o documento")?;
+        let destinatarios = anexos::juntar_destinatarios(para)?;
         let email = web::Email {
             de,
-            para,
+            para: &destinatarios,
             assunto,
             mensagem,
         };
@@ -61,7 +67,15 @@ pub(crate) fn tentar_enviar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 &mut rede,
             )?;
             let alvo = (aberto.processo.id.as_str(), aberto.id_documento.as_str());
-            let post = oferta::preparar(&instalacao, sessao, indice, &aberto, &mut rede, &email)?;
+            let post = oferta::preparar(
+                &instalacao,
+                sessao,
+                indice,
+                &aberto,
+                &mut rede,
+                &email,
+                *cco,
+            )?;
             let correspondencia = if *confirmar {
                 Some(web::confirmar(
                     &mut rede,
@@ -86,6 +100,8 @@ pub(crate) fn tentar_enviar(cli: &Cli) -> Option<anyhow::Result<()>> {
                     "processo": aberto.processo.nup,
                     "id_documento": alvo.1,
                     "id_procedimento": alvo.0,
+                    "para": para.iter().map(|p| p.trim()).collect::<Vec<_>>(),
+                    "cco": cco,
                     "correspondencia": correspondencia,
                     "estado": estado,
                     "requisicoes": rede.feitas(),

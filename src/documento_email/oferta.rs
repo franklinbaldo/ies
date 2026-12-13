@@ -52,6 +52,7 @@ pub(super) fn preparar<V: EnvioDoProcesso>(
     aberto: &DocumentoNaArvoreAberto,
     rede: &mut Contador<'_, V>,
     email: &Email<'_>,
+    cco: bool,
 ) -> Result<SubmissaoDerivada> {
     let alvo = (aberto.processo.id.as_str(), aberto.id_documento.as_str());
     let janela = web::janela(instalacao, &aberto.html, alvo)?;
@@ -60,7 +61,7 @@ pub(super) fn preparar<V: EnvioDoProcesso>(
         .then(|| Escopo::da_abertura(sessao, aberto))
         .flatten();
     let derivar = |url: &str, html: &HtmlServido, mime: &str| {
-        web::derivar(
+        web::derivar_com_opcoes(
             instalacao,
             &TelaServida {
                 url,
@@ -71,6 +72,7 @@ pub(super) fn preparar<V: EnvioDoProcesso>(
             alvo,
             aberto.unidade.as_deref(),
             email,
+            cco,
         )
     };
 

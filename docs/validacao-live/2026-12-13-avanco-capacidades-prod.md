@@ -26,7 +26,8 @@ Ensaios nas instalações públicas de treinamento ([credenciais públicas](../i
      - Documentos internos não assinados não são listados em `acesso_externo_protocolo_selecionar`; quando 0 protocolos são selecionáveis, o SEI omite `<table>` e publica `hdnInfraNroItens=0` (tratado como `DocumentoNaoOferecidoParaAcessoExterno`).
      - Na tabela de gerenciamento (`acesso_externo_gerenciar`), a coluna `Visualização` registra apenas a data/hora da primeira abertura externa (vazia após a criação), tanto no modo integral quanto no parcial.
 2. **Correspondência eletrônica com anexos e múltiplos destinatários (`ies processo enviar-email` e `ies documento enviar-email`)**:
-   - Investigar `frmEmail` (`selDocumentos`, `hdnDocumentos`, `hdnDestinatario`, grupos de e-mail) para permitir anexar documentos do processo e informar múltiplos destinatários sem perder compatibilidade com o modo atual.
+   - Implementado `--para` repetível (`hdnDestinatario` com `;` e recusa de duplicados), `--cco` (`chkSinCCO=on`) e `--documento NUMERO ...` em `processo enviar-email` via lupa `documento_selecionar` (`anexos.rs`), `anti-ies` e testes E2E sintéticos.
+   - Achado empírico ao vivo no SEI 5.0 (`documento_selecionar`): a coluna do número SEI tem cabeçalho `"Nº SEI"`, enquanto a coluna `"Documento"` traz a descrição do tipo (`"Despacho "`): a seleção foi corrigida para buscar `"Nº SEI" | "Protocolo"` e ignorar `"Documento"`.
 3. **Ciclo completo de blocos (`ies bloco`)**:
    - Investigar e habilitar operações pendentes no SEI real para blocos internos, de reunião e de assinatura (`retirar --processo`, `anotar --processo`, `reabrir --tipo`, `disponibilizar`/`cancelar-disponibilizacao`/`devolver` em reunião, alteração de descrição/destinos e assinatura via bloco, conforme oferta real observada nas instalações).
 4. **Validação ao vivo nas instalações de treinamento e liberação para produção**:
@@ -42,4 +43,16 @@ Ensaios nas instalações públicas de treinamento ([credenciais públicas](../i
 | `pen4` | `98490.000159/2026-00` / `0000981` | **PASS** (4 reqs) | **PASS** (`id=4`, 6 reqs) | **PASS** (`id=4` cancelado, processo concluído) |
 | `ufrj` | `99079.901870/2026-07` / `0003262` | **PASS** (4 reqs) | **PASS** (`id=96`, 6 reqs) | **PASS** (`id=96` cancelado, processo concluído) |
 | `go` | `202611867000216` / `8449050` | `DocumentoNaoOferecidoParaAcessoExterno` (conta sem cargo de assinatura e sem tipo externo testado) | — | **PASS** (processo concluído) |
+| `unb` | — | `NOT_RUN` (timeout de rede) | `NOT_RUN` | — |
+
+## Frente 2 — Correspondência eletrônica ao vivo (`--para ... --cco --documento`)
+
+| Instalação | Processo / Anexo | `processo enviar-email` | `documento enviar-email` (`--para` + `--cco`) | Limpeza (`concluir`) |
+| --- | --- | --- | --- | --- |
+| `pen1` | `043623/2026-14` / `0012735` | **PASS** (prévia + `correspondencia: 0012736`, com `--documento`) | **PASS** (prévia + `correspondencia: 0012737`) | **PASS** |
+| `pen2` | `98290.000193/2026-22` / `0002233` | **PASS** (prévia + `correspondencia: 0002234`, com `--documento`) | **PASS** (prévia + `correspondencia: 0002235`) | **PASS** |
+| `pen3` | `98390.000140/2026-83` / `0001127` | Prévia **PASS** (`--documento`); POST `EnvioDeEmailIncerto` (SMTP indisponível) | Prévia **PASS**; POST `EnvioDeEmailIncerto` (SMTP indisponível) | **PASS** |
+| `pen4` | `98490.000161/2026-71` / `0000985` | **PASS** (prévia + `correspondencia: 0000986`, com `--documento`) | **PASS** (prévia + `correspondencia: 0000987`) | **PASS** |
+| `ufrj` | `99079.901872/2026-98` / `0003266` | **PASS** (prévia + `correspondencia: 0003267`, com `--documento`) | **PASS** (prévia + `correspondencia: 0003268`) | **PASS** |
+| `go` | `202611867000222` / sem doc assinado | **PASS** (prévia + `correspondencia: 8449067`, multi-`--para` + `--cco`) | `DocumentoNaoOferecidoParaEnvioDeEmail` em doc não assinado | **PASS** |
 | `unb` | — | `NOT_RUN` (timeout de rede) | `NOT_RUN` | — |

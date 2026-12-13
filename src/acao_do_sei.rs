@@ -103,6 +103,7 @@ acoes_do_sei! {
         DocumentoGerar => "documento_gerar",
         DocumentoMover => "documento_mover",
         DocumentoReceber => "documento_receber",
+        DocumentoSelecionar => "documento_selecionar",
         DocumentoUploadAnexo => "documento_upload_anexo",
         DocumentoVersaoListar => "documento_versao_listar",
         DocumentoVisualizar => "documento_visualizar",
