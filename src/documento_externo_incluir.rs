@@ -42,6 +42,70 @@ pub(crate) struct PdfLocal {
     pub(crate) sha256: String,
 }
 
+impl PdfLocal {
+    pub(crate) fn extensao(&self) -> String {
+        Path::new(&self.nome)
+            .extension()
+            .and_then(|e| e.to_str())
+            .map_or_else(String::new, str::to_ascii_lowercase)
+    }
+
+    pub(crate) fn mime(&self) -> &'static str {
+        mime_da_extensao(&self.extensao())
+    }
+}
+
+pub(crate) fn mime_da_extensao(ext: &str) -> &'static str {
+    match ext.to_ascii_lowercase().as_str() {
+        "pdf" => "application/pdf",
+        "html" | "htm" => "text/html",
+        "txt" => "text/plain",
+        "csv" => "text/csv",
+        "json" => "application/json",
+        "xml" => "application/xml",
+        "jpg" | "jpeg" => "image/jpeg",
+        "png" => "image/png",
+        "gif" => "image/gif",
+        "bmp" => "image/bmp",
+        "tif" | "tiff" => "image/tiff",
+        "svg" => "image/svg+xml",
+        "webp" => "image/webp",
+        "ods" => "application/vnd.oasis.opendocument.spreadsheet",
+        "odt" => "application/vnd.oasis.opendocument.text",
+        "odp" => "application/vnd.oasis.opendocument.presentation",
+        "odg" => "application/vnd.oasis.opendocument.graphics",
+        "doc" => "application/msword",
+        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "xls" => "application/vnd.ms-excel",
+        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "ppt" => "application/vnd.ms-powerpoint",
+        "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "rtf" => "application/rtf",
+        "zip" => "application/zip",
+        "7z" => "application/x-7z-compressed",
+        "rar" => "application/vnd.rar",
+        "tar" => "application/x-tar",
+        "gz" | "tgz" => "application/gzip",
+        "bz2" => "application/x-bzip2",
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        "ogg" => "audio/ogg",
+        "ogv" => "video/ogg",
+        "mp4" => "video/mp4",
+        "mpeg" | "mpg" => "video/mpeg",
+        "mkv" => "video/x-matroska",
+        "avi" => "video/x-msvideo",
+        _ => "application/octet-stream",
+    }
+}
+
+const EXTENSOES_SUPORTADAS: &[&str] = &[
+    "pdf", "html", "htm", "txt", "csv", "json", "xml", "jpg", "jpeg", "png", "gif", "bmp", "tif",
+    "tiff", "svg", "webp", "ods", "odt", "odp", "odg", "doc", "docx", "xls", "xlsx", "ppt", "pptx",
+    "rtf", "zip", "7z", "rar", "tar", "gz", "bz2", "tgz", "mp3", "wav", "ogg", "ogv", "mp4",
+    "mpeg", "mpg", "mkv", "avi", "dwg",
+];
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{self:?}")]
 pub(crate) enum FalhaPdf {
@@ -79,6 +143,7 @@ pub(crate) fn contem_controle_de_apresentacao(valor: &str) -> bool {
 
 /// Inspeção local; não prova que a instalação oferece tipo, limite ou upload.
 /// Só aceita o caminho e a extensão fornecidos; não segue links simbólicos.
+#[cfg(test)]
 pub(crate) fn inspecionar_pdf(
     caminho: &Path,
     limite_observado: Option<u64>,
@@ -86,8 +151,17 @@ pub(crate) fn inspecionar_pdf(
     inspecionar_pdf_com_acao(caminho, limite_observado, || {})
 }
 
+/// Inspeção local de arquivo externo (PDF com conferência `%PDF-` ou outro formato suportado).
+pub(crate) fn inspecionar_arquivo(
+    caminho: &Path,
+    limite_observado: Option<u64>,
+) -> Result<PdfLocal, FalhaPdf> {
+    inspecionar_com_arquivo(caminho, limite_observado, false, || {}).map(|(arquivo, _)| arquivo)
+}
+
 /// Reabre o mesmo caminho após a prévia, confere o conteúdo novamente e
 /// mantém aberto o exato descritor validado para o envio multipart.
+#[cfg(test)]
 pub(crate) fn abrir_pdf_para_envio(
     caminho: &Path,
     previa: &PdfLocal,
@@ -99,6 +173,18 @@ pub(crate) fn abrir_pdf_para_envio(
     Ok(arquivo)
 }
 
+pub(crate) fn abrir_arquivo_para_envio(
+    caminho: &Path,
+    previa: &PdfLocal,
+) -> Result<fs::File, FalhaPdf> {
+    let (atual, arquivo) = inspecionar_com_arquivo(caminho, None, false, || {})?;
+    if &atual != previa {
+        return Err(FalhaPdf::DivergenteDaPrevia);
+    }
+    Ok(arquivo)
+}
+
+#[cfg(test)]
 fn inspecionar_pdf_com_acao(
     caminho: &Path,
     limite_observado: Option<u64>,
@@ -125,9 +211,19 @@ fn conferir_ancestrais(caminho: &Path) -> Result<(), FalhaPdf> {
     Ok(())
 }
 
+#[cfg(test)]
 fn inspecionar_pdf_com_arquivo(
     caminho: &Path,
     limite_observado: Option<u64>,
+    entre_metadata_e_leitura: impl FnOnce(),
+) -> Result<(PdfLocal, fs::File), FalhaPdf> {
+    inspecionar_com_arquivo(caminho, limite_observado, true, entre_metadata_e_leitura)
+}
+
+fn inspecionar_com_arquivo(
+    caminho: &Path,
+    limite_observado: Option<u64>,
+    somente_pdf: bool,
     entre_metadata_e_leitura: impl FnOnce(),
 ) -> Result<(PdfLocal, fs::File), FalhaPdf> {
     // A recusa acontece antes de ler qualquer arquivo de sessão ou enviar HTTP.
@@ -142,16 +238,21 @@ fn inspecionar_pdf_com_arquivo(
         .file_name()
         .and_then(|n| n.to_str())
         .ok_or(FalhaPdf::Extensao)?;
-    // O SEI não aceita "&#" em nome de arquivo (oráculo Todos #775).
-    // Controles também não podem atravessar a apresentação humana da CLI.
-    if nome.contains("&#") || contem_controle_de_apresentacao(nome) {
+    // O SEI não aceita "&#" em nome de arquivo (oráculo Todos #775), nem os
+    // separadores `#`/`±` usados no recibo e em `hdnAnexos`.
+    if nome.contains("&#") || nome.contains(['#', '±']) || contem_controle_de_apresentacao(nome) {
         return Err(FalhaPdf::NomeInvalido);
     }
-    if !caminho
+    let ext = caminho
         .extension()
         .and_then(|e| e.to_str())
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
-    {
+        .map(str::to_ascii_lowercase)
+        .ok_or(FalhaPdf::Extensao)?;
+    if somente_pdf {
+        if ext != "pdf" {
+            return Err(FalhaPdf::Extensao);
+        }
+    } else if !EXTENSOES_SUPORTADAS.contains(&ext.as_str()) {
         return Err(FalhaPdf::Extensao);
     }
     let mut abertura = OpenOptions::new();
@@ -179,12 +280,15 @@ fn inspecionar_pdf_com_arquivo(
     }
     entre_metadata_e_leitura();
     let mut digest = Sha256::new();
-    let mut inicio = [0_u8; 5];
-    if arquivo.read_exact(&mut inicio).is_err() || inicio != *b"%PDF-" {
-        return Err(FalhaPdf::Conteudo);
+    let mut total = 0_u64;
+    if ext == "pdf" {
+        let mut inicio = [0_u8; 5];
+        if arquivo.read_exact(&mut inicio).is_err() || inicio != *b"%PDF-" {
+            return Err(FalhaPdf::Conteudo);
+        }
+        digest.update(inicio);
+        total = somar_lidos(0, inicio.len())?;
     }
-    digest.update(inicio);
-    let mut total = somar_lidos(0, inicio.len())?;
     let mut bloco = [0_u8; 8 * 1024];
     loop {
         let lidos = arquivo

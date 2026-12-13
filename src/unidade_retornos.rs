@@ -195,13 +195,20 @@ pub(crate) fn extrair_retornos(
         }
         lista.extend(ler_tabela(no, situacao)?);
     }
-    // A lista mensal completa observada em todas as sete instalacoes pode
-    // omitir "Para Devolver", mas so dentro da area mensal reconhecida.
+    // A lista mensal completa observada nas instalacoes SEI renderiza uma unica
+    // area mensal (divAguardandoAreaTabela) e omite a tabela sem registros,
+    // inclusive quando ha somente "Para Devolver" (observado em GO 2026-11).
     // Tabela solta sem essa moldura nao comprova completude.
+    let valor_oculto = |nome: &str| {
+        dom.elementos("input")
+            .find(|no| no.atributo("name") == Some(nome))
+            .and_then(|no| no.atributo("value"))
+            .map(str::trim)
+    };
     let mut vazios = HashSet::new();
     let mut areas_aguardando = 0usize;
     let mut areas_observadas = HashSet::new();
-    let mut area_aguardando_com_tabela = false;
+    let mut situacao_unica_mensal: Option<&'static str> = None;
     for no in dom.elementos("div") {
         let situacao = match no.atributo("id") {
             Some("divAguardandoAreaTabela") => "aguardando",
@@ -223,7 +230,9 @@ pub(crate) fn extrair_retornos(
                     reconhecidas.push(tipo);
                 }
             }
-            area_aguardando_com_tabela = reconhecidas == ["aguardando"];
+            if let [unica] = reconhecidas.as_slice() {
+                situacao_unica_mensal = Some(*unica);
+            }
         }
         if identificador(&texto(no)) == "nenhum registro encontrado." && !vazios.insert(situacao) {
             return Err(ErroRetornos::TelaDeRetornosDesconhecida);
@@ -239,10 +248,20 @@ pub(crate) fn extrair_retornos(
         let duas_situacoes = ["aguardando", "devolver"]
             .iter()
             .all(|situacao| situacoes.contains(situacao) || vazios.contains(situacao));
+        let oculto_omitido_zerado = match situacao_unica_mensal {
+            Some("aguardando") => {
+                valor_oculto("hdnDevolverNroItens").is_none_or(|v| v.is_empty() || v == "0")
+            }
+            Some("devolver") => {
+                valor_oculto("hdnAguardandoNroItens").is_none_or(|v| v.is_empty() || v == "0")
+            }
+            _ => false,
+        };
         let area_mensal_observada = areas_aguardando == 1
-            && area_aguardando_com_tabela
+            && !areas_observadas.contains("devolver")
             && situacoes.len() == 1
-            && situacoes.contains("aguardando");
+            && situacao_unica_mensal.is_some_and(|unica| situacoes.contains(unica))
+            && oculto_omitido_zerado;
         if duas_situacoes || area_mensal_observada {
             Ok(lista)
         } else {
@@ -260,206 +279,5 @@ pub(crate) fn extrair_retornos(
 mod acervo;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    fn tabela(situacao: &str, numero: &str, unidade: &str) -> String {
-        format!(
-            "<table summary='{situacao}'><caption>1 registro:</caption><thead><tr><th>Processo</th><th>Unidade</th><th>Data Programada</th><th>Data de Retorno Efetiva</th><th>Prazo Restante</th></tr></thead><tbody><tr><td><a>{numero}</a></td><td>{unidade}</td><td>15/10/2026</td><td></td><td></td></tr></tbody></table>"
-        )
-    }
-    #[test]
-    fn mes_com_duas_situacoes_preserva_linhas_e_ordem() {
-        // Caso Todos tests/test_unidade_listar_retornos_010.py @323eb01.
-        let html = crate::tela_html::HtmlServido::de_teste(&format!(
-            "{}{}",
-            tabela("Aguardando Retorno de Outras Unidades", "NUP-A", "U1"),
-            tabela("Para Devolver", "NUP-B", "U2")
-        ));
-        let itens = extrair_retornos(&html).unwrap();
-        assert_eq!(itens.len(), 2);
-        assert_eq!(itens[0].situacao, "aguardando");
-        assert_eq!(itens[0].numero, "NUP-A");
-        assert_eq!(itens[1].situacao, "devolver");
-        assert_eq!(itens[1].unidade, "U2");
-    }
-    #[test]
-    fn mes_vazio_exige_aviso_estrutural() {
-        // Caso Todos tests/test_unidade_listar_retornos_010.py @323eb01.
-        let html = crate::tela_html::HtmlServido::de_teste(
-            "<div id='divAguardandoAreaTabela'>Nenhum registro encontrado.</div>",
-        );
-        assert_eq!(extrair_retornos(&html).unwrap(), Vec::<Retorno>::new());
-        assert_eq!(
-            extrair_retornos(&crate::tela_html::HtmlServido::de_teste(
-                "<div>outra tela</div>"
-            )),
-            Err(ErroRetornos::TelaDeRetornosDesconhecida)
-        );
-    }
-    #[test]
-    fn legenda_maior_que_as_linhas_nao_publica_resultado_parcial() {
-        let html = crate::tela_html::HtmlServido::de_teste(
-            &tabela("Aguardando Retorno de Outras Unidades", "NUP-A", "U1")
-                .replace("1 registro:", "2 registros:"),
-        );
-        assert_eq!(
-            extrair_retornos(&html),
-            Err(ErroRetornos::ListaDeRetornosIncompleta)
-        );
-    }
-    #[test]
-    fn tabelas_duplicadas_sao_recusadas() {
-        let t = tabela("Para Devolver", "NUP-A", "U1");
-        assert_eq!(
-            extrair_retornos(&crate::tela_html::HtmlServido::de_teste(&format!("{t}{t}"))),
-            Err(ErroRetornos::TelaDeRetornosDesconhecida)
-        );
-    }
-    #[test]
-    fn pagina_apresenta_paginador_sem_replay_falha_fechado() {
-        let html = crate::tela_html::HtmlServido::de_teste(
-            &(tabela("Para Devolver", "NUP-A", "U1")
-                + "<a id='lnkDevolverProximaPaginaSuperior'>proxima</a>"),
-        );
-        assert_eq!(
-            extrair_retornos(&html),
-            Err(ErroRetornos::ListaDeRetornosComMaisDeUmaPagina)
-        );
-    }
-    #[test]
-    fn tabela_unica_sem_evidencia_da_outra_situacao_e_incompleta() {
-        // Na UnB, as duas situacoes tem secoes independentes; nao publicar metade do mes.
-        let html = crate::tela_html::HtmlServido::de_teste(&tabela(
-            "Aguardando Retorno de Outras Unidades",
-            "NUP-A",
-            "U1",
-        ));
-        assert_eq!(
-            extrair_retornos(&html),
-            Err(ErroRetornos::ListaDeRetornosIncompleta)
-        );
-    }
-    #[test]
-    fn area_mensal_observada_com_aguardando_nao_inventa_devolver() {
-        // Replay UnB/GO/PEN3: o mes completo pode omitir a tabela Para Devolver.
-        // Uma tabela solta sem a area mensal continua recusada.
-        let html = crate::tela_html::HtmlServido::de_teste(&format!(
-            "<div id='divAguardandoAreaTabela'>{}<table><tr><td>layout</td></tr></table></div>",
-            tabela(
-                "Tabela de processos aguardando retorno de outras unidades",
-                "NUP-A",
-                "U1"
-            )
-        ));
-        let itens = extrair_retornos(&html).unwrap();
-        assert_eq!(itens.len(), 1);
-        assert_eq!(itens[0].situacao, "aguardando");
-    }
-    #[test]
-    fn tabela_unica_com_outra_area_explicitamente_vazia_pode_ser_lida() {
-        // A ausencia da outra tabela so vale se a sua area disser que nao ha registros.
-        let html = crate::tela_html::HtmlServido::de_teste(
-            &(tabela("Aguardando Retorno de Outras Unidades", "NUP-A", "U1")
-                + "<div id='divDevolverAreaTabela'>Nenhum registro encontrado.</div>"),
-        );
-        let itens = extrair_retornos(&html).unwrap();
-        assert_eq!(itens.len(), 1);
-        assert_eq!(itens[0].situacao, "aguardando");
-    }
-    #[test]
-    fn area_aguardando_duplicada_nao_parece_mes_vazio_completo() {
-        // Estrutura sintética: area repetida torna ambigua a completude do mes.
-        let html = crate::tela_html::HtmlServido::de_teste(
-            "<div id='divAguardandoAreaTabela'>Nenhum registro encontrado.</div>                    <div id='divAguardandoAreaTabela'>Area pendente de carregamento</div>",
-        );
-        assert_eq!(
-            extrair_retornos(&html),
-            Err(ErroRetornos::TelaDeRetornosDesconhecida)
-        );
-    }
-    #[test]
-    fn area_devolver_presente_sem_dados_nao_completa_o_mes() {
-        for aguardando in [
-            "Nenhum registro encontrado.".to_owned(),
-            tabela("Aguardando Retorno de Outras Unidades", "NUP-A", "U1"),
-        ] {
-            let html = crate::tela_html::HtmlServido::de_teste(&format!(
-                "<div id='divAguardandoAreaTabela'>{aguardando}</div><div id='divDevolverAreaTabela'>Área pendente de carregamento</div>"
-            ));
-            assert_eq!(
-                extrair_retornos(&html),
-                Err(ErroRetornos::ListaDeRetornosIncompleta)
-            );
-        }
-    }
-    #[test]
-    fn area_devolver_duplicada_nao_parece_mes_completo() {
-        // O aviso de vazio de uma area nao prova a integridade da outra duplicata.
-        let html = crate::tela_html::HtmlServido::de_teste(&format!(
-            "{}<div id='divDevolverAreaTabela'>Nenhum registro encontrado.</div>             <div id='divDevolverAreaTabela'>Area pendente de carregamento</div>",
-            tabela("Aguardando Retorno de Outras Unidades", "NUP-A", "U1")
-        ));
-        assert_eq!(
-            extrair_retornos(&html),
-            Err(ErroRetornos::TelaDeRetornosDesconhecida)
-        );
-    }
-    #[test]
-    fn data_fora_do_calendario_nao_e_publicada() {
-        let html = crate::tela_html::HtmlServido::de_teste(
-            &tabela("Para Devolver", "NUP-A", "U1").replace("15/10/2026", "31/02/2026"),
-        );
-        assert_eq!(
-            extrair_retornos(&html),
-            Err(ErroRetornos::TelaDeRetornosDesconhecida)
-        );
-        assert!(data_valida("29/02/2024"));
-        assert!(!data_valida("29/02/2025"));
-    }
-    fn duas_tabelas(celulas: &str) -> String {
-        format!(
-            "<div id='divAguardandoAreaTabela'><table summary='Aguardando Retorno de Outras Unidades'><caption>1 registro:</caption><thead><tr><th>Processo</th><th>Unidade</th><th>Data Programada</th><th>Data de Retorno Efetiva</th><th>Prazo Restante</th></tr></thead><tbody><tr><td><a>P1</a></td><td>U1</td><td>15/10/2026</td>{celulas}</tr></tbody></table></div>\
-             <div id='divDevolverAreaTabela'><table summary='Para Devolver'><caption>0 registros:</caption><thead><tr><th>Processo</th><th>Unidade</th><th>Data Programada</th><th>Data de Retorno Efetiva</th><th>Prazo Restante</th></tr></thead></table></div>"
-        )
-    }
-    #[test]
-    fn celula_vazia_de_devolucao_e_prazo_nao_vira_null() {
-        let html = crate::tela_html::HtmlServido::de_teste(&duas_tabelas("<td></td><td></td>"));
-        let itens = extrair_retornos(&html).unwrap();
-        assert_eq!(itens[0].retornado_em, DataDeRetorno::Pendente);
-        assert_eq!(itens[0].prazo_restante, PrazoRestante::SemPrazo);
-        let json = serde_json::to_value(&itens[0]).unwrap();
-        assert_eq!(json["data_retorno"], "pendente");
-        assert_eq!(json["prazo_restante"], "sem_prazo");
-    }
-    #[test]
-    fn celulas_preenchidas_sao_lidas_como_fato() {
-        let html = crate::tela_html::HtmlServido::de_teste(&duas_tabelas(
-            "<td>16/10/2026</td><td>2 dias</td>",
-        ));
-        let itens = extrair_retornos(&html).unwrap();
-        assert_eq!(
-            itens[0].retornado_em,
-            DataDeRetorno::Em("16/10/2026".to_owned())
-        );
-        assert_eq!(
-            itens[0].prazo_restante,
-            PrazoRestante::Em("2 dias".to_owned())
-        );
-    }
-    #[test]
-    fn coluna_ausente_e_recusada_com_erro_tipado() {
-        let sem_devolucao =
-            duas_tabelas("<td></td><td></td>").replacen("<th>Data de Retorno Efetiva</th>", "", 1);
-        assert_eq!(
-            extrair_retornos(&crate::tela_html::HtmlServido::de_teste(&sem_devolucao)),
-            Err(ErroRetornos::ColunaDataDeRetornoAusente)
-        );
-        let sem_prazo =
-            duas_tabelas("<td></td><td></td>").replacen("<th>Prazo Restante</th>", "", 1);
-        assert_eq!(
-            extrair_retornos(&crate::tela_html::HtmlServido::de_teste(&sem_prazo)),
-            Err(ErroRetornos::ColunaPrazoRestanteAusente)
-        );
-    }
-}
+#[path = "unidade_retornos/tests.rs"]
+mod tests;

@@ -70,6 +70,7 @@ fn indice_aquecido_nao_autoriza_envio_sem_situacao_remota() {
             outros: &[],
             manter_aberto: false,
             remover_anotacoes: false,
+            retorno_programado: None,
             confirmar: true,
         };
         super::enviar_processo(sessao, &pedido, indice, envio)
@@ -272,6 +273,7 @@ fn dois_destinos_exigem_releitura_integral() {
                 outros: &["OUTRA"],
                 manter_aberto: false,
                 remover_anotacoes: false,
+                retorno_programado: None,
                 confirmar: true,
             };
             super::enviar_processo(sessao, &pedido, indice, rede)
@@ -322,6 +324,7 @@ fn segundo_destino_invalido_interrompe_sem_escrita() {
             outros: &["OUTRA"],
             manter_aberto: false,
             remover_anotacoes: false,
+            retorno_programado: None,
             confirmar: true,
         };
         super::enviar_processo(sessao, &pedido, indice, rede)
@@ -363,6 +366,7 @@ fn grupo_exige_preservacao_das_unidades_antes_abertas() {
                 outros: &[],
                 manter_aberto: false,
                 remover_anotacoes: false,
+                retorno_programado: None,
                 confirmar: true,
             };
             if grupo {

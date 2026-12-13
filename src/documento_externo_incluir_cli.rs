@@ -1,7 +1,10 @@
 //! #332 — inspeção do arquivo local antes de abrir sessão/rede.
 //! Não apresentar este resultado como prévia do formulário do SEI.
 use crate::documento_externo_incluir::{
-    contem_controle_de_apresentacao, fluxo::executar_previa, inspecionar_pdf,
+    cadastro_envio::{FormatoExterno, OpcoesCadastro},
+    contem_controle_de_apresentacao,
+    fluxo::{ErroIncluirExterno, executar_previa_com_opcoes, validar_opcoes_externas},
+    inspecionar_arquivo,
 };
 #[path = "documento_externo_incluir_cli/confirmar.rs"]
 mod confirmar_remoto;
@@ -46,11 +49,7 @@ fn apresentar_inspecao_local(
                 "escopo": "inspecao_local",
                 "processo": processo.as_str(),
                 "tipo_solicitado": tipo,
-                "arquivo": {
-                    "nome": pdf.nome,
-                    "tamanho_bytes": pdf.tamanho_bytes,
-                    "sha256": pdf.sha256,
-                },
+                "arquivo": arquivo_json(pdf),
                 "cadastro_sei_observado": false,
                 "previa_remota": false,
                 "confirmado": false,
@@ -74,10 +73,24 @@ fn apresentar_inspecao_local(
 pub(crate) struct JuntarArgs {
     #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
     pub(crate) numero: crate::processo::NumeroProcesso,
-    #[arg(long, required = true, value_name = "ARQUIVO.pdf")]
+    #[arg(long, required = true, value_name = "ARQUIVO")]
     pub(crate) arquivo: Vec<std::path::PathBuf>,
     #[arg(long, required = true, value_parser = tipo_externo)]
     pub(crate) tipo: String,
+    #[arg(long, value_enum, default_value = "nato-digital")]
+    pub(crate) formato: FormatoExterno,
+    /// Tipo de conferência para `--formato digitalizado` (ID ou nome exato servido pelo SEI).
+    #[arg(long, value_name = "CONFERENCIA", value_parser = tipo_externo)]
+    pub(crate) tipo_conferencia: Option<String>,
+    /// Data do documento (DD/MM/AAAA); sem ela usa a data do recibo de upload.
+    #[arg(long, value_name = "DATA", value_parser = crate::processo_prazo::data_do_prazo)]
+    pub(crate) data: Option<crate::unidade_retornos::DataCivil>,
+    #[arg(long, value_name = "NUMERO", value_parser = tipo_externo)]
+    pub(crate) numero_documento: Option<String>,
+    #[arg(long, value_name = "TEXTO", value_parser = tipo_externo)]
+    pub(crate) nome_na_arvore: Option<String>,
+    #[arg(long, value_name = "TEXTO", value_parser = tipo_externo)]
+    pub(crate) observacao: Option<String>,
     #[arg(long, value_enum, default_value = "publico")]
     pub(crate) acesso: crate::dominio::NivelDeCriacao,
     /// Hipótese legal exatamente como publicada pelo SEI (`ID#NOME`), apenas com `--acesso restrito`.
@@ -89,7 +102,7 @@ pub(crate) struct JuntarArgs {
 }
 
 pub(crate) fn tentar_incluir(cli: &Cli) -> Option<anyhow::Result<()>> {
-    let (processo, arquivo, tipo, nivel, hipotese_legal, confirmar, consultar_sei) =
+    let (processo, arquivo, tipo, nivel, hipotese_legal, opcoes, confirmar, consultar_sei) =
         match &cli.command {
             Domain::Documento(Documento {
                 acao:
@@ -97,6 +110,12 @@ pub(crate) fn tentar_incluir(cli: &Cli) -> Option<anyhow::Result<()>> {
                         processo,
                         arquivo,
                         tipo,
+                        formato,
+                        tipo_conferencia,
+                        data,
+                        numero_documento,
+                        nome_na_arvore,
+                        observacao,
                         nivel,
                         hipotese_legal,
                         confirmar,
@@ -109,6 +128,14 @@ pub(crate) fn tentar_incluir(cli: &Cli) -> Option<anyhow::Result<()>> {
                 tipo,
                 *nivel,
                 hipotese_legal.as_deref(),
+                OpcoesCadastro {
+                    formato: *formato,
+                    tipo_conferencia: tipo_conferencia.as_deref(),
+                    data: *data,
+                    numero: numero_documento.as_deref(),
+                    nome_arvore: nome_na_arvore.as_deref(),
+                    observacao: observacao.as_deref(),
+                },
                 *confirmar,
                 *consultar_sei,
             ),
@@ -121,22 +148,27 @@ pub(crate) fn tentar_incluir(cli: &Cli) -> Option<anyhow::Result<()>> {
                 &juntar.tipo,
                 juntar.acesso,
                 juntar.hipotese_legal.as_deref(),
+                OpcoesCadastro {
+                    formato: juntar.formato,
+                    tipo_conferencia: juntar.tipo_conferencia.as_deref(),
+                    data: juntar.data,
+                    numero: juntar.numero_documento.as_deref(),
+                    nome_arvore: juntar.nome_na_arvore.as_deref(),
+                    observacao: juntar.observacao.as_deref(),
+                },
                 juntar.confirmar,
                 true,
             ),
             _ => return None,
         };
+    if let Err(erro) = validar_opcoes_externas(opcoes) {
+        return Some(Err(erro.into()));
+    }
     if hipotese_legal.is_some() && nivel != crate::dominio::NivelDeCriacao::Restrito {
-        return Some(Err(
-            crate::documento_externo_incluir::fluxo::ErroIncluirExterno::HipoteseExigeNivelRestrito
-                .into(),
-        ));
+        return Some(Err(ErroIncluirExterno::HipoteseExigeNivelRestrito.into()));
     }
     if confirmar && nivel == crate::dominio::NivelDeCriacao::Restrito && hipotese_legal.is_none() {
-        return Some(Err(
-            crate::documento_externo_incluir::fluxo::ErroIncluirExterno::NivelRestritoSemHipotese
-                .into(),
-        ));
+        return Some(Err(ErroIncluirExterno::NivelRestritoSemHipotese.into()));
     }
     let acesso = crate::documento_externo_incluir::fluxo::NivelAcessoExterno {
         nivel,
@@ -150,12 +182,13 @@ pub(crate) fn tentar_incluir(cli: &Cli) -> Option<anyhow::Result<()>> {
             tipo,
             arquivo,
             acesso,
+            opcoes,
             consultar_sei,
             confirmar,
         ));
     };
     // Inspeção local antes de qualquer sessão: nenhuma requisição na recusa.
-    let pdf = match inspecionar_pdf(Path::new(arquivo), None) {
+    let pdf = match inspecionar_arquivo(Path::new(arquivo), None) {
         Ok(pdf) => pdf,
         Err(falha) => return Some(Err(falha.into())),
     };
@@ -167,19 +200,21 @@ pub(crate) fn tentar_incluir(cli: &Cli) -> Option<anyhow::Result<()>> {
             &pdf,
             Path::new(arquivo),
             acesso,
+            opcoes,
         ));
     }
     if consultar_sei {
         return Some(com_sessao(cli, |sessao, indice| {
             let mut envio = EnvioHttps;
             let mut contagem = Contador::novo(&mut envio);
-            let previa = executar_previa(
+            let previa = executar_previa_com_opcoes(
                 sessao,
                 &processo,
                 cli.unidade.as_deref(),
                 tipo,
                 &pdf,
                 acesso,
+                opcoes,
                 indice,
                 &mut contagem,
             )?;
@@ -190,15 +225,14 @@ pub(crate) fn tentar_incluir(cli: &Cli) -> Option<anyhow::Result<()>> {
                     "tipo_solicitado": tipo,
                     "id_tipo": previa.id_tipo,
                     "unidade": previa.unidade,
+                    "formato": previa.formato,
+                    "tipo_conferencia": previa.tipo_conferencia,
                     "nivel": previa.nivel,
                     "hipotese_legal": previa.hipotese_legal,
-                    "arquivo": {
-                        "nome": pdf.nome,
-                        "tamanho_bytes": pdf.tamanho_bytes,
-                        "sha256": pdf.sha256,
-                    },
+                    "arquivo": arquivo_json(&pdf),
                     "limite_pdf_bytes": previa.limite_pdf_bytes,
                     "campos_oferecidos": previa.campos_oferecidos,
+                    "tipos_conferencia": previa.tipos_conferencia.iter().map(|(_, rotulo)| rotulo).collect::<Vec<_>>(),
                     "cadastro_sei_observado": true,
                     "previa_remota": true,
                     "confirmado": false,
@@ -209,7 +243,8 @@ pub(crate) fn tentar_incluir(cli: &Cli) -> Option<anyhow::Result<()>> {
                 println!("{valor}");
             } else {
                 println!(
-                    "Prévia Web: incluir PDF {} ({} bytes, SHA-256 {}) como {} (nível {}) no processo {} (unidade {}). Limite do SEI: {} bytes. Nenhum arquivo foi enviado e nenhum documento foi cadastrado.",
+                    "Prévia Web: incluir {} {} ({} bytes, SHA-256 {}) como {} (nível {}) no processo {} (unidade {}). Limite do SEI: {} bytes. Nenhum arquivo foi enviado e nenhum documento foi cadastrado.",
+                    pdf.extensao().to_ascii_uppercase(),
                     pdf.nome,
                     pdf.tamanho_bytes,
                     pdf.sha256,
@@ -219,6 +254,9 @@ pub(crate) fn tentar_incluir(cli: &Cli) -> Option<anyhow::Result<()>> {
                     previa.unidade,
                     previa.limite_pdf_bytes,
                 );
+                if let Some(conf) = &previa.tipo_conferencia {
+                    println!("Formato digitalizado · conferência: {conf}");
+                }
                 if let Some(hipotese) = &previa.hipotese_legal {
                     println!("Hipótese legal (ID): {hipotese}");
                 }
@@ -239,21 +277,25 @@ pub(crate) fn tentar_incluir(cli: &Cli) -> Option<anyhow::Result<()>> {
     Some(Ok(()))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn incluir_lote(
     cli: &Cli,
     processo: &crate::processo::NumeroProcesso,
     tipo: &str,
     caminhos: &[PathBuf],
     acesso: crate::documento_externo_incluir::fluxo::NivelAcessoExterno<'_>,
+    opcoes: OpcoesCadastro<'_>,
     consultar_sei: bool,
     confirmar: bool,
 ) -> anyhow::Result<()> {
     let pdfs = caminhos
         .iter()
-        .map(|caminho| inspecionar_pdf(caminho, None))
+        .map(|caminho| inspecionar_arquivo(caminho, None))
         .collect::<Result<Vec<_>, _>>()?;
     if confirmar {
-        return confirmar_remoto::executar_lote(cli, processo, tipo, &pdfs, caminhos, acesso);
+        return confirmar_remoto::executar_lote(
+            cli, processo, tipo, &pdfs, caminhos, acesso, opcoes,
+        );
     }
     if consultar_sei {
         return com_sessao(cli, |sessao, indice| {
@@ -261,13 +303,14 @@ fn incluir_lote(
             for pdf in &pdfs {
                 let mut envio = EnvioHttps;
                 let mut contagem = Contador::novo(&mut envio);
-                let previa = executar_previa(
+                let previa = executar_previa_com_opcoes(
                     sessao,
                     processo,
                     cli.unidade.as_deref(),
                     tipo,
                     pdf,
                     acesso,
+                    opcoes,
                     indice,
                     &mut contagem,
                 )?;
@@ -275,6 +318,8 @@ fn incluir_lote(
                     "arquivo": arquivo_json(pdf),
                     "id_tipo": previa.id_tipo,
                     "unidade": previa.unidade,
+                    "formato": previa.formato,
+                    "tipo_conferencia": previa.tipo_conferencia,
                     "nivel": previa.nivel,
                     "hipotese_legal": previa.hipotese_legal,
                     "limite_pdf_bytes": previa.limite_pdf_bytes,
@@ -295,7 +340,7 @@ fn incluir_lote(
                 println!("{valor}");
             } else {
                 println!(
-                    "Prévia Web de {} PDFs como {} no processo {}.",
+                    "Prévia Web de {} arquivos como {} no processo {}.",
                     pdfs.len(),
                     tipo,
                     processo.as_str()
@@ -339,6 +384,7 @@ fn incluir_lote(
 fn arquivo_json(pdf: &crate::documento_externo_incluir::PdfLocal) -> serde_json::Value {
     json!({
         "nome": pdf.nome,
+        "extensao": pdf.extensao(),
         "tamanho_bytes": pdf.tamanho_bytes,
         "sha256": pdf.sha256
     })

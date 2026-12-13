@@ -171,14 +171,28 @@ pub(crate) enum DocumentoAcao {
         #[arg(long)]
         nup: Option<String>,
     },
-    /// Inclui PDF externo: inspeção local, prévia Web (--consultar-sei) ou gravação (--confirmar).
+    /// Inclui documento externo: inspeção local, prévia Web (--consultar-sei) ou gravação (--confirmar).
     IncluirExterno {
         #[arg(long, required = true, value_name = "NUP", value_parser = crate::processo::NumeroProcesso::novo)]
         processo: crate::processo::NumeroProcesso,
-        #[arg(long, required = true, value_name = "ARQUIVO.pdf")]
+        #[arg(long, required = true, value_name = "ARQUIVO")]
         arquivo: Vec<std::path::PathBuf>,
         #[arg(long, required = true, value_name = "TIPO", value_parser = crate::documento_externo_incluir_cli::tipo_externo)]
         tipo: String,
+        #[arg(long, value_enum, default_value = "nato-digital")]
+        formato: crate::documento_externo_incluir::cadastro_envio::FormatoExterno,
+        /// Tipo de conferência para `--formato digitalizado` (ID ou nome exato servido pelo SEI).
+        #[arg(long, value_name = "CONFERENCIA", value_parser = crate::documento_externo_incluir_cli::tipo_externo)]
+        tipo_conferencia: Option<String>,
+        /// Data do documento (DD/MM/AAAA); sem ela usa a data do recibo de upload.
+        #[arg(long, value_name = "DATA", value_parser = crate::processo_prazo::data_do_prazo)]
+        data: Option<crate::unidade_retornos::DataCivil>,
+        #[arg(long, value_name = "NUMERO", value_parser = crate::documento_externo_incluir_cli::tipo_externo)]
+        numero_documento: Option<String>,
+        #[arg(long, value_name = "TEXTO", value_parser = crate::documento_externo_incluir_cli::tipo_externo)]
+        nome_na_arvore: Option<String>,
+        #[arg(long, value_name = "TEXTO", value_parser = crate::documento_externo_incluir_cli::tipo_externo)]
+        observacao: Option<String>,
         #[arg(long, value_enum, default_value = "publico")]
         nivel: crate::dominio::NivelDeCriacao,
         /// Hipótese legal exatamente como publicada pelo SEI (`ID#NOME`), apenas com `--nivel restrito`.
@@ -187,7 +201,7 @@ pub(crate) enum DocumentoAcao {
         /// Consulta a lista e o cadastro externo no SEI (sem upload nem escrita).
         #[arg(long, conflicts_with = "confirmar")]
         consultar_sei: bool,
-        /// Envia o PDF e cadastra o documento, uma única vez, com releitura independente
+        /// Envia o arquivo e cadastra o documento, uma única vez, com releitura independente
         #[arg(long)]
         confirmar: bool,
     },

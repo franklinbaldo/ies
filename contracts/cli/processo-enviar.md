@@ -2,12 +2,12 @@
 type: CommandContract
 title: Enviar o processo a uma ou mais unidades de destino
 operation: processo.enviar
-command: ies processo enviar NUP --para SIGLA [--para SIGLA ...] [--manter-aberto] [--remover-anotacoes] [--confirmar]
+command: ies processo enviar NUP --para SIGLA [--para SIGLA ...] [--manter-aberto] [--remover-anotacoes] [--retorno-ate DATA|--retorno-dias N [--retorno-dias-uteis]] [--confirmar]
 effect: write-process-state
 implementation: partial
 ---
 
-# `ies processo enviar NUP --para SIGLA [--para SIGLA ...] [--manter-aberto] [--remover-anotacoes] [--confirmar]` (Refs #173, #333)
+# `ies processo enviar NUP --para SIGLA [--manter-aberto] [--remover-anotacoes] [--retorno-ate DATA|--retorno-dias N [--retorno-dias-uteis]] [--confirmar]` (Refs #173, #333)
 
 Envia (tramita) o processo da **unidade da sessão** a **uma ou mais** unidades de
 destino, uma vez e por pedido explícito, pelo link "Enviar Processo" que a
@@ -308,26 +308,11 @@ testes conferem a sequência exata de cada caminho.
 
 ## Fora do escopo
 
-"Enviar e-mail
-de notificação", retorno e reabertura
-programados, a lupa de unidades, enviar vários processos.
+"Enviar e-mail de notificação", reabertura programada, a lupa de unidades, enviar vários processos.
 
 ## Evidência
 
-Plural e `--grupo`: replay PEN1 observa duas novas unidades no primeiro envio;
-validado ao vivo em 05/12/2026 nas seis instalações alcançáveis
-([relatório](../../docs/validacao-live/2026-12-05-promocao-escritas-6-instalacoes.md))
-e liberado em produção.
+- **Retorno programado** (`--retorno-ate DATA | --retorno-dias N [--retorno-dias-uteis]`): validado ao vivo em 12/12/2026 no PEN1 5.0.4 (`TESTE` → `TESTE_1_1`, `--retorno-dias 5 --retorno-dias-uteis`), UFRJ 4.1.5 (`PR-P` → `ADCENTRAL`, `--retorno-ate 21/12/2026`) e GO 5.0.3 (`CGE/GETEC-18153` → `CBM/GECONT-18149`, `--retorno-dias 3`), com prévia também nas instalações PEN2..PEN4 e confirmação independente via `ies unidade retornos --mes 2026-12` ([relatório](../../docs/validacao-live/2026-12-12-avanco-treinamento-prod.md)).
+- **Plural e `--grupo`**: replay PEN1 e validação ao vivo em 05/12/2026 nas seis instalações ([relatório](../../docs/validacao-live/2026-12-05-promocao-escritas-6-instalacoes.md)), liberado em produção.
+- **Base e 4.0/4.1/5.0**: [evidência](../evidencias/processo-enviar.md), [observação](../../docs/como-o-sei-funciona/envio-do-processo.md), [decisão](../../docs/decisoes/processo-enviar.md), [GO](../../docs/validacao-live/2026-11-04-processo-enviar-go.md), [UFRJ escrita](../../docs/validacao-live/2026-11-04-processo-enviar-escrita.md) e [UnB/PEN1](../../docs/validacao-live/2026-11-05-processo-enviar-escrita-unb-pen1.md).
 
-[Evidência da operação](../evidencias/processo-enviar.md) (Todos, sete
-instalações), [observação](../../docs/como-o-sei-funciona/envio-do-processo.md)
-e [decisão](../../docs/decisoes/processo-enviar.md). Live: prévia **PASS** na UFRJ
-4.1.5; GO 5.0.3: `CBM/GECONT-18149` e `DETRAN/GECONT-18166` achados na consulta 1
-(**PASS**), `ABC/GECONT-18141`, inexistente, recusado (**PASS**,
-[relatório](../../docs/validacao-live/2026-11-04-processo-enviar-go.md)); escrita **PASS** na UFRJ 4.1.5 em 04/11/2026: com `--manter-aberto` o processo fica
-aberto no destino e na origem; sem ele, só no destino (a caixa desmarcada tira o
-processo da origem), 6 requisições cada
-([relatório](../../docs/validacao-live/2026-11-04-processo-enviar-escrita.md)); escrita **PASS** na UnB
-4.0.9 (Unidade1 → Unidade2) e no PEN1 5.0.4 (TESTE → TESTE_1_1) em 04/11/2026, o mesmo
-padrão, prévia a frio 5 e `--confirmar` 6 requisições
-([relatório](../../docs/validacao-live/2026-11-05-processo-enviar-escrita-unb-pen1.md)).

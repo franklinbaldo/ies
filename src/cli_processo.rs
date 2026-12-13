@@ -300,6 +300,15 @@ pub(crate) enum ProcessoAcao {
         /// Solicita remover as anotações na prévia; confirmação exige releitura.
         #[arg(long)]
         remover_anotacoes: bool,
+        /// Data programada de retorno (DD/MM/AAAA)
+        #[arg(long, value_name = "DATA", conflicts_with = "retorno_dias", value_parser = crate::processo_prazo::data_do_prazo)]
+        retorno_ate: Option<crate::unidade_retornos::DataCivil>,
+        /// Prazo de retorno programado em dias (1..=999)
+        #[arg(long, value_name = "DIAS", conflicts_with = "retorno_ate", value_parser = crate::processo_prazo::dias_do_prazo)]
+        retorno_dias: Option<u16>,
+        /// Conta --retorno-dias em dias úteis
+        #[arg(long, requires = "retorno_dias", conflicts_with = "retorno_ate")]
+        retorno_dias_uteis: bool,
         #[arg(long)]
         confirmar: bool,
     },

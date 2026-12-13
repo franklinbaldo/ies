@@ -29,11 +29,25 @@ Nos[0].html = '';
     )
 }
 
+fn icone_externo(nome: &str) -> &'static str {
+    let ext = std::path::Path::new(nome)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase);
+    match ext.as_deref() {
+        Some("html" | "htm") => "svg/documento_html.svg",
+        Some("txt") => "svg/documento_txt.svg",
+        _ => "svg/documento_pdf.svg",
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn no_documento(
     indice: usize,
     id: &str,
     id_processo: &str,
     id_anexo: &str,
+    nome: &str,
     tipo: &str,
     numero: &str,
     mover: &str,
@@ -45,8 +59,9 @@ fn no_documento(
     let numero = js(numero);
     let assinatura = crate::protocolo_sintetico::INFRA_HASH;
     let anexo = js(id_anexo);
+    let icone = icone_externo(nome);
     format!(
-        r#"Nos[{indice}] = new infraArvoreNo("DOCUMENTO","{id}","{id_processo}","about:blank","ifrVisualizacao","{rotulo}","{rotulo}","svg/documento_pdf.svg","svg/documento_pdf.svg","svg/documento_pdf.svg",true,false,null,null,"noVisitado","{numero}");
+        r#"Nos[{indice}] = new infraArvoreNo("DOCUMENTO","{id}","{id_processo}","about:blank","ifrVisualizacao","{rotulo}","{rotulo}","{icone}","{icone}","{icone}",true,false,null,null,"noVisitado","{numero}");
 Nos[{indice}].acoes = '{mover}';
 Nos[{indice}].src = 'controlador.php?acao=documento_download_anexo&acao_origem=procedimento_visualizar&id_anexo={anexo}&arvore=1&infra_sistema=100000100&infra_unidade_atual=110000001&infra_hash={assinatura}';
 Nos[{indice}].html = '';
@@ -200,6 +215,7 @@ pub(crate) fn responder(
             &id,
             id_processo,
             &documento.id.to_string(),
+            &documento.nome,
             &documento.tipo,
             &documento.numero_sei,
             &mover,

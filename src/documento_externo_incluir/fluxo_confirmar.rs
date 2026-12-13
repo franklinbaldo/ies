@@ -3,9 +3,16 @@
 //! até a validação em treinamento e a confirmação segura do fluxo completo.
 use super::{
     PdfLocal,
-    cadastro_envio::prevalidar_cadastro,
-    confirmacao::{FalhaConfirmacao, FotoProcesso, conferir_foto_inicial, confirmar_sequencia},
-    fluxo::{CadastroPreparado, ErroIncluirExterno, NivelAcessoExterno, preparar_previa},
+    cadastro_envio::{
+        FalhaCadastroEnvio, FormatoExterno, OpcoesCadastro, prevalidar_cadastro_com_opcoes,
+    },
+    confirmacao::{
+        FalhaConfirmacao, FotoProcesso, conferir_foto_inicial, confirmar_sequencia_com_opcoes,
+    },
+    fluxo::{
+        CadastroPreparado, ErroIncluirExterno, NivelAcessoExterno, preparar_previa_com_opcoes,
+        validar_opcoes_externas,
+    },
     recibo::{FalhaUpload, ReciboUpload},
 };
 use crate::acao_do_sei::AcaoDoSei;
@@ -25,6 +32,8 @@ pub(crate) struct InclusaoComprovada {
     pub(crate) unidade: String,
     pub(crate) nivel: crate::dominio::NivelDeCriacao,
     pub(crate) hipotese_legal: Option<String>,
+    pub(crate) formato: FormatoExterno,
+    pub(crate) tipo_conferencia: Option<String>,
 }
 
 /// Campo que a submissão definitiva exige e o cadastro precisa oferecer
@@ -127,6 +136,7 @@ where
         tipo,
         pdf,
         acesso,
+        OpcoesCadastro::default(),
         indice,
         envio,
         upload,
@@ -134,6 +144,7 @@ where
     )
 }
 
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn executar_confirmacao_via_prevalidada<V, U>(
     sessao: &SessaoDoProcesso<'_>,
@@ -163,6 +174,7 @@ where
         tipo,
         pdf,
         acesso,
+        OpcoesCadastro::default(),
         indice,
         envio,
         upload,
@@ -178,6 +190,7 @@ fn executar_confirmacao_via_impl<V, U>(
     tipo: &str,
     pdf: &PdfLocal,
     acesso: NivelAcessoExterno<'_>,
+    opcoes: OpcoesCadastro<'_>,
     indice: &IndiceLocal,
     envio: &mut V,
     upload: U,
@@ -193,28 +206,32 @@ where
         &PdfLocal,
     ) -> Result<ReciboUpload, FalhaUpload>,
 {
+    validar_opcoes_externas(opcoes)?;
     validar_acesso_confirmacao(acesso)?;
-    let preparado = preparar_previa(
+    let preparado = preparar_previa_com_opcoes(
         sessao,
         nup,
         unidade_pedida,
         tipo,
         pdf,
         acesso,
+        opcoes,
         indice,
         envio,
     )?;
     let instalacao = Instalacao::interpretar(sessao.origem)
         .ok_or(ErroIncluirExterno::OrigemDaSessaoNaoInterpretada)?;
-    let destino = conferir_preparo(&instalacao, &preparado, prevalidar)?;
+    let destino = conferir_preparo(&instalacao, &preparado, opcoes, prevalidar)?;
     let tela = TelaServida {
         url: &preparado.url_cadastro,
         html: &preparado.html_cadastro,
         codificacao: preparado.codificacao,
     };
     let unidade = preparado.previa.unidade;
+    let tipo_conferencia = preparado.previa.tipo_conferencia;
     let id_hipotese = preparado.id_hipotese_legal;
-    let numero_sei = confirmar_sequencia(
+    let extensao = pdf.extensao();
+    let numero_sei = confirmar_sequencia_com_opcoes(
         envio,
         &instalacao,
         &tela,
@@ -222,6 +239,8 @@ where
         &preparado.cadastro,
         &preparado.foto_antes,
         tipo,
+        &extensao,
+        opcoes,
         id_hipotese.as_deref(),
         |rede| {
             upload(
@@ -261,12 +280,15 @@ where
         unidade,
         nivel: acesso.nivel,
         hipotese_legal: id_hipotese,
+        formato: opcoes.formato,
+        tipo_conferencia,
     })
 }
 
 fn conferir_preparo(
     instalacao: &Instalacao,
     preparado: &CadastroPreparado,
+    opcoes: OpcoesCadastro<'_>,
     prevalidar: bool,
 ) -> Result<String, ErroIncluirExterno> {
     if prevalidar {
@@ -280,7 +302,7 @@ fn conferir_preparo(
                 return Err(ErroIncluirExterno::CampoDoCadastroNaoOferecido(campo));
             }
         }
-        prevalidar_cadastro(
+        prevalidar_cadastro_com_opcoes(
             instalacao,
             &TelaServida {
                 url: &preparado.url_cadastro,
@@ -288,8 +310,19 @@ fn conferir_preparo(
                 codificacao: preparado.codificacao,
             },
             &preparado.previa.unidade,
+            &preparado.cadastro,
             preparado.id_hipotese_legal.as_deref(),
-        )?;
+            opcoes,
+        )
+        .map_err(|erro| match erro {
+            FalhaCadastroEnvio::TipoConferenciaNaoOferecido => {
+                ErroIncluirExterno::TipoConferenciaNaoOferecido
+            }
+            FalhaCadastroEnvio::Formulario(f) => ErroIncluirExterno::Formulario(f),
+            outro => {
+                ErroIncluirExterno::Confirmacao(FalhaConfirmacao::TemporarioSemCadastro(outro))
+            }
+        })?;
     }
     conferir_upload(
         instalacao,
@@ -299,7 +332,7 @@ fn conferir_preparo(
 }
 
 /// Prévia de confirmação: aplica os mesmos requisitos do fluxo individual,
-/// sem criar recibo nem transmitir o PDF.
+/// sem criar recibo nem transmitir o arquivo.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn prevalidar_confirmacao<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
@@ -308,28 +341,32 @@ pub(crate) fn prevalidar_confirmacao<V: EnvioDoProcesso>(
     tipo: &str,
     pdf: &PdfLocal,
     acesso: NivelAcessoExterno<'_>,
+    opcoes: OpcoesCadastro<'_>,
     indice: &IndiceLocal,
     envio: &mut V,
 ) -> Result<(), ErroIncluirExterno> {
+    validar_opcoes_externas(opcoes)?;
     validar_acesso_confirmacao(acesso)?;
-    let preparado = preparar_previa(
+    let preparado = preparar_previa_com_opcoes(
         sessao,
         nup,
         unidade_pedida,
         tipo,
         pdf,
         acesso,
+        opcoes,
         indice,
         envio,
     )?;
     let instalacao = Instalacao::interpretar(sessao.origem)
         .ok_or(ErroIncluirExterno::OrigemDaSessaoNaoInterpretada)?;
-    conferir_preparo(&instalacao, &preparado, true)?;
+    conferir_preparo(&instalacao, &preparado, opcoes, true)?;
     conferir_foto_inicial(&preparado.foto_antes)?;
-    super::multipart::preparar_pdf(
+    super::multipart::preparar_arquivo(
         &pdf.nome,
         pdf.tamanho_bytes,
         "----ies-prevalidacao",
+        pdf.mime(),
         preparado.codificacao,
     )
     .map_err(|erro| FalhaConfirmacao::UploadRecusado(FalhaUpload::PreparacaoMultipart(erro)))?;
@@ -348,14 +385,16 @@ pub(crate) fn executar_confirmacao_https<V: EnvioDoProcesso>(
     pdf: &PdfLocal,
     caminho_pdf: &std::path::Path,
     acesso: NivelAcessoExterno<'_>,
+    opcoes: OpcoesCadastro<'_>,
     indice: &IndiceLocal,
     envio: &mut V,
     upload_tentado: &mut bool,
 ) -> Result<InclusaoComprovada, ErroIncluirExterno> {
+    validar_opcoes_externas(opcoes)?;
     validar_acesso_confirmacao(acesso)?;
     // Validar antes de abrir sessão/rede. É o mesmo descritor que será
     // transmitido, não uma segunda abertura suscetível a substituição.
-    let arquivo = super::abrir_pdf_para_envio(caminho_pdf, pdf)?;
+    let arquivo = super::abrir_arquivo_para_envio(caminho_pdf, pdf)?;
     let cookie = sessao.cookie.valor()?;
     // A origem já foi validada quando a sessão foi aberta.
     let origem = sessao
@@ -364,13 +403,14 @@ pub(crate) fn executar_confirmacao_https<V: EnvioDoProcesso>(
         .take(3)
         .collect::<Vec<_>>()
         .join("/");
-    executar_confirmacao_via_prevalidada(
+    executar_confirmacao_via_impl(
         sessao,
         nup,
         unidade_pedida,
         tipo,
         pdf,
         acesso,
+        opcoes,
         indice,
         envio,
         move |_, destino, referer, codificacao, pdf| {
@@ -378,10 +418,11 @@ pub(crate) fn executar_confirmacao_https<V: EnvioDoProcesso>(
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_nanos());
             let fronteira = format!("----ies{}-{nanos:x}", std::process::id());
-            let plano = super::multipart::preparar_pdf(
+            let plano = super::multipart::preparar_arquivo(
                 &pdf.nome,
                 pdf.tamanho_bytes,
                 &fronteira,
+                pdf.mime(),
                 codificacao,
             )
             .map_err(FalhaUpload::PreparacaoMultipart)?;
@@ -397,5 +438,6 @@ pub(crate) fn executar_confirmacao_https<V: EnvioDoProcesso>(
                 pdf.tamanho_bytes,
             )
         },
+        true,
     )
 }

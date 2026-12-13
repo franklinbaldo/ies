@@ -13,6 +13,7 @@ fn previa() -> ProcessoEnviado {
         id_procedimento: "10".into(),
         unidade: "TESTE".into(),
         manter_aberto: false,
+        retorno_programado: None,
         remocao: None,
         anotacao_depois: None,
         destinos: vec![Destino {
@@ -146,6 +147,7 @@ fn sugestoes_guardadas_compoem_erro_web_sem_consulta_extra() {
                     outros: &[],
                     manter_aberto: false,
                     remover_anotacoes: false,
+                    retorno_programado: None,
                     confirmar,
                 };
                 let erro = enviar_processo(sessao, &pedido, indice, roteiro).unwrap_err();
@@ -236,4 +238,26 @@ fn previa_humana_distingue_grupo_de_envio_direto() {
     assert!(direto.contains("Para enviar, repita com --confirmar"));
     assert!(!direto.contains("Grupo de envio:"));
     assert!(!direto.contains("em treinamento"));
+}
+
+#[test]
+fn saida_publica_retorno_programado_em_json_e_humano() {
+    let mut por_data = previa();
+    por_data.retorno_programado = Some(crate::processo_enviar::PrazoRetorno::Ate(
+        crate::unidade_retornos::DataCivil::ler("25/12/2026").unwrap(),
+    ));
+    let json_data = json_de_sucesso(&por_data);
+    assert_eq!(json_data["retorno_ate"], "25/12/2026");
+    assert!(json_data.get("retorno_dias").is_none());
+    assert!(humano(&por_data).contains("Retorno programado: até 25/12/2026"));
+
+    let mut por_dias = previa();
+    por_dias.retorno_programado = Some(crate::processo_enviar::PrazoRetorno::Dias {
+        dias: 5,
+        uteis: true,
+    });
+    let json_dias = json_de_sucesso(&por_dias);
+    assert_eq!(json_dias["retorno_dias"], 5);
+    assert_eq!(json_dias["retorno_dias_uteis"], true);
+    assert!(humano(&por_dias).contains("Retorno programado: 5 dias úteis"));
 }

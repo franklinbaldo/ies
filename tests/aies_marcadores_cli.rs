@@ -238,7 +238,7 @@ fn conferir_previa_humana(pasta: &Pasta, arquivos: [&std::path::Path; 4], porta_
     let humano = String::from_utf8_lossy(&preview.stdout);
     assert!(humano.contains("Prévia: retirar marcador 501#Revisão"));
     assert!(humano.contains("Esta prévia não alterou o processo"));
-    assert!(humano.contains("--confirmar em treinamento"));
+    assert!(humano.contains("use --confirmar;"));
     assert!(humano.contains("formulário conferido"));
     assert!(!humano.contains("A escrita ainda não está disponível"));
 }

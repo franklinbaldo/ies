@@ -62,11 +62,15 @@ const TEXTOS: [&str; 6] = [
     "txtPrazoReaberturaProgramada",
     "txtDiasReaberturaProgramada",
 ];
-const USUARIO: [&str; 10] = [
+const USUARIO: [&str; 14] = [
     ORGAO,
     TEXTO_DA_UNIDADE,
     MANTER_ABERTO,
     REMOVER_ANOTACOES,
+    "rdoPrazo",
+    "rdoPrazoRetornoProgramado",
+    "chkSinDiasUteis",
+    "chkSinDiasUteisRetornoProgramado",
     TEXTOS[0],
     TEXTOS[1],
     TEXTOS[2],
@@ -100,6 +104,21 @@ pub(crate) const AUTOCOMPLETAR_UNIDADE: ConsultaAjax = ConsultaAjax {
     },
 };
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FamiliaRetorno {
+    /// SEI 4.0 (`rdoPrazo`, `txtPrazo`, `txtDias`, `chkSinDiasUteis`).
+    Prazo,
+    /// SEI 4.1 e 5.0 (`rdoPrazoRetornoProgramado`, `txtPrazoRetornoProgramado`, ...).
+    RetornoProgramado,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ControlesRetorno {
+    pub(crate) familia: FamiliaRetorno,
+    /// Valor do checkbox de dias úteis (`None` se não oferecido).
+    pub(crate) uteis_valor: Option<String>,
+}
+
 /// O que a tela conferida publica para a consulta e o POST.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct TelaDeEnvio {
@@ -110,12 +129,26 @@ pub(crate) struct TelaDeEnvio {
     pub(crate) orgaos: Vec<(String, String)>,
     /// Os textos de prazo servidos, na ordem da lista fechada.
     pub(crate) textos: Vec<&'static str>,
+    /// Controles de Retorno Programado observados na tela.
+    pub(crate) retorno: Option<ControlesRetorno>,
     /// A URL relativa que o script declara (assinada: nunca publicada).
     pub(crate) autocompletar: String,
     /// O `prepararExecucao` acrescenta `&unidade_atual=0` (4.1 e 5.0).
     pub(crate) unidade_atual: bool,
     /// A opção foi oferecida habilitada no formulário real.
     pub(crate) remover_anotacoes_oferecida: bool,
+}
+
+impl TelaDeEnvio {
+    pub(crate) fn suporta_retorno(&self, retorno: super::PrazoRetorno) -> bool {
+        let Some(controles) = &self.retorno else {
+            return false;
+        };
+        match retorno {
+            super::PrazoRetorno::Ate(_) => true,
+            super::PrazoRetorno::Dias { uteis, .. } => !uteis || controles.uteis_valor.is_some(),
+        }
+    }
 }
 
 /// Confere a tela servida antes de qualquer POST: lista fechada de
@@ -130,6 +163,10 @@ pub(crate) fn conferir_tela_de_envio(
         .map_err(ErroTelaDeEnvio::FormularioDeEnvioAusente)?;
     let mut preenchida = false;
     let mut remover_anotacoes_oferecida = false;
+    let mut radios_v40 = [false; 2];
+    let mut radios_v41 = [false; 2];
+    let mut uteis_v40: Option<String> = None;
+    let mut uteis_v41: Option<String> = None;
     let mut textos = Vec::new();
     let mut selecao: Option<String> = None;
     let mut orgao: Option<String> = None;
@@ -191,6 +228,31 @@ pub(crate) fn conferir_tela_de_envio(
             ("select", _, n) if SELECOES.contains(&n) => selecao = Some(nome.clone()),
             ("input", "checkbox" | "radio", n) if CAIXAS.contains(&n) || RADIOS.contains(&n) => {
                 remover_anotacoes_oferecida |= n == REMOVER_ANOTACOES && tipo == "checkbox";
+                if tipo == "radio" {
+                    let destino = match n {
+                        "rdoPrazo" => Some(&mut radios_v40),
+                        "rdoPrazoRetornoProgramado" => Some(&mut radios_v41),
+                        _ => None,
+                    };
+                    if let Some(par) = destino {
+                        if servido == "1" {
+                            par[0] = true;
+                        } else if servido == "2" {
+                            par[1] = true;
+                        }
+                    }
+                } else if tipo == "checkbox" {
+                    let valor = if servido.is_empty() {
+                        "on".to_owned()
+                    } else {
+                        servido
+                    };
+                    if n == "chkSinDiasUteis" {
+                        uteis_v40 = Some(valor);
+                    } else if n == "chkSinDiasUteisRetornoProgramado" {
+                        uteis_v41 = Some(valor);
+                    }
+                }
                 preenchida |= marcado;
             }
             ("input", "text", n) if TEXTOS.contains(&n) => {
@@ -205,6 +267,25 @@ pub(crate) fn conferir_tela_de_envio(
     if preenchida {
         return Err(ErroTelaDeEnvio::TelaDeEnvioComOpcoesPreenchidas);
     }
+    let retorno = if radios_v41 == [true, true]
+        && textos.contains(&"txtPrazoRetornoProgramado")
+        && textos.contains(&"txtDiasRetornoProgramado")
+    {
+        Some(ControlesRetorno {
+            familia: FamiliaRetorno::RetornoProgramado,
+            uteis_valor: uteis_v41,
+        })
+    } else if radios_v40 == [true, true]
+        && textos.contains(&"txtPrazo")
+        && textos.contains(&"txtDias")
+    {
+        Some(ControlesRetorno {
+            familia: FamiliaRetorno::Prazo,
+            uteis_valor: uteis_v40,
+        })
+    } else {
+        None
+    };
     // Sem opção marcada, o navegador envia a primeira.
     let orgao = orgao
         .or(orgao_primeira)
@@ -215,6 +296,7 @@ pub(crate) fn conferir_tela_de_envio(
         orgao,
         orgaos,
         textos,
+        retorno,
         autocompletar,
         unidade_atual,
         remover_anotacoes_oferecida,
@@ -297,11 +379,22 @@ pub(crate) fn campos_da_consulta_no_orgao<'a>(
 /// `ID±DESCRIÇÃO` do `infraLupaSelect`); o primitivo os põe na ordem do
 /// documento. O Todos relata `¥` entre destinos no PEN1; o corpo original
 /// não foi capturado. A forma plural ainda precisa de ensaio Web.
+#[cfg(test)]
 pub(crate) fn campos_do_envio(
     tela: &TelaDeEnvio,
     destinos: &[Destino],
     manter_aberto: bool,
     remover_anotacoes: bool,
+) -> Vec<(&'static str, String)> {
+    campos_do_envio_com_retorno(tela, destinos, manter_aberto, remover_anotacoes, None)
+}
+
+pub(crate) fn campos_do_envio_com_retorno(
+    tela: &TelaDeEnvio,
+    destinos: &[Destino],
+    manter_aberto: bool,
+    remover_anotacoes: bool,
+    retorno_programado: Option<super::PrazoRetorno>,
 ) -> Vec<(&'static str, String)> {
     let mut campos = vec![
         (ORGAO, tela.orgao.clone()),
@@ -313,7 +406,46 @@ pub(crate) fn campos_do_envio(
     if remover_anotacoes {
         campos.push((REMOVER_ANOTACOES, "on".to_owned()));
     }
-    campos.extend(tela.textos.iter().map(|texto| (*texto, String::new())));
+    let mut texto_data = "";
+    let mut valor_data = String::new();
+    let mut texto_dias = "";
+    let mut valor_dias = String::new();
+    if let (Some(retorno), Some(controles)) = (retorno_programado, &tela.retorno) {
+        let (radio, campo_data, campo_dias, checkbox_uteis) = match controles.familia {
+            FamiliaRetorno::Prazo => ("rdoPrazo", "txtPrazo", "txtDias", "chkSinDiasUteis"),
+            FamiliaRetorno::RetornoProgramado => (
+                "rdoPrazoRetornoProgramado",
+                "txtPrazoRetornoProgramado",
+                "txtDiasRetornoProgramado",
+                "chkSinDiasUteisRetornoProgramado",
+            ),
+        };
+        match retorno {
+            super::PrazoRetorno::Ate(data) => {
+                campos.push((radio, "1".to_owned()));
+                texto_data = campo_data;
+                valor_data = data.to_string();
+            }
+            super::PrazoRetorno::Dias { dias, uteis } => {
+                campos.push((radio, "2".to_owned()));
+                texto_dias = campo_dias;
+                valor_dias = dias.to_string();
+                if uteis && let Some(valor_uteis) = &controles.uteis_valor {
+                    campos.push((checkbox_uteis, valor_uteis.clone()));
+                }
+            }
+        }
+    }
+    campos.extend(tela.textos.iter().map(|texto| {
+        let valor = if *texto == texto_data {
+            valor_data.clone()
+        } else if *texto == texto_dias {
+            valor_dias.clone()
+        } else {
+            String::new()
+        };
+        (*texto, valor)
+    }));
     campos.push((
         UNIDADES,
         valor_da_lupa(

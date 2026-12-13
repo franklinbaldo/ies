@@ -60,7 +60,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 - `ies processo ponto-de-controle NUP --ponto ID_OU_ROTULO` ([alteração de ponto de controle](cli/processo-ponto-de-controle.md))
 - `ies processo acessos-externos NUP` ([consulta de acesso externo](cli/processo-acessos-externos.md))
 - `ies processo liberar-acesso-externo NUP` ([liberação de acesso externo](cli/processo-liberar-acesso-externo.md))
-- `ies processo juntar NUP --arquivo PDF --tipo TIPO [--acesso publico|restrito] [--hipotese-legal ID#NOME]` ([juntar documentos externos](cli/processo-juntar.md))
+- `ies processo juntar NUP --arquivo ARQ --tipo TIPO [--formato nato-digital|digitalizado] [--tipo-conferencia C] [--data D] [--numero-documento N] [--nome-na-arvore T] [--observacao T] [--acesso P] [--hipotese-legal H]` ([juntar](cli/processo-juntar.md))
 - `ies processo cancelar-acesso-externo` ([cancelamento](cli/processo-cancelar-acesso-externo.md))
 - [Comandos de blocos](cli/blocos.md)
 - [Alterar propriedades cadastrais de um documento](cli/documento-alterar.md)
@@ -132,9 +132,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 - `ies processo sobrestar NUP --motivo TEXTO [--confirmar]` e
   `ies processo retomar NUP [--confirmar]` ([contrato parcial](cli/processo-sobrestar.md):
   prévia Web; `--confirmar` com uma escrita e verificação por releitura, saída 1 se não confirmada)
-- `ies processo enviar NUP --para SIGLA [--manter-aberto] [--confirmar]`
-- `ies processo enviar NUP --grupo ID [--para SIGLA ...] [--manter-aberto] [--confirmar]`
-  ([contrato](cli/processo-enviar.md))
+- `ies processo enviar NUP (--para SIGLA|--grupo ID) [--manter-aberto] [--retorno-ate DATA|--retorno-dias N [--retorno-dias-uteis]] [--confirmar]` ([contrato](cli/processo-enviar.md))
 - `ies processo ciente NUP [--confirmar]` (ciência Web: um GET mutador,
   releitura da árvore e da lista; [contrato](cli/processo-ciente.md); #271)
 - `ies documento ciente NUMERO [--confirmar]` (GET único da ciência e verificação pela Lista de Ciências do documento; [contrato](cli/documento-ciente.md); #271)

@@ -91,7 +91,7 @@ fn bdd_332_01_pdf_local_publica_inspecao_sem_sessao_ou_http() {
 #[test]
 fn bdd_332_05_pdf_falso_e_extensao_incorreta_recusados_antes_da_rede() {
     let falso = PdfTeste::com_conteudo("pdf", b"texto, nao PDF");
-    let extensao = PdfTeste::com_conteudo("txt", b"%PDF-1.4\n1 0 obj\n%%EOF\n");
+    let extensao = PdfTeste::com_conteudo("bin", b"%PDF-1.4\n1 0 obj\n%%EOF\n");
     // A inspeção local é pré-condição até mesmo da consulta e da confirmação.
     for (arquivo, causa) in [(&falso, "Conteudo"), (&extensao, "Extensao")] {
         for modo in [None, Some("--consultar-sei"), Some("--confirmar")] {
@@ -330,4 +330,62 @@ fn inspecao_local_humana_mantem_aviso_sem_sessao_ou_rede() {
             pdf.0.file_name().unwrap().to_str().unwrap()
         )
     );
+}
+
+#[test]
+fn inspecao_local_aceita_html_e_txt() {
+    for (ext, conteudo) in [
+        ("html", b"<html><body>ok</body></html>".as_slice()),
+        ("txt", b"linha\n"),
+    ] {
+        let arquivo = PdfTeste::com_conteudo(ext, conteudo);
+        let saida = executar(&[
+            "--json",
+            "documento",
+            "incluir-externo",
+            "--processo",
+            "23106.000001/2026-11",
+            "--arquivo",
+            arquivo.caminho(),
+            "--tipo",
+            "Anexo",
+        ]);
+        assert_eq!(saida.status.code(), Some(0), "{:?}", saida.stderr);
+        let valor: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
+        assert_eq!(valor["arquivo"]["extensao"], ext);
+        assert_eq!(valor["requisicoes"], 0);
+    }
+}
+
+#[test]
+fn digitalizado_sem_conferencia_e_nato_com_conferencia_recusam_antes_da_sessao() {
+    let pdf = PdfTeste::novo();
+    let sem_conf = executar(&[
+        "--json",
+        "documento",
+        "incluir-externo",
+        "--processo",
+        "23106.000001/2026-11",
+        "--arquivo",
+        pdf.caminho(),
+        "--tipo",
+        "Anexo",
+        "--formato",
+        "digitalizado",
+    ]);
+    falha(&sem_conf, "DigitalizadoExigeConferencia");
+
+    let nato_com_conf = executar(&[
+        "--json",
+        "processo",
+        "juntar",
+        "23106.000001/2026-11",
+        "--arquivo",
+        pdf.caminho(),
+        "--tipo",
+        "Anexo",
+        "--tipo-conferencia",
+        "Documento original",
+    ]);
+    falha(&nato_com_conf, "ConferenciaExigeFormatoDigitalizado");
 }

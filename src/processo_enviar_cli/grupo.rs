@@ -46,6 +46,7 @@ fn siglas_do_grupo(grupo: &Grupo) -> Result<Vec<String>, ErroGrupoDaPrevia> {
     grupo.unidades.iter().map(sigla).collect()
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn executar(
     cli: &Cli,
     nup: &NumeroProcesso,
@@ -53,6 +54,7 @@ pub(super) fn executar(
     para: &[String],
     manter_aberto: bool,
     remover_anotacoes: bool,
+    retorno_programado: Option<crate::processo_enviar::PrazoRetorno>,
     confirmar: bool,
 ) -> anyhow::Result<()> {
     com_sessao_referencias(cli, |sessao, indice, referencias| {
@@ -95,6 +97,7 @@ pub(super) fn executar(
             outros: &outros,
             manter_aberto,
             remover_anotacoes,
+            retorno_programado,
             confirmar,
         };
         let mut feito =

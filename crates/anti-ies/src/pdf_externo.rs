@@ -62,7 +62,7 @@ fn cadastro(id: &str, tipos: &[TipoExterno], selecionado: Option<&str>) -> Respo
     let selecionado = selecionado.unwrap_or_default();
     write!(
         pagina,
-        "</select><input type='hidden' id='hdnIdSerie' name='hdnIdSerie' value='{}'>         <input type='hidden' id='hdnFlagDocumentoCadastro' name='hdnFlagDocumentoCadastro' value='1'>         <input type='hidden' id='hdnAnexos' name='hdnAnexos' value=''>         <input type='text' name='txtDataElaboracao' value='01/01/2026'>         <select name='selTipoConferencia'><option value='0'>Original</option></select>         <input type='radio' name='rdoFormato' value='N' checked>         <input type='radio' id='optPublico' name='rdoNivelAcesso' value='0' checked>{}         <button type='submit'>Salvar</button></form>         <form id='frmAnexos'><input type='file' id='filArquivo' name='filArquivo'></form>",
+        "</select><input type='hidden' id='hdnIdSerie' name='hdnIdSerie' value='{}'>         <input type='hidden' id='hdnFlagDocumentoCadastro' name='hdnFlagDocumentoCadastro' value='1'>         <input type='hidden' id='hdnAnexos' name='hdnAnexos' value=''>         <input type='text' name='txtDataElaboracao' value='01/01/2026'>         <select id='selTipoConferencia' name='selTipoConferencia'><option value='null'> </option><option value='1'>Documento original</option><option value='4'>Cópia simples</option></select>         <input type='radio' name='rdoFormato' value='N' checked><input type='radio' name='rdoFormato' value='D'>         <input type='text' name='txtNumero' value=''><input type='text' name='txtNomeArvore' value=''><textarea name='txaObservacoes'></textarea>         <input type='radio' id='optPublico' name='rdoNivelAcesso' value='0' checked>{}         <button type='submit'>Salvar</button></form>         <form id='frmAnexos'><input type='file' id='filArquivo' name='filArquivo'></form>",
         escapar(selecionado),
         crate::documentos::hipotese::campos_form()
     )
@@ -74,7 +74,7 @@ fn cadastro(id: &str, tipos: &[TipoExterno], selecionado: Option<&str>) -> Respo
         let tamanho_mb = tipo.limite_bytes / (1024 * 1024);
         write!(
             pagina,
-            "<script type='text/javascript'>\nvar arrExt = [];\n             arrExt[0] = {{nome : \"pdf\", tamanho : {tamanho_mb}}};\n             objTabelaAnexos.adicionar([arr['nome_upload'],arr['nome'],arr['data_hora'],arr['tamanho'],infraFormatarTamanhoBytes(arr['tamanho'])]);\n             objUpload = new infraUpload('frmAnexos','controlador.php?acao=documento_upload_anexo&infra_hash={assinatura}&id_procedimento={id}');\n             {}\n             </script>",
+            "<script type='text/javascript'>\nvar arrExt = [];\n             arrExt[0] = {{nome : \"pdf\", tamanho : {tamanho_mb}}};\n             arrExt[1] = {{nome : \"html\", tamanho : {tamanho_mb}}};\n             arrExt[2] = {{nome : \"txt\", tamanho : {tamanho_mb}}};\n             objTabelaAnexos.adicionar([arr['nome_upload'],arr['nome'],arr['data_hora'],arr['tamanho'],infraFormatarTamanhoBytes(arr['tamanho'])]);\n             objUpload = new infraUpload('frmAnexos','controlador.php?acao=documento_upload_anexo&infra_hash={assinatura}&id_procedimento={id}');\n             {}\n             </script>",
             crate::documentos::hipotese::script_ajax(assinatura)
         )
         .expect("formatar script");
@@ -88,6 +88,18 @@ fn cadastro(id: &str, tipos: &[TipoExterno], selecionado: Option<&str>) -> Respo
     }
     pagina.push_str("</body></html>");
     html(pagina)
+}
+
+fn classe_externo(nome: &str) -> &'static str {
+    let ext = std::path::Path::new(nome)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase);
+    match ext.as_deref() {
+        Some("html" | "htm") => "documento_html",
+        Some("txt") => "documento_txt",
+        _ => "documento_pdf",
+    }
 }
 
 fn documento_na_arvore(
@@ -113,7 +125,8 @@ fn documento_na_arvore(
     for doc in documentos {
         write!(
             pagina,
-            "<li class='documento_pdf' data-id='{}' data-numero-sei='{}'>{} {} ({})</li>",
+            "<li class='{}' data-id='{}' data-numero-sei='{}'>{} {} ({})</li>",
+            classe_externo(&doc.nome),
             doc.id_publico(),
             escapar(&doc.numero_sei),
             escapar(&doc.tipo),
@@ -232,7 +245,7 @@ fn campo(corpo: &str, chave: &str) -> Option<String> {
     decode(valor)
 }
 
-fn pdf_do_multipart(corpo: &[u8]) -> Option<(String, Vec<u8>)> {
+fn pdf_do_multipart(corpo: &[u8]) -> Option<(String, Vec<u8>, &'static str)> {
     // O formulario pode enviar outros campos antes do arquivo. So um
     // filArquivo e permitido, e somente seu conteudo conta para o tamanho.
     let fim_primeira = corpo.windows(2).position(|p| p == b"\r\n")?;
@@ -261,19 +274,21 @@ fn pdf_do_multipart(corpo: &[u8]) -> Option<(String, Vec<u8>)> {
                 return None;
             }
             let nome = cabecalho.split("filename=\"").nth(1)?.split('"').next()?;
-            if nome.is_empty()
-                || nome.contains(['\r', '\n'])
-                || !std::path::Path::new(nome)
-                    .extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
-            {
+            if nome.is_empty() || nome.contains(['\r', '\n']) {
                 return None;
             }
-            let pdf = corpo.get(inicio_dados..fim_dados)?;
-            if !pdf.starts_with(b"%PDF-") {
-                return None;
-            }
-            arquivo = Some((nome.to_owned(), pdf.to_vec()));
+            let ext = std::path::Path::new(nome)
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .map(str::to_ascii_lowercase);
+            let bytes = corpo.get(inicio_dados..fim_dados)?;
+            let mime = match ext.as_deref() {
+                Some("pdf") if bytes.starts_with(b"%PDF-") => "application/pdf",
+                Some("html" | "htm") if !bytes.is_empty() => "text/html",
+                Some("txt") if !bytes.is_empty() => "text/plain",
+                _ => return None,
+            };
+            arquivo = Some((nome.to_owned(), bytes.to_vec(), mime));
         }
         let depois = fim_dados + terminador.len();
         let marcador = corpo.get(depois..depois + 2)?;
@@ -314,6 +329,19 @@ pub(crate) fn baixar(
         Ok(None) => erro(Estado::NaoEncontrado),
         Err(ErroPdfExterno::EntradaInvalida) => erro(Estado::RequisicaoInvalida),
         Err(e) => falha(&e),
+    }
+}
+
+fn validar_formato_post(corpo: &str) -> bool {
+    match campo(corpo, "rdoFormato").as_deref() {
+        None | Some("N") => {
+            campo(corpo, "selTipoConferencia").is_none_or(|c| c.is_empty() || c == "null")
+        }
+        Some("D") => matches!(
+            campo(corpo, "selTipoConferencia").as_deref(),
+            Some("1" | "4")
+        ),
+        _ => false,
     }
 }
 
@@ -370,6 +398,9 @@ pub fn atender(
                     Err(e) => falha(&e),
                 },
                 (Some("2"), Some(serie)) => {
+                    if !validar_formato_post(texto) {
+                        return Some(erro(Estado::RequisicaoInvalida));
+                    }
                     let Some((nivel, hipotese_escolhida)) =
                         crate::documentos::hipotese::extrair_do_post_com_padrao_publico(texto)
                     else {
@@ -414,13 +445,13 @@ pub fn atender(
             }
         }
         ("documento_upload_anexo", "POST") => match pdf_do_multipart(corpo) {
-            Some((nome, bytes)) => {
+            Some((nome, bytes, mime)) => {
                 match modelo::receber_conteudo(banco, origem, cenario, id, &nome, &bytes) {
                     Ok(temp) => Resposta {
                         estado: Estado::Ok,
                         tipo_conteudo: "text/plain; charset=utf-8",
                         corpo: format!(
-                            "upload-{}#{}#application/pdf#{}#01/01/2026 00:00:00#",
+                            "upload-{}#{}#{mime}#{}#01/01/2026 00:00:00#",
                             temp.id, temp.nome, temp.tamanho
                         ),
                         localizacao: None,

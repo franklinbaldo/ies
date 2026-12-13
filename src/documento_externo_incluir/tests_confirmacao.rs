@@ -269,3 +269,81 @@ fn temporario_possivel_distingue_recusa_explicita_de_efeito_incerto() {
     });
     assert!(incerto.temporario_possivel());
 }
+
+#[test]
+fn confirmar_sequencia_com_opcoes_confere_numero_e_nome_arvore_e_icone_html() {
+    use super::super::cadastro_envio::{FormatoExterno, OpcoesCadastro};
+    use super::super::confirmacao::confirmar_sequencia_com_opcoes;
+
+    let (mut html, instalacao) = contexto();
+    html = html.replace(
+        r#"<input type="radio" name="rdoFormato" value="N" checked>"#,
+        r#"<select id="selTipoConferencia" name="selTipoConferencia"><option value="null"> </option><option value="4">Cópia simples</option></select><input type="radio" name="rdoFormato" value="N" checked><input type="radio" name="rdoFormato" value="D"><input type="text" name="txtNumero" value=""><input type="text" name="txtNomeArvore" value=""><textarea name="txaObservacoes"></textarea>"#,
+    );
+    html = html.replace(
+        r#"arrExt[0] = {nome : "pdf", tamanho : 200};"#,
+        "arrExt[0] = {nome : \"pdf\", tamanho : 200};\narrExt[1] = {nome : \"html\", tamanho : 10};",
+    );
+    let servido = HtmlServido::de_teste(&html);
+    let cadastro = crate::documento_externo_incluir::cadastro::observar_cadastro_arquivo(
+        &servido, "Anexo", "html", 42,
+    )
+    .unwrap();
+    let tela = TelaServida {
+        url: URL,
+        html: &servido,
+        codificacao: CodificacaoDaTela::Iso88591,
+    };
+    let opcoes = OpcoesCadastro {
+        formato: FormatoExterno::Digitalizado,
+        tipo_conferencia: Some("Cópia simples"),
+        data: Some(crate::processo_prazo::data_do_prazo("10/12/2026").unwrap()),
+        numero: Some("001"),
+        nome_arvore: Some("Edital"),
+        observacao: Some("Obs HTML"),
+    };
+    let mut corpo_post = String::new();
+    let numero = confirmar_sequencia_com_opcoes(
+        &mut corpo_post,
+        &instalacao,
+        &tela,
+        "ABC",
+        &cadastro,
+        &foto(false),
+        "Anexo",
+        "html",
+        opcoes,
+        None,
+        |_| Ok(recibo()),
+        |post, submissao| {
+            *post = String::from_utf8_lossy(submissao.corpo()).into_owned();
+            Ok(RespostaDoEnvio::Redirecionamento(
+                Redirecionamento302::sintetico(
+                    Some("controlador.php?acao=arvore_visualizar&id_documento=42"),
+                    URL,
+                ),
+            ))
+        },
+        |_| {
+            let mut leitura = foto(true);
+            leitura.documentos[0].numero_sei = Some("0012272".to_owned());
+            leitura.documentos[0].rotulo = "Anexo 001 - Edital (0012272)".to_owned();
+            leitura.documentos[0].natureza.icone = "documento_html".to_owned();
+            Ok(leitura)
+        },
+    )
+    .unwrap();
+    assert_eq!(numero, "0012272");
+    assert!(corpo_post.contains("rdoFormato=D"), "{corpo_post}");
+    assert!(corpo_post.contains("selTipoConferencia=4"), "{corpo_post}");
+    assert!(
+        corpo_post.contains("txtDataElaboracao=10%2F12%2F2026"),
+        "{corpo_post}"
+    );
+    assert!(corpo_post.contains("txtNumero=001"), "{corpo_post}");
+    assert!(corpo_post.contains("txtNomeArvore=Edital"), "{corpo_post}");
+    assert!(
+        corpo_post.contains("txaObservacoes=Obs+HTML"),
+        "{corpo_post}"
+    );
+}
