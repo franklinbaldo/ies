@@ -37,3 +37,23 @@ fn lista_com_resultado_e_contador_compativeis_permanece_normal() {
     assert_eq!(resultado.id, 12);
     assert_eq!(resultado.titulo, "Manual");
 }
+
+#[test]
+fn barra_paginada_exibindo_intervalo_e_total_e_reconhecida() {
+    let hash = "a".repeat(64);
+    let html = format!(
+        r#"<div id="conteudo"><div class="pesquisaBarraD">Exibindo 1 - 10 de 15</div><table><tr class="pesquisaTituloRegistro"><td><a href="controlador.php?acao=base_conhecimento_visualizar&amp;id_base_conhecimento=12&amp;infra_unidade_atual=007&amp;infra_hash={hash}">Manual</a></td></tr></table></div>"#
+    );
+    let (total, resultados) = ler(&html).unwrap();
+    assert_eq!(total, 15);
+    assert_eq!(resultados.len(), 1);
+}
+
+#[test]
+fn barra_paginada_com_intervalo_inconsistente_falha() {
+    let hash = "a".repeat(64);
+    let html = format!(
+        r#"<div id="conteudo"><div class="pesquisaBarraD">Exibindo 12 - 10 de 15</div><table><tr class="pesquisaTituloRegistro"><td><a href="controlador.php?acao=base_conhecimento_visualizar&amp;id_base_conhecimento=12&amp;infra_unidade_atual=007&amp;infra_hash={hash}">Manual</a></td></tr></table></div>"#
+    );
+    assert!(matches!(ler(&html), Err(Erro::RespostaInvalida)));
+}
