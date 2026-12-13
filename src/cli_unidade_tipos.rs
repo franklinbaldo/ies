@@ -128,6 +128,21 @@ pub(crate) enum UnidadeAcao {
         /// Considera somente processos concluídos
         #[arg(long)]
         concluidos: bool,
+        /// Filtra por órgão publicado no seletor da consulta
+        #[arg(long)]
+        orgao: Option<String>,
+        /// Filtra por tipo de processo via autocompletar (repetível)
+        #[arg(long = "tipo")]
+        tipos: Vec<String>,
+        /// Consulta também o detalhamento de processos por tipo retornado
+        #[arg(long)]
+        detalhar: bool,
+        /// Página 1-based do detalhamento (exige --detalhar)
+        #[arg(long, requires = "detalhar", value_parser = clap::value_parser!(u32).range(1..), conflicts_with = "todas")]
+        pagina: Option<u32>,
+        /// Percorre todas as páginas do detalhamento (exige --detalhar)
+        #[arg(long, requires = "detalhar", conflicts_with = "pagina")]
+        todas: bool,
     },
     /// Consulta o acervo histórico da unidade ao final da data informada
     Acervo {
