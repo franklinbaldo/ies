@@ -3,7 +3,7 @@ type: CommandContract
 title: Alteração cadastral do processo
 description: Prévia e alteração confirmada de especificação, observação, interessados, assuntos, nível/hipótese e tipo em processos públicos e restritos
 operation: processo.alterar
-command: "ies processo alterar NUP (--especificacao TEXTO [--observacao TEXTO] | --observacao TEXTO | --retirar-interessado ID | --incluir-interessado NOME | --incluir-assunto CODIGO | --retirar-assunto ID | --nivel publico|restrito [--hipotese-legal ID#NOME] | --tipo TIPO [--especificacao TEXTO]) [--confirmar]"
+command: "ies processo alterar NUP [--especificacao TEXTO] [--observacao TEXTO] [--retirar-interessado ID]... [--incluir-interessado NOME]... [--incluir-assunto CODIGO]... [--retirar-assunto ID]... [--nivel publico|restrito [--hipotese-legal ID#NOME]] [--tipo TIPO] [--confirmar]"
 effect: write-process-state
 implementation: full
 ---
@@ -16,11 +16,13 @@ de propriedades, e confere a action do formulário na mesma instalação e
 processo. Tela apenas de consulta, cadastro individual ou sigiloso são
 recusados nesta fatia.
 
-Exige uma das flags `--especificacao`, `--observacao`,
+Exige ao menos uma das flags `--especificacao`, `--observacao`,
 `--retirar-interessado`, `--incluir-interessado`, `--incluir-assunto`,
-`--retirar-assunto`, `--nivel` ou `--tipo`, exceto que os dois textos
-ou tipo e especificação podem ser combinados. Outras combinações ou nenhuma flag são erro de uso
-antes da rede. `--observacao ""` limpa o campo.
+`--retirar-assunto`, `--nivel` ou `--tipo`. Todas podem ser combinadas
+livremente na mesma chamada, e `--incluir-assunto`, `--retirar-assunto`,
+`--incluir-interessado` e `--retirar-interessado` são repetíveis.
+Nenhuma flag ou `--hipotese-legal` fora de `--nivel restrito` (ou
+ausente com `--nivel restrito`) são erro de uso antes da rede. `--observacao ""` limpa o campo.
 A comparação usa o campo lido e o texto solicitado; na observação, CRLF e
 CR são normalizados para LF, sem trim. A prévia
 não envia o formulário cadastral e não atesta que o SEI aceitaria o
@@ -156,6 +158,34 @@ Para `--observacao`, as duas chaves específicas passam a ser `observacao_anteri
 textual distingue alteração necessária e no-op. Nenhuma URL assinada
 ou credencial é publicada.
 
+## Edição composta e associações múltiplas
+
+Quando a chamada repete `--incluir-assunto`, `--retirar-assunto`,
+`--incluir-interessado` ou `--retirar-interessado`, ou combina campos fora
+dos dez formatos singulares/em par preservados (`especificacao`,
+`observacao`, `especificacao`+`observacao`, retiradas/inclusões unitárias,
+`nivel` e `tipo` isolado ou com `especificacao`), a CLI executa o fluxo
+composto:
+
+- **Conflito de IDs na mesma chamada**: incluir e retirar o mesmo ID de
+  assunto ou interessado na mesma execução falha antes de qualquer POST
+  cadastral (`AssuntoEmInclusaoERetirada` / `InteressadoEmInclusaoERetirada`).
+- **Um único POST de salvamento**: a prévia não grava (`confirmado: false`).
+  Com `--confirmar`, se `--tipo` mudar, a CLI envia a recarga de tipo
+  (`hdnFlagProcedimentoCadastro=1`), preserva eventuais assuntos sugeridos
+  pelo novo tipo antes de aplicar inclusões/retiradas sobre a tela
+  recarregada, deriva um único POST salvador (`hdnFlagProcedimentoCadastro=2`)
+  e executa releitura integral independente. Quando `--tipo` não muda, envia
+  diretamente um único POST `hdnFlagProcedimentoCadastro=2`.
+- **Saída JSON composta**: preserva `numero`, `id_procedimento`,
+  `alteracao_necessaria`, `alterado`, `confirmado`,
+  `reconciliado_por_leitura`, `origem` e `requisicoes`, substituindo as
+  chaves singulares por `anterior` e `pedido` com `tipo` (`ID#NOME`),
+  `especificacao`, `observacao` (LF), `nivel` (`publico` ou
+  `restrito#ID#NOME`), `interessados` (`ID#NOME`) e `assuntos`
+  (`ID#CODIGO - DESCRICAO`). Os dez formatos legados mantêm exatamente suas
+  chaves JSON e saídas textuais anteriores.
+
 ## Evidência e limite
 
 Os [cards da operação](../evidencias/processo-alterar.md) registram as
@@ -163,5 +193,7 @@ sessões do Todos.
 O caso de inclusão e retirada de assunto no PEN3 tem os dois corpos de
 POST e as releituras gravados. O teste da bancada compara a ordem e os
 bytes dos corpos após substituir os identificadores e a especificação.
-As demais alterações cadastrais continuam com corpo inferido e
-transição sintética.
+As demais alterações cadastrais usam corpo derivado das telas reais do SEI,
+validação E2E no anti-IES e ensaios ao vivo aprovados em `pen1`, `pen2`,
+`pen3`, `pen4`, `ufrj` e `go` ([registro vivo de 13/12/2026](../../docs/validacao-live/2026-12-13-avanco-capacidades-alteracao-prod.md);
+`unb` `NOT_RUN` por falha de resolução DNS externa).
