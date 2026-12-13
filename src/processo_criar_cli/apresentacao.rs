@@ -16,6 +16,7 @@ pub(super) fn informar_sucesso(json_mode: bool, feito: Criacao, especificacao: &
             json!({
                 "tipo": feito.tipo,
                 "especificacao": especificacao,
+                "observacao": feito.observacao,
                 "assunto": feito.assunto,
                 "interessados": feito.interessados,
                 "nivel": feito.nivel,
@@ -41,6 +42,9 @@ pub(super) fn informar_sucesso(json_mode: bool, feito: Criacao, especificacao: &
             feito.requisicoes
         );
         println!("Especificação: {especificacao}");
+        if let Some(obs) = feito.observacao.as_deref() {
+            println!("Observação: {obs}");
+        }
         println!("Assunto sugerido: {}", feito.assunto);
         if !feito.interessados.is_empty() {
             println!("Interessados: {}", feito.interessados.join("; "));

@@ -150,13 +150,14 @@ fn reservar_identidade(
     cenario: &str,
     id_tipo: &str,
     especificacao: &str,
+    observacoes: &str,
 ) -> Result<(i64, String, String), ErroCriacaoProcesso> {
     loop {
         banco.execute(
             "INSERT INTO processo_criado
-             (origem, cenario, id_tipo, especificacao, nivel)
-             VALUES (?1, ?2, ?3, ?4, 0)",
-            params![origem, cenario, id_tipo, especificacao],
+             (origem, cenario, id_tipo, especificacao, observacoes, nivel)
+             VALUES (?1, ?2, ?3, ?4, ?5, 0)",
+            params![origem, cenario, id_tipo, especificacao, observacoes],
         )?;
         let sequencia = banco.last_insert_rowid();
         if sequencia > 999_999 {
@@ -194,11 +195,32 @@ pub fn criar(
     especificacao: &str,
     unidade: &str,
 ) -> Result<Criado, ErroCriacaoProcesso> {
+    criar_com_observacao(banco, instalacao, cenario, id_tipo, especificacao, "", unidade)
+}
+
+/// Cria processo simulado aceitando observacoes cadastrais de ate 1000 UTF-16.
+///
+/// # Errors
+/// Rejeita entrada invalida e propaga erros SQLite.
+pub fn criar_com_observacao(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    id_tipo: &str,
+    especificacao: &str,
+    observacoes: &str,
+    unidade: &str,
+) -> Result<Criado, ErroCriacaoProcesso> {
+    let obs_lf = observacoes.replace("\r\n", "\n").replace('\r', "\n");
     if cenario.is_empty()
         || unidade.trim().is_empty()
         || especificacao.trim().is_empty()
         || especificacao.chars().any(char::is_control)
         || especificacao.encode_utf16().count() > 250
+        || obs_lf
+            .chars()
+            .any(|c| c.is_control() && c != '\n' && c != '\t')
+        || obs_lf.encode_utf16().count() > 1000
     {
         return Err(ErroCriacaoProcesso::DadoInvalido);
     }
@@ -206,8 +228,14 @@ pub fn criar(
     let tipo =
         consultar(&tx, instalacao, cenario, id_tipo)?.ok_or(ErroCriacaoProcesso::DadoInvalido)?;
     let origem = instalacao.url_base();
-    let (sequencia, id_procedimento, nup) =
-        reservar_identidade(&tx, &origem, cenario, id_tipo, especificacao)?;
+    let (sequencia, id_procedimento, nup) = reservar_identidade(
+        &tx,
+        &origem,
+        cenario,
+        id_tipo,
+        especificacao,
+        observacoes,
+    )?;
     let assunto = AssuntoDoProcesso {
         id: tipo.id_assunto,
         rotulo: tipo.assunto,
@@ -248,7 +276,7 @@ pub fn criar(
         tipo: tipo.nome,
         assuntos: vec![assunto],
         interessados: Vec::new(),
-        observacoes: String::new(),
+        observacoes: observacoes.to_owned(),
         especificacao: especificacao.to_owned(),
         nivel: 0,
         hipotese_id: None,

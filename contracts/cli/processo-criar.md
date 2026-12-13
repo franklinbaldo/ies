@@ -3,7 +3,7 @@ type: CommandContract
 title: Iniciar processo pelo cadastro Web do SEI
 operation: processo.criar
 status: proposed
-command: ies processo criar --tipo TIPO --especificacao TEXTO [--confirmar]
+command: ies processo criar --tipo TIPO --especificacao TEXTO [--observacao TEXTO] [--confirmar]
 effect: write-process-state
 implementation: partial
 ---
@@ -12,12 +12,13 @@ implementation: partial
 
 ```text
 ies processo criar --tipo TIPO --especificacao TEXTO
-  [--interessado TEXTO ...] [--nivel publico|restrito]
-  [--hipotese-legal ID#NOME] [--confirmar]
+  [--observacao TEXTO] [--interessado TEXTO ...]
+  [--nivel publico|restrito] [--hipotese-legal ID#NOME] [--confirmar]
 ```
 
 A unidade é a unidade ativa da sessão, sujeita a `--unidade`
 global se for conferível na tela. O padrão é acesso público.
+Com `--observacao TEXTO`, a prévia e a confirmação validam `<textarea name="txaObservacoes">` editável e o limite de 1000 caracteres UTF-16, enviam CRLF no único POST e conferem a observação normalizada em LF na releitura.
 Sem `--confirmar` é **prévia**, não escrita. A lista publicada
 deve conter exatamente uma entrada do tipo pedido, e o cadastro
 aberto deve publicar o mesmo ID. Não inferir tipo ausente de

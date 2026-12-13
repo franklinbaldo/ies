@@ -83,6 +83,99 @@ pub(super) fn resolver(
     escolher(codigo, &decodificar_resposta_xml(resposta.resposta)?)
 }
 
+fn literal_aspas(texto: &str) -> Option<(&str, &str)> {
+    let aspa = texto.bytes().next()?;
+    if aspa != b'\'' && aspa != b'"' {
+        return None;
+    }
+    let resto = &texto[1..];
+    let fim = resto.find(aspa as char)?;
+    Some((&resto[..fim], &resto[fim + 1..]))
+}
+
+fn extrair_id_objeto(obj: &str) -> Option<&str> {
+    let inner = obj.trim().strip_prefix('{')?.strip_suffix('}')?.trim();
+    let idx = inner.find("id_assunto")?;
+    let depois = inner[idx + "id_assunto".len()..].trim_start();
+    let apos_colon = depois.strip_prefix(':')?.trim_start();
+    let (id, _) = literal_aspas(apos_colon)?;
+    Some(id)
+}
+
+fn extrair_id_entrada(expr: &str) -> Option<&str> {
+    let t = expr.trim();
+    if let Some((id, resto)) = literal_aspas(t)
+        && resto.trim().is_empty()
+    {
+        return Some(id);
+    }
+    extrair_id_objeto(t)
+}
+
+/// Verifica se o ID pedido consta de `arrAssuntosNegados` (formato indexado
+/// `arrAssuntosNegados[0] = {id_assunto:'...'}` ou `.push(...)`). Declarações
+/// com forma desconhecida falham fechadas.
+pub(super) fn assunto_bloqueado_na_tela(html: &str, id_assunto: &str) -> bool {
+    const NOME: &str = "arrAssuntosNegados";
+    let bytes = html.as_bytes();
+    let mut inicio = 0;
+    while let Some(rel) = html[inicio..].find(NOME) {
+        let pos = inicio + rel;
+        inicio = pos + NOME.len();
+        if pos > 0 {
+            let ant = bytes[pos - 1];
+            if ant.is_ascii_alphanumeric() || ant == b'_' {
+                continue;
+            }
+        }
+        let resto = html[inicio..].trim_start();
+        if let Some(apos_push) = resto.strip_prefix(".push") {
+            let apos_push = apos_push.trim_start();
+            let Some(dentro) = apos_push.strip_prefix('(') else {
+                return true;
+            };
+            let Some((arg, _)) = dentro.split_once(')') else {
+                return true;
+            };
+            let Some(negado) = extrair_id_entrada(arg) else {
+                return true;
+            };
+            if negado == id_assunto {
+                return true;
+            }
+        } else if let Some(apos_colchete) = resto.strip_prefix('[') {
+            let Some((indice, apos_fecha)) = apos_colchete.split_once(']') else {
+                return true;
+            };
+            let apos_eq = apos_fecha.trim_start();
+            let Some(rhs) = apos_eq.strip_prefix('=') else {
+                continue;
+            };
+            if rhs.starts_with('=') {
+                continue;
+            }
+            if indice.trim().is_empty() || !indice.trim().bytes().all(|b| b.is_ascii_digit()) {
+                return true;
+            }
+            let rhs = rhs.split([';', '\n']).next().unwrap_or(rhs);
+            let Some(negado) = extrair_id_entrada(rhs) else {
+                return true;
+            };
+            if negado == id_assunto {
+                return true;
+            }
+        } else if let Some(rhs) = resto.strip_prefix('=')
+            && !rhs.starts_with('=')
+        {
+            let rhs = rhs.split([';', '\n']).next().unwrap_or(rhs).trim();
+            if rhs != "Array()" && rhs != "[]" {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 #[cfg(test)]
 mod testes {
     use super::super::{Campo, preparar};
@@ -111,6 +204,20 @@ mod testes {
             escolher("000.02", xml),
             Err(ErroAssunto::CodigoAmbiguo)
         ));
+    }
+
+    #[test]
+    fn bloqueio_de_assunto_distingue_id_protegido_de_outros_assuntos() {
+        let html_pen1 = "<script>\nvar arrAssuntosNegados = Array();\narrAssuntosNegados[0] = {id_assunto:'377',sigla_unidade:'TESTE_1_2'};\nif (itens[i].value == arrAssuntosNegados[j].id_assunto) {}\n</script>";
+        assert!(assunto_bloqueado_na_tela(html_pen1, "377"));
+        assert!(!assunto_bloqueado_na_tela(html_pen1, "21"));
+
+        let html_push = "<script>arrAssuntosNegados.push('377');</script>";
+        assert!(assunto_bloqueado_na_tela(html_push, "377"));
+        assert!(!assunto_bloqueado_na_tela(html_push, "21"));
+
+        let html_desconhecido = "<script>arrAssuntosNegados.push(variavelDinamica());</script>";
+        assert!(assunto_bloqueado_na_tela(html_desconhecido, "21"));
     }
 
     #[test]

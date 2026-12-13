@@ -47,6 +47,7 @@ pub(super) fn pedido(confirmar: bool) -> PedidoCriar<'static> {
     PedidoCriar {
         tipo: TIPO,
         especificacao: "Ensaio automatizado issue 245",
+        observacao: None,
         interessados: &[],
         nivel: crate::dominio::NivelDeCriacao::Publico,
         unidade: None,
@@ -232,6 +233,7 @@ fn interessado_nao_resolvido_nao_cria() {
     let pedido = PedidoCriar {
         tipo: TIPO,
         especificacao: "Ensaio automatizado issue 245",
+        observacao: None,
         interessados: &interessados,
         nivel: crate::dominio::NivelDeCriacao::Publico,
         unidade: None,
@@ -267,6 +269,7 @@ fn previa_com_interessado_unico_conferido_por_ajax() {
     let pedido = PedidoCriar {
         tipo: TIPO,
         especificacao: "Ensaio de interessado",
+        observacao: None,
         interessados: &interessados,
         nivel: crate::dominio::NivelDeCriacao::Publico,
         unidade: None,
@@ -378,6 +381,108 @@ fn confirma_41_com_post_de_escolha_e_post_criador_unicos() {
     assert!(requests[4].url.contains("acao=procedimento_gerar"));
     assert!(requests[5..].iter().all(|req| req.metodo == "GET"));
 }
+
+#[test]
+fn observacao_recusa_cadastro_sem_textarea_antes_do_post() {
+    let amb = ambiente();
+    let pedido = PedidoCriar {
+        observacao: Some("Linha 1"),
+        ..pedido(true)
+    };
+    let respostas = vec![ok(tela_controle()), ok(lista(false)), ok(cadastro())];
+    let (resultado, requests) = rodar_com(&amb, respostas, |sessao, _, _, rede| {
+        criar(
+            sessao.origem,
+            sessao.url_do_controle,
+            sessao.cookie,
+            &pedido,
+            rede,
+        )
+    });
+    assert!(matches!(
+        resultado,
+        Err(ErroCriar::Cadastro(ErroCadastro::ObservacaoNaoOferecida))
+    ));
+    assert_eq!(requests.len(), 3);
+    assert!(requests.iter().all(|r| r.metodo == "GET"));
+}
+
+#[test]
+fn observacao_valida_envia_crlf_e_confere_lf_na_releitura() {
+    let amb = ambiente();
+    let pedido = PedidoCriar {
+        observacao: Some("Linha 1\nLinha 2"),
+        ..pedido(true)
+    };
+    let cadastro_com_obs = cadastro().replace(
+        "</form>",
+        "<textarea id='txaObservacoes' name='txaObservacoes'></textarea></form>",
+    );
+    let props_com_obs = propriedades_verificadoras().replace(
+        "Observação sintética",
+        "Linha 1\r\nLinha 2",
+    );
+    let respostas = vec![
+        ok(tela_controle()),
+        ok(lista(false)),
+        ok(cadastro_com_obs),
+        r302(&format!(
+            "controlador.php?acao=procedimento_trabalhar&id_procedimento=10&infra_hash={HASH}"
+        )),
+        ok(trabalhar()),
+        ok(arvore_verificadora()),
+        ok(props_com_obs),
+    ];
+    let (resultado, requests) = rodar_com(&amb, respostas, |sessao, _, _, rede| {
+        criar(
+            sessao.origem,
+            sessao.url_do_controle,
+            sessao.cookie,
+            &pedido,
+            rede,
+        )
+    });
+    let feito = resultado.expect("observacao verificada");
+    assert_eq!(feito.observacao.as_deref(), Some("Linha 1\nLinha 2"));
+    let post = requests[3].corpo.as_deref().unwrap();
+    assert!(post.contains("txaObservacoes=Linha+1%0D%0ALinha+2"), "{post}");
+
+    // Se a releitura divergir na observacao, falha com PropriedadesDivergentes.
+    let amb = ambiente();
+    let cadastro_com_obs = cadastro().replace(
+        "</form>",
+        "<textarea id='txaObservacoes' name='txaObservacoes'></textarea></form>",
+    );
+    let respostas_divergentes = vec![
+        ok(tela_controle()),
+        ok(lista(false)),
+        ok(cadastro_com_obs),
+        r302(&format!(
+            "controlador.php?acao=procedimento_trabalhar&id_procedimento=10&infra_hash={HASH}"
+        )),
+        ok(trabalhar()),
+        ok(arvore_verificadora()),
+        ok(propriedades_verificadoras()),
+    ];
+    let (erro, _) = rodar_com(&amb, respostas_divergentes, |sessao, _, _, rede| {
+        criar(
+            sessao.origem,
+            sessao.url_do_controle,
+            sessao.cookie,
+            &pedido,
+            rede,
+        )
+    });
+    assert!(matches!(
+        erro,
+        Err(ErroCriar::VerificacaoAposPost(interna))
+            if matches!(
+                interna.as_ref(),
+                ErroCriar::ProvaDaCriacao(erro_fluxo::ProvaDaCriacao::PropriedadesDivergentes)
+            )
+    ));
+}
+
 
 #[path = "tests_fluxo_limites.rs"]
 mod tests_fluxo_limites;

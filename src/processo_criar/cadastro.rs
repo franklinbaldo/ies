@@ -15,6 +15,11 @@ pub(crate) enum ErroCadastro {
         limite: usize,
         tamanho: usize,
     },
+    ObservacaoNaoOferecida,
+    ObservacaoAcimaDoLimite {
+        limite: usize,
+        tamanho: usize,
+    },
     AssuntoSugeridoNaoUnico,
     CadastroDeProcessoAusenteOuRepetido,
     EspecificacaoNaoPublicadaNoCadastro,
@@ -31,6 +36,7 @@ pub(crate) struct CadastroObservado {
     pub(crate) nivel: crate::dominio::NivelDeCriacao,
     pub(crate) hipotese_legal: Option<String>,
     pub(crate) limite_especificacao: usize,
+    pub(crate) observacao_disponivel: bool,
 }
 
 impl CadastroObservado {
@@ -40,6 +46,21 @@ impl CadastroObservado {
         let tamanho = especificacao.encode_utf16().count();
         if tamanho > limite {
             return Err(ErroCadastro::EspecificacaoAcimaDoLimite { limite, tamanho });
+        }
+        Ok(())
+    }
+
+    /// `txaObservacoes` no SEI limita a 1000 caracteres UTF-16.
+    pub(crate) fn validar_observacao(&self, observacao_lf: &str) -> Result<(), ErroCadastro> {
+        if !self.observacao_disponivel {
+            return Err(ErroCadastro::ObservacaoNaoOferecida);
+        }
+        let tamanho = observacao_lf.encode_utf16().count();
+        if tamanho > 1000 {
+            return Err(ErroCadastro::ObservacaoAcimaDoLimite {
+                limite: 1000,
+                tamanho,
+            });
         }
         Ok(())
     }
@@ -134,6 +155,15 @@ fn conferir_cadastro_interno(
         _ => return Err(ErroCadastro::NivelNaoOferecido),
     }
 
+    let textareas_obs: Vec<_> = form
+        .descendentes()
+        .filter(|n| n.nome() == "textarea" && n.atributo("name") == Some("txaObservacoes"))
+        .collect();
+    let observacao_disponivel = match textareas_obs.as_slice() {
+        [unica] => !unica.presente("disabled") && !unica.presente("readonly"),
+        _ => false,
+    };
+
     let (id_assunto, assunto, hipotese_legal) =
         conferir_listas(form, nivel, permite_ajax_pendente)?;
     let limite_especificacao =
@@ -145,6 +175,7 @@ fn conferir_cadastro_interno(
         nivel,
         hipotese_legal,
         limite_especificacao,
+        observacao_disponivel,
     })
 }
 

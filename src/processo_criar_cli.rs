@@ -53,25 +53,37 @@ pub(crate) struct FalhaNaCriacao {
     requisicoes: u32,
 }
 
+/// Parâmetros de `ies processo criar`.
+#[derive(Debug, clap::Args)]
+pub(crate) struct ArgsCriar {
+    #[arg(long, value_parser = argumento_de_criacao)]
+    tipo: String,
+    #[arg(long, value_parser = argumento_de_criacao)]
+    especificacao: String,
+    #[arg(long, value_parser = crate::documento_criar_cli::texto_observacao)]
+    observacao: Option<String>,
+    #[arg(long, value_parser = argumento_de_criacao)]
+    interessado: Vec<String>,
+    #[arg(long, value_enum, default_value_t)]
+    nivel: crate::dominio::NivelDeCriacao,
+    /// ID#NOME exatos da hipótese observada no AJAX de acesso restrito.
+    #[arg(long, value_name = "ID#NOME", value_parser = hipotese_legal)]
+    hipotese_legal: Option<String>,
+    #[arg(long)]
+    confirmar: bool,
+}
+
 /// Valida os argumentos antes de acessar os arquivos privados da sessão.
 /// Nenhum retry: o fluxo remoto consome cada resposta exatamente uma vez.
 pub(crate) fn tentar_criar(cli: &Cli) -> Option<anyhow::Result<()>> {
     let Domain::Processo(Processo {
-        acao:
-            Some(ProcessoAcao::Criar {
-                tipo,
-                especificacao,
-                interessado,
-                nivel,
-                hipotese_legal,
-                confirmar,
-            }),
+        acao: Some(ProcessoAcao::Criar(args)),
         ..
     }) = &cli.command
     else {
         return None;
     };
-    if hipotese_legal.is_some() && *nivel != crate::dominio::NivelDeCriacao::Restrito {
+    if args.hipotese_legal.is_some() && args.nivel != crate::dominio::NivelDeCriacao::Restrito {
         // Regra entre dois argumentos: erro de uso do clap (saída 2).
         use clap::CommandFactory as _;
         Cli::command()
@@ -81,26 +93,10 @@ pub(crate) fn tentar_criar(cli: &Cli) -> Option<anyhow::Result<()>> {
             )
             .exit();
     }
-    Some(criar(
-        cli,
-        tipo,
-        especificacao,
-        interessado,
-        *nivel,
-        hipotese_legal.as_deref(),
-        *confirmar,
-    ))
+    Some(criar(cli, args))
 }
 
-fn criar(
-    cli: &Cli,
-    tipo: &str,
-    especificacao: &str,
-    interessados: &[String],
-    nivel: crate::dominio::NivelDeCriacao,
-    hipotese_legal: Option<&str>,
-    confirmar: bool,
-) -> anyhow::Result<()> {
+fn criar(cli: &Cli, args: &ArgsCriar) -> anyhow::Result<()> {
     let arquivos = configuracao::arquivos_de_acesso()?;
     let referencias = transporte::sessao::ReferenciasDaSessao::ler(
         &arquivos.url_controle,
@@ -108,13 +104,14 @@ fn criar(
         &arquivos.cookie,
     )?;
     let pedido = PedidoCriar {
-        tipo,
-        especificacao,
-        interessados,
-        nivel,
+        tipo: &args.tipo,
+        especificacao: &args.especificacao,
+        observacao: args.observacao.as_deref(),
+        interessados: &args.interessado,
+        nivel: args.nivel,
         unidade: cli.unidade.as_deref(),
-        hipotese_legal,
-        confirmar,
+        hipotese_legal: args.hipotese_legal.as_deref(),
+        confirmar: args.confirmar,
     };
     let mut requisicoes = 0;
     let indice = IndiceLocal::da_configuracao(&arquivos);
@@ -129,7 +126,7 @@ fn criar(
         &mut requisicoes,
     )
     .map_err(|causa| FalhaNaCriacao { causa, requisicoes })?;
-    informar_sucesso(cli.json, feito, especificacao);
+    informar_sucesso(cli.json, feito, &args.especificacao);
     Ok(())
 }
 

@@ -87,6 +87,7 @@ fn cadastro(tipo: &TipoDeProcesso) -> Resposta {
          <input type='hidden' name='hdnFlagProcedimentoCadastro' value='0'>\
          <input type='hidden' name='hdnAssuntos' value=''>\
          <input type='text' name='txtDescricao' maxlength='250' value=''>\
+         <textarea id='txaObservacoes' name='txaObservacoes'></textarea>\
          <input type='radio' name='rdoNivelAcesso' value='0' checked>\
          <input type='radio' name='rdoNivelAcesso' value='1'>\
          <select name='selAssuntos'><option value='{}'>{}</option></select>\
@@ -145,6 +146,16 @@ fn confirmar(corpo: &str, banco: &Connection, instalacao: &Instalacao, cenario: 
     ) else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
+    let observacoes = match campos
+        .iter()
+        .filter(|(chave, _)| chave == "txaObservacoes")
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
+        [] => "",
+        [(_, valor)] => valor.as_str(),
+        _ => return Resposta::nova(Estado::RequisicaoInvalida),
+    };
     if goias && !cadastro_goias::confere_envio(&campos, id_tipo) {
         return Resposta::nova(Estado::RequisicaoInvalida);
     }
@@ -167,7 +178,15 @@ fn confirmar(corpo: &str, banco: &Connection, instalacao: &Instalacao, cenario: 
         Ok(Some(controle)) => controle.unidade.as_str().to_owned(),
         Ok(None) | Err(_) => return Resposta::nova(Estado::DadosInsuficientes),
     };
-    match criacao_processo::criar(banco, instalacao, cenario, id_tipo, especificacao, &unidade) {
+    match criacao_processo::criar_com_observacao(
+        banco,
+        instalacao,
+        cenario,
+        id_tipo,
+        especificacao,
+        observacoes,
+        &unidade,
+    ) {
         Ok(criado) => Resposta::redirecionar(format!(
             "controlador.php?acao=procedimento_trabalhar&id_procedimento={}&infra_hash={HASH}",
             criado.id_procedimento

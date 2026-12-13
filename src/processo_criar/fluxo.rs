@@ -44,6 +44,7 @@ use links::{id_do_link, resolver_link, retorno_da_criacao, url_do_redirecionamen
 pub(crate) struct PedidoCriar<'a> {
     pub(crate) tipo: &'a str,
     pub(crate) especificacao: &'a str,
+    pub(crate) observacao: Option<&'a str>,
     pub(crate) interessados: &'a [String],
     pub(crate) nivel: crate::dominio::NivelDeCriacao,
     pub(crate) unidade: Option<&'a str>,
@@ -58,6 +59,7 @@ pub(crate) struct Criacao {
     pub(crate) assunto: String,
     pub(crate) nivel: crate::dominio::NivelDeCriacao,
     pub(crate) hipotese_legal: Option<String>,
+    pub(crate) observacao: Option<String>,
     pub(crate) unidade: String,
     pub(crate) confirmado: bool,
     pub(crate) interessados: Vec<String>,
@@ -269,6 +271,14 @@ pub(crate) fn criar_com_contagem<V: EnvioDoControle>(
     observado
         .validar_especificacao(pedido.especificacao)
         .map_err(ErroCriar::Cadastro)?;
+    let observacao_normalizada = pedido
+        .observacao
+        .map(|texto| texto.replace("\r\n", "\n").replace('\r', "\n"));
+    if let Some(obs) = observacao_normalizada.as_deref() {
+        observado
+            .validar_observacao(obs)
+            .map_err(ErroCriar::Cadastro)?;
+    }
     let codificacao = codificacao_da_tela(&cadastro.mime).ok_or(ErroCriar::Formulario)?;
     let servida = TelaServida {
         url: &cadastro.url,
@@ -312,6 +322,7 @@ pub(crate) fn criar_com_contagem<V: EnvioDoControle>(
         assunto: observado.assunto.clone(),
         nivel: pedido.nivel,
         hipotese_legal: observado.hipotese_legal.clone(),
+        observacao: observacao_normalizada.clone(),
         unidade,
         confirmado: false,
         interessados: interessados.iter().map(|(_, nome)| nome.clone()).collect(),
@@ -348,6 +359,19 @@ pub(crate) fn criar_com_contagem<V: EnvioDoControle>(
             .iter()
             .map(|(nome, valor)| (*nome, valor.as_str())),
     );
+    let obs_crlf = observacao_normalizada
+        .as_deref()
+        .map(|obs| obs.replace('\n', "\r\n"));
+    if let Some(obs_post) = obs_crlf.as_deref() {
+        if let Some((_, valor)) = campos
+            .iter_mut()
+            .find(|(nome, _)| *nome == "txaObservacoes")
+        {
+            *valor = obs_post;
+        } else {
+            campos.push(("txaObservacoes", obs_post));
+        }
+    }
     // Derive o POST inclusive na prévia, sem executar JS e sem escrita.
     let submissao = derivar_submissao(
         &CADASTRAR,
