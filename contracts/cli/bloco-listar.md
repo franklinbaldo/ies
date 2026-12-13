@@ -8,8 +8,12 @@ description: Contrato de ies bloco listar por tipo e página observada
 
 # ies bloco listar
 
-Comando: `ies bloco listar [--tipo assinatura|interno|reuniao] [--pagina N | --todas] [--json]`.
+Comando: `ies bloco listar [--tipo assinatura|interno|reuniao] [--estado ESTADO]... [--grupo GRUPO] [--palavras TEXTO] [--pagina N | --todas] [--json]`.
 `--tipo` omitido usa `assinatura`. `--unidade` e `--json` são globais.
+Com `--estado`, `--grupo` ou `--palavras`, aplica os filtros no formulário
+`frmBlocoLista` via POST (`--grupo` resolve pelo nome ou ID em
+`selGrupoBloco`), lê a página solicitada (ou `--todas` em sequência) e
+restaura os filtros e a página iniciais da sessão ao final.
 Com `--todas`, percorre todas as páginas em ordem contínua, exige unicidade
 dos blocos e restaura a página inicial.
 

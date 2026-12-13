@@ -26,6 +26,7 @@ mod devolver;
 mod disponibilizar;
 mod documentos;
 mod excluir;
+mod filtros;
 mod paginacao;
 mod reabrir;
 mod resolucao;
@@ -43,6 +44,9 @@ pub(crate) enum FalhaLeitura {
     UnidadeInesperada,
     HtmlDeBlocosInvalido,
     IdentidadeDoBlocoAmbigua,
+    FiltroDeBlocoNaoOferecido,
+    GrupoDeBlocoNaoEncontrado,
+    GrupoDeBlocoAmbiguo,
     #[error("nao_confirmado")]
     NaoConfirmado,
 }
@@ -191,6 +195,7 @@ fn executar_leitura(
     tipo: TipoBloco,
     filtro_tipo: Option<TipoBloco>,
     numero: Option<&str>,
+    filtros: &filtros::FiltrosLista<'_>,
     pagina: Option<u32>,
     todas: bool,
 ) -> anyhow::Result<()> {
@@ -226,6 +231,15 @@ fn executar_leitura(
             }
         }
         json!({"unidade":lido.unidade,"origem":"web","requisicoes":lido.requisicoes,"bloco":detalhe})
+    } else if !filtros.vazio() {
+        filtros::listar_com_filtros(
+            abertura,
+            cli.unidade.as_deref(),
+            tipo,
+            filtros,
+            pagina,
+            todas,
+        )?
     } else if todas {
         ler_todas_via(abertura, cli.unidade.as_deref(), tipo)?
     } else {
@@ -388,10 +402,25 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
             None,
             Some(BlocoAcao::Listar {
                 tipo,
+                estados,
+                grupo,
+                palavras,
                 pagina,
                 todas,
             }),
-        ) => executar_leitura(cli, *tipo, None, None, *pagina, *todas),
+        ) => executar_leitura(
+            cli,
+            *tipo,
+            None,
+            None,
+            &filtros::FiltrosLista {
+                estados,
+                grupo: grupo.as_deref(),
+                palavras: palavras.as_deref(),
+            },
+            *pagina,
+            *todas,
+        ),
         (
             None,
             Some(BlocoAcao::Incluir {
@@ -412,6 +441,11 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
             bloco.tipo.unwrap_or(TipoBloco::Assinatura),
             bloco.tipo,
             Some(&numero.to_string()),
+            &filtros::FiltrosLista {
+                estados: &[],
+                grupo: None,
+                palavras: None,
+            },
             None,
             false,
         ),
@@ -438,6 +472,23 @@ mod tests {
         assert!(
             Cli::try_parse_from([
                 "ies", "bloco", "listar", "--tipo", "interno", "--pagina", "1"
+            ])
+            .is_ok()
+        );
+        assert!(
+            Cli::try_parse_from([
+                "ies",
+                "bloco",
+                "listar",
+                "--estado",
+                "gerado",
+                "--estado",
+                "concluido",
+                "--grupo",
+                "Contratos",
+                "--palavras",
+                "urgente",
+                "--todas",
             ])
             .is_ok()
         );

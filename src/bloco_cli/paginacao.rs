@@ -358,6 +358,32 @@ pub(super) fn ler_todas_paginas<V: EnvioDoControle>(
     envio: &mut V,
     requisicoes: &mut usize,
 ) -> Result<bloco::ListaDeBlocos, FalhaLeitura> {
+    ler_todas_paginas_interno(aberta, tipo, unidade, sessao, envio, requisicoes, true)
+        .map(|(lista, _)| lista)
+}
+
+pub(super) fn ler_todas_sem_restaurar<V: EnvioDoControle>(
+    aberta: ListaAberta,
+    tipo: TipoBloco,
+    unidade: &str,
+    sessao: &ReferenciasDaSessao,
+    envio: &mut V,
+    requisicoes: &mut usize,
+) -> Result<(bloco::ListaDeBlocos, (String, crate::tela_html::HtmlServido, String)), FalhaLeitura>
+{
+    ler_todas_paginas_interno(aberta, tipo, unidade, sessao, envio, requisicoes, false)
+}
+
+fn ler_todas_paginas_interno<V: EnvioDoControle>(
+    aberta: ListaAberta,
+    tipo: TipoBloco,
+    unidade: &str,
+    sessao: &ReferenciasDaSessao,
+    envio: &mut V,
+    requisicoes: &mut usize,
+    restaurar_pagina: bool,
+) -> Result<(bloco::ListaDeBlocos, (String, crate::tela_html::HtmlServido, String)), FalhaLeitura>
+{
     let ListaAberta {
         mut lista,
         tela,
@@ -365,10 +391,12 @@ pub(super) fn ler_todas_paginas<V: EnvioDoControle>(
     } = aberta;
     let total = lista.lista.total_declarado;
     let Some(faixa_inicial) = lista.lista.faixa_observada else {
-        return Ok(lista.lista);
+        let ultimo = (tela.url, tela.html, tela.mime);
+        return Ok((lista.lista, ultimo));
     };
     if faixa_inicial.inicio == 1 && faixa_inicial.fim == total {
-        return Ok(lista.lista);
+        let ultimo = (tela.url, tela.html, tela.mime);
+        return Ok((lista.lista, ultimo));
     }
     let pagina_inicial = pagina_atual_no_formulario(&tela.html)
         .and_then(|v| v.parse::<usize>().ok())
@@ -443,7 +471,7 @@ pub(super) fn ler_todas_paginas<V: EnvioDoControle>(
     if acumuladas.len() != total {
         return Err(FalhaLeitura::Bloco(ErroBloco::FaixaDeBlocosIncoerente));
     }
-    if pagina_corrente != pagina_inicial {
+    if restaurar_pagina && pagina_corrente != pagina_inicial {
         let _ = post_pagina(
             &cur_url,
             &cur_html,
@@ -460,13 +488,16 @@ pub(super) fn ler_todas_paginas<V: EnvioDoControle>(
             requisicoes,
         )?;
     }
-    Ok(bloco::ListaDeBlocos {
-        tipo,
-        total_declarado: total,
-        faixa_observada: Some(crate::legenda::Faixa {
-            inicio: 1,
-            fim: total,
-        }),
-        itens: acumuladas,
-    })
+    Ok((
+        bloco::ListaDeBlocos {
+            tipo,
+            total_declarado: total,
+            faixa_observada: Some(crate::legenda::Faixa {
+                inicio: 1,
+                fim: total,
+            }),
+            itens: acumuladas,
+        },
+        (cur_url, cur_html, cur_mime),
+    ))
 }

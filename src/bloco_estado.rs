@@ -2,7 +2,7 @@
 //! O conjunto é fechado: um texto fora dele não vira estado. A saída JSON
 //! traz o texto do SEI, como antes.
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
 pub(crate) enum EstadoDoBloco {
     Concluido,
     Disponibilizado,
@@ -19,6 +19,17 @@ impl EstadoDoBloco {
         Self::Recebido,
         Self::Retornado,
     ];
+
+    /// O nome do checkbox de filtro correspondente em `frmBlocoLista`.
+    pub(crate) const fn campo_filtro(self) -> &'static str {
+        match self {
+            Self::Concluido => "chkSinEstadoConcluido",
+            Self::Disponibilizado => "chkSinEstadoDisponibilizado",
+            Self::Gerado => "chkSinEstadoGerado",
+            Self::Recebido => "chkSinEstadoRecebido",
+            Self::Retornado => "chkSinEstadoRetornado",
+        }
+    }
 
     /// O texto da coluna Estado como o SEI o publica.
     pub(crate) const fn como_no_sei(self) -> &'static str {
