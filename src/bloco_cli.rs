@@ -299,8 +299,8 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
             &bloco.to_string(),
             destinos::PedidoAlteracao {
                 tipo: *tipo,
-                para: para.as_deref(),
-                retirar_para: retirar_para.as_deref(),
+                para: para.as_slice(),
+                retirar_para: retirar_para.as_slice(),
                 descricao: descricao.as_deref(),
             },
             *confirmar,
@@ -532,8 +532,8 @@ mod tests {
         };
         assert_eq!(bloco, 2195);
         assert_eq!(tipo, crate::bloco::TipoBloco::Assinatura);
-        assert_eq!(para.as_deref(), Some("DESTINO"));
-        assert!(retirar_para.is_none());
+        assert_eq!(para, ["DESTINO"]);
+        assert!(retirar_para.is_empty());
         assert!(descricao.is_none());
         assert!(!confirmar);
     }

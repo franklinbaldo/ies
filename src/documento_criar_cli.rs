@@ -49,6 +49,7 @@ pub(crate) fn tentar_criar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 hipotese_legal,
                 texto_padrao,
                 modelo,
+                copia_editavel,
                 confirmar,
             }),
         ..
@@ -67,6 +68,11 @@ pub(crate) fn tentar_criar(cli: &Cli) -> Option<anyhow::Result<()>> {
     {
         return Some(Err(erro.into()));
     }
+    if let Some(pasta_destino) = copia_editavel.as_deref()
+        && let Err(erro) = crate::foto_documento::conferir_pasta(pasta_destino)
+    {
+        return Some(Err(erro.into()));
+    }
     if let Some(escrita) = if texto_padrao.is_some() {
         Some(crate::origem_de_treinamento::Escrita::DocumentoCriarTextoPadrao)
     } else if modelo.is_some() {
@@ -79,7 +85,10 @@ pub(crate) fn tentar_criar(cli: &Cli) -> Option<anyhow::Result<()>> {
     }
     Some(com_sessao(cli, |sessao, indice| {
         let pasta = if *confirmar {
-            let pasta = std::env::current_dir()?;
+            let pasta = match copia_editavel.as_deref() {
+                Some(pasta) => pasta.to_path_buf(),
+                None => std::env::current_dir()?,
+            };
             crate::foto_documento::conferir_pasta(&pasta)?;
             Some(pasta)
         } else {

@@ -527,6 +527,9 @@ mod composicao;
 #[path = "bloco_destino_https/composicao_integral.rs"]
 mod composicao_integral;
 
+#[path = "bloco_destino_https/multiplo.rs"]
+mod multiplo;
+
 fn recusar_destino_disponibilizado(
     executar: &impl Fn(&[&str]) -> std::process::Output,
     numero: &str,

@@ -26,6 +26,7 @@ fn criar_tem_cli_publica_e_flags_do_contrato() {
         "--tipo",
         "--descricao",
         "--nivel",
+        "--copia-editavel",
         "--confirmar",
     ] {
         assert!(ajuda.contains(flag), "{flag} ausente da ajuda");
@@ -165,4 +166,24 @@ fn dado_incluir_externo_hipotese_com_nivel_publico_entao_recusa_antes_da_sessao(
         "4#Informação Pessoal",
     ]);
     falha(&saida, "HipoteseExigeNivelRestrito");
+}
+
+#[test]
+fn dado_copia_editavel_inexistente_entao_recusa_antes_da_sessao() {
+    let saida = executar(&[
+        "--json",
+        "documento",
+        "criar",
+        "--processo",
+        "00001.000001/2026-01",
+        "--tipo",
+        "Despacho",
+        "--nivel",
+        "publico",
+        "--copia-editavel",
+        "/nao/existe/pasta",
+        "--confirmar",
+    ]);
+    falha(&saida, "DiretorioDeSaida");
+    assert!(!String::from_utf8_lossy(&saida.stderr).contains("/nao/existe/cookie"));
 }
