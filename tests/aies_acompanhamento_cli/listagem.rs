@@ -187,3 +187,109 @@ fn cli_distingue_zero_observado_de_lista_sem_fotografia() {
         }
     }
 }
+
+const LISTAR_PAGINA_2: Comando = Comando {
+    args: &["unidade", "listar-acompanhamentos", "--pagina", "2"],
+    post: "POST acompanhamento_listar",
+};
+
+const LISTAR_GRUPO_G: Comando = Comando {
+    args: &["unidade", "listar-acompanhamentos", "--grupo", "G"],
+    post: "POST acompanhamento_listar",
+};
+
+#[test]
+fn cli_le_pagina_especifica_com_pagina_2() {
+    let (saida, eventos, _, _) = executar_comando(
+        LISTAR_PAGINA_2,
+        EstadoInicial::DuasPaginas,
+        false,
+        RespostaDeReleitura::Normal,
+        false,
+    );
+    assert!(
+        saida.status.success(),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    assert_eq!(
+        eventos,
+        [
+            "GET procedimento_controlar",
+            "GET acompanhamento_listar",
+            "POST acompanhamento_listar 1",
+        ]
+    );
+    let valor: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
+    assert_eq!(valor["total_declarado"], 51);
+    assert_eq!(valor["pagina_atual"], 2);
+    assert_eq!(
+        valor["faixa_observada"],
+        serde_json::json!({"inicio": 51, "fim": 51})
+    );
+    assert_eq!(valor["itens"].as_array().unwrap().len(), 1);
+    assert_eq!(valor["itens"][0]["id"], "51");
+}
+
+#[test]
+fn cli_filtra_acompanhamentos_por_grupo() {
+    let (saida, eventos, _, _) = executar_comando(
+        LISTAR_GRUPO_G,
+        EstadoInicial::GrupoG,
+        false,
+        RespostaDeReleitura::Normal,
+        false,
+    );
+    assert!(
+        saida.status.success(),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    assert_eq!(
+        eventos,
+        [
+            "GET procedimento_controlar",
+            "GET acompanhamento_listar",
+            "POST acompanhamento_listar 0 grupo=19",
+        ]
+    );
+    let valor: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
+    assert_eq!(valor["grupo"], "G");
+    assert_eq!(valor["total_declarado"], 1);
+    assert_eq!(valor["itens"].as_array().unwrap().len(), 1);
+    assert_eq!(valor["itens"][0]["id"], "831");
+    assert_eq!(valor["itens"][0]["grupo"], "G");
+}
+
+const LISTAR_GRUPO_H: Comando = Comando {
+    args: &["unidade", "listar-acompanhamentos", "--grupo", "H"],
+    post: "POST acompanhamento_listar",
+};
+
+#[test]
+fn cli_filtra_grupo_vazio_aceita_rotulo_nenhum_registro() {
+    let (saida, eventos, _, _) = executar_comando(
+        LISTAR_GRUPO_H,
+        EstadoInicial::SomenteG,
+        false,
+        RespostaDeReleitura::Normal,
+        false,
+    );
+    assert!(
+        saida.status.success(),
+        "{}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    assert_eq!(
+        eventos,
+        [
+            "GET procedimento_controlar",
+            "GET acompanhamento_listar",
+            "POST acompanhamento_listar 0 grupo=20",
+        ]
+    );
+    let valor: serde_json::Value = serde_json::from_slice(&saida.stdout).unwrap();
+    assert_eq!(valor["grupo"], "H");
+    assert_eq!(valor["total_declarado"], 0);
+    assert_eq!(valor["itens"], serde_json::json!([]));
+}

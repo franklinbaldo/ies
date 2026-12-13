@@ -28,6 +28,10 @@ struct Lista {
     total_declarado: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     faixa_observada: Option<Faixa>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pagina_atual: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    grupo: Option<String>,
     itens: Vec<Item>,
 }
 
@@ -62,10 +66,20 @@ fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Item>)> {
     let total_pagina = contador(form)?;
     let mut tabelas = area.elementos("table");
     let Some(tabela) = tabelas.next() else {
+        let mut filhos = area.filhos();
+        let vazio_explicito = match (filhos.next(), filhos.next()) {
+            (None, None) => texto(area).is_empty(),
+            (Some(rotulo), None) => {
+                rotulo.nome() == "label"
+                    && rotulo.tem_classe("infraLabelTabelaNenhumRegistro")
+                    && texto(rotulo) == "Nenhum registro encontrado."
+                    && texto(area) == "Nenhum registro encontrado."
+            }
+            _ => false,
+        };
         ensure!(
             total_pagina == 0
-                && area.filhos().next().is_none()
-                && texto(area).is_empty()
+                && vazio_explicito
                 && !crate::paginacao_controle::controles_de_paginacao(html),
             "Lista de acompanhamentos sem indicação válida de zero"
         );
@@ -187,6 +201,8 @@ fn ler_tela_lista(
             unidade: unidade.to_owned(),
             total_declarado: legenda.total,
             faixa_observada: legenda.faixa,
+            pagina_atual: None,
+            grupo: None,
             itens,
         },
         TelaAtual { url, html, mime },
@@ -233,7 +249,13 @@ pub(crate) fn link_para_indice(
     .ok()
 }
 
-pub(super) fn executar(unidade: Option<&str>, json: bool) -> anyhow::Result<()> {
+pub(super) fn executar(
+    unidade: Option<&str>,
+    json: bool,
+    pagina: Option<u32>,
+    todas: bool,
+    grupo: Option<&str>,
+) -> anyhow::Result<()> {
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
@@ -278,22 +300,46 @@ pub(super) fn executar(unidade: Option<&str>, json: bool) -> anyhow::Result<()> 
             &lista.unidade,
         );
     }
-    let lista = paginacao::ler_todas(
+    let (lista, tela) = paginacao::filtrar_grupo(
         &instalacao,
         sessao.cookie(),
         lista,
         tela,
+        grupo,
+        transporte::envio_post::enviar_post,
+    )?;
+    let lista = paginacao::ler_alcance(
+        &instalacao,
+        sessao.cookie(),
+        lista,
+        tela,
+        pagina,
+        todas,
         transporte::envio_post::enviar_post,
     )?;
     if json {
         println!("{}", serde_json::to_string(&lista)?);
     } else {
-        println!(
-            "Acompanhamentos em {}: {} na página de {} declarados.",
-            lista.unidade,
-            lista.itens.len(),
-            lista.total_declarado
-        );
+        let sufixo_grupo = lista
+            .grupo
+            .as_deref()
+            .map(|g| format!(" (grupo \"{g}\")"))
+            .unwrap_or_default();
+        if let Some(pagina_atual) = lista.pagina_atual {
+            println!(
+                "Acompanhamentos em {}{sufixo_grupo} (página {pagina_atual}): {} na página de {} declarados.",
+                lista.unidade,
+                lista.itens.len(),
+                lista.total_declarado
+            );
+        } else {
+            println!(
+                "Acompanhamentos em {}{sufixo_grupo}: {} na página de {} declarados.",
+                lista.unidade,
+                lista.itens.len(),
+                lista.total_declarado
+            );
+        }
         for item in lista.itens {
             println!(
                 "{} | {} | {} | {} | {} | {}",

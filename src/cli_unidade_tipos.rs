@@ -47,8 +47,18 @@ pub(crate) enum UnidadeAcao {
     ListarGruposBloco,
     /// Lista os grupos de Acompanhamento Especial publicados para a unidade ativa
     ListarGruposAcompanhamento,
-    /// Lista a página de Acompanhamento Especial da unidade ativa
-    ListarAcompanhamentos,
+    /// Lista a página ou todas as páginas de Acompanhamento Especial da unidade ativa
+    ListarAcompanhamentos {
+        /// Número da página (1-based); sem --pagina nem --todas, coleta todas as páginas
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
+        pagina: Option<u32>,
+        /// Lê todas as páginas publicadas (padrão quando --pagina não é informado)
+        #[arg(long, conflicts_with = "pagina")]
+        todas: bool,
+        /// Filtra pelo nome exato do grupo publicado em selGrupoAcompanhamento
+        #[arg(long)]
+        grupo: Option<String>,
+    },
     /// Lista os grupos de e-mail publicados para a unidade ativa
     ListarGruposEmail,
     /// Lista os controles de prazo publicados para a unidade ativa
