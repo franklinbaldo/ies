@@ -427,10 +427,12 @@ pub fn alterar_descricao(
     Ok(())
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct CadastroDocumento {
     pub nome_na_arvore: String,
     pub observacoes: String,
+    pub numero_documento: String,
+    pub data_elaboracao: String,
 }
 
 /// Lê os campos cadastrais complementares do documento no SQLite sintético.
@@ -446,7 +448,7 @@ pub fn ler_cadastro(
 ) -> rusqlite::Result<Option<CadastroDocumento>> {
     banco
         .query_row(
-            "SELECT nome_na_arvore, observacoes
+            "SELECT nome_na_arvore, observacoes, numero_documento, data_elaboracao
              FROM sim_documento
              WHERE origem=?1 AND cenario=?2 AND id_procedimento=?3 AND id_documento=?4",
             params![origem.url_base(), cenario, processo, documento],
@@ -454,13 +456,15 @@ pub fn ler_cadastro(
                 Ok(CadastroDocumento {
                     nome_na_arvore: r.get(0)?,
                     observacoes: r.get(1)?,
+                    numero_documento: r.get(2)?,
+                    data_elaboracao: r.get(3)?,
                 })
             },
         )
         .optional()
 }
 
-/// Atualiza descrição, nome na árvore e observações do documento.
+/// Atualiza descrição, nome na árvore, observações, número e data do documento.
 ///
 /// # Errors
 /// Propaga falhas SQLite e recusa se não houver uma única linha alvo.
@@ -475,7 +479,7 @@ pub fn alterar_cadastro(
 ) -> Result<(), ErroDocumentosSimulados> {
     let alterados = banco.execute(
         "UPDATE sim_documento
-         SET descricao=?5, nome_na_arvore=?6, observacoes=?7
+         SET descricao=?5, nome_na_arvore=?6, observacoes=?7, numero_documento=?8, data_elaboracao=?9
          WHERE origem=?1 AND cenario=?2 AND id_procedimento=?3 AND id_documento=?4",
         params![
             origem.url_base(),
@@ -485,6 +489,8 @@ pub fn alterar_cadastro(
             descricao,
             cadastro.nome_na_arvore,
             cadastro.observacoes,
+            cadastro.numero_documento,
+            cadastro.data_elaboracao,
         ],
     )?;
     if alterados != 1 {

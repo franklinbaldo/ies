@@ -170,6 +170,18 @@ fn campos(form: Elemento<'_>, alvos: &edicao::Alvos<'_>) -> anyhow::Result<Vec<(
             "ObservacaoSemEdicao"
         );
     }
+    if alvos.pedido.numero.is_some() {
+        ensure!(
+            campos.iter().any(|(nome, _)| nome == "txtNumero"),
+            "NumeroSemEdicao"
+        );
+    }
+    if alvos.pedido.data.is_some() {
+        ensure!(
+            campos.iter().any(|(nome, _)| nome == "txtDataElaboracao"),
+            "DataSemEdicao"
+        );
+    }
     edicao::ajustar_nivel_e_hipotese(form, &mut campos, alvos);
     Ok(campos)
 }
@@ -234,6 +246,8 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 descricao,
                 observacao,
                 nome_arvore,
+                numero_documento,
+                data,
                 nivel,
                 hipotese_legal,
                 confirmar,
@@ -255,6 +269,8 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
             descricao.as_deref(),
             observacao.as_deref(),
             nome_arvore.as_deref(),
+            numero_documento.as_deref(),
+            *data,
             *nivel,
             hipotese_legal.as_deref(),
         )?;
@@ -349,6 +365,8 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 .pedido
                 .descricao
                 .or(alvos.pedido.nome_arvore)
+                .or(alvos.pedido.numero)
+                .or(alvos.pedido.data.as_deref())
                 .or(alvos.pedido.observacao.as_deref())
                 .or(alvos.nivel_pedido_texto.as_deref())
                 .unwrap_or("");
@@ -370,7 +388,7 @@ fn derivar(
     descricao: &str,
 ) -> anyhow::Result<SubmissaoDerivada> {
     let alvos = edicao::Alvos {
-        pedido: edicao::validar_pedido(Some(descricao), None, None, None, None)?,
+        pedido: edicao::validar_pedido(Some(descricao), None, None, None, None, None, None)?,
         id_hipotese_resolvida: None,
         nivel_pedido_texto: None,
     };

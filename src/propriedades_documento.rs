@@ -29,6 +29,10 @@ pub(crate) struct PropriedadesLidas {
     pub(crate) fonte: AcaoDoSei,
     pub(crate) tipo: String,
     pub(crate) descricao: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) numero: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) data: Option<String>,
     pub(crate) nome_na_arvore: String,
     pub(crate) observacoes: String,
     pub(crate) nivel_de_acesso: crate::dominio::NivelDeAcesso,
@@ -71,6 +75,13 @@ fn valor(tag: Tag<'_>) -> Result<String, ErroPropriedadesDocumento> {
     tag.atributo("value")
         .map(str::to_owned)
         .ok_or(ErroPropriedadesDocumento::ValorCadastroDocumentoAusente)
+}
+fn valor_opcional(form: Tag<'_>, id: &str) -> Result<Option<String>, ErroPropriedadesDocumento> {
+    match campo(form, id) {
+        Ok(tag) => valor(tag).map(Some),
+        Err(ErroPropriedadesDocumento::CampoCadastroDocumentoAusente) => Ok(None),
+        Err(erro) => Err(erro),
+    }
 }
 fn texto(tag: Tag<'_>) -> String {
     tag.texto()
@@ -189,6 +200,8 @@ pub(crate) fn ler_formulario(
         fonte: AcaoDoSei::DocumentoAlterar,
         tipo,
         descricao: valor(campo(form, "txtDescricao")?)?,
+        numero: valor_opcional(form, "txtNumero")?,
+        data: valor_opcional(form, "txtDataElaboracao")?,
         nome_na_arvore: valor(campo(form, "txtNomeArvore")?)?,
         observacoes: texto(campo(form, "txaObservacoes")?),
         nivel_de_acesso: nivel(form)?,

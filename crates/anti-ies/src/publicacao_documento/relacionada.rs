@@ -161,7 +161,14 @@ pub(crate) fn responder(
                     let observacoes = campo_formulario_unico(corpo, "txaObservacoes")
                         .unwrap_or_default()
                         .replace("\r\n", "\n");
-                    if (!nome_na_arvore.is_empty() || !observacoes.is_empty())
+                    let numero_documento =
+                        campo_formulario_unico(corpo, "txtNumero").unwrap_or_default();
+                    let data_elaboracao =
+                        campo_formulario_unico(corpo, "txtDataElaboracao").unwrap_or_default();
+                    if (!nome_na_arvore.is_empty()
+                        || !observacoes.is_empty()
+                        || !numero_documento.is_empty()
+                        || !data_elaboracao.is_empty())
                         && iesei::documentos_simulados::alterar_cadastro(
                             banco,
                             instalacao,
@@ -172,6 +179,8 @@ pub(crate) fn responder(
                             &iesei::documentos_simulados::CadastroDocumento {
                                 nome_na_arvore,
                                 observacoes,
+                                numero_documento,
+                                data_elaboracao,
                             },
                         )
                         .is_err()

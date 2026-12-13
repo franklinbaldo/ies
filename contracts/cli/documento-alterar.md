@@ -2,7 +2,7 @@
 type: CommandContract
 title: Alterar propriedades cadastrais de um documento
 operation: documento.alterar
-command: ies documento --processo NUP alterar NUMERO [--descricao TEXTO] [--observacao TEXTO] [--nome-arvore TEXTO] [--nivel publico|restrito [--hipotese-legal ID#NOME]] [--confirmar]
+command: ies documento --processo NUP alterar NUMERO [--descricao TEXTO] [--observacao TEXTO] [--nome-arvore TEXTO] [--numero TEXTO] [--data DD/MM/AAAA] [--nivel publico|restrito [--hipotese-legal ID#NOME]] [--confirmar]
 effect: write
 implementation: complete
 ---
@@ -11,24 +11,26 @@ implementation: complete
 
 ```sh
 ies --json documento --processo NUP alterar NUMERO --descricao "Nova descrição"
-ies --json documento --processo NUP alterar NUMERO --observacao "Observação" --nome-arvore "Rótulo" --nivel restrito --hipotese-legal "ID#NOME" --confirmar
+ies --json documento --processo NUP alterar NUMERO --observacao "Observação" --nome-arvore "Rótulo" --numero "001/2026" --data 10/12/2026 --nivel restrito --hipotese-legal "ID#NOME" --confirmar
 ```
 
-Exige ao menos uma entre `--descricao`, `--observacao`, `--nome-arvore` ou
-`--nivel`. A prévia mostra os valores atuais e os pedidos. Para limpar texto,
-passe `""`. Para `--nivel restrito`, informe `--hipotese-legal ID#NOME` exata
-conforme o AJAX publicado no cadastro; `--nivel publico` limpa a hipótese.
-Quebras de linha em `--observacao` são normalizadas para LF na comparação e
-na leitura, e enviadas em CRLF no formulário. Se todos os campos pedidos já
+Exige ao menos uma entre `--descricao`, `--observacao`, `--nome-arvore`,
+`--numero`, `--data` ou `--nivel`. A prévia mostra os valores atuais e os
+pedidos. Para limpar texto (incluindo `--numero`), passe `""`. Para
+`--nivel restrito`, informe `--hipotese-legal ID#NOME` exata conforme o
+AJAX publicado no cadastro; `--nivel publico` limpa a hipótese. Quebras de
+linha em `--observacao` são normalizadas para LF na comparação e na
+leitura, e enviadas em CRLF no formulário. Se todos os campos pedidos já
 corresponderem aos atuais, a CLI retorna `sem_alteracao` sem POST.
 
 A confirmação envia o formulário publicado para o mesmo documento e processo,
 preserva os outros controles e relê o cadastro. A CLI confirma cada campo
 alterado, inclusive a hipótese selecionada em nível restrito, e compara os
-demais campos (tipo, acesso/hipótese, nome na árvore, descrição e observações)
-com os valores anteriores. No JSON, apenas os pares `<campo>_anterior` e
-`<campo>` dos campos solicitados são emitidos (`descricao`, `observacao`,
-`nome_arvore`, `nivel`).
+demais campos (tipo, acesso/hipótese, nome na árvore, descrição, número, data
+e observações) com os valores anteriores. No JSON, apenas os pares
+`<campo>_anterior` e `<campo>` dos campos solicitados são emitidos
+(`descricao`, `observacao`, `nome_arvore`, `numero_documento`, `data`,
+`nivel`).
 
 Na mesma sessão e unidade, a prévia pode guardar a URL assinada do
 cadastro. Sem `--unidade`, a confirmação lê o formulário por essa URL,

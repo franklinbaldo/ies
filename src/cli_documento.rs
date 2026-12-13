@@ -29,12 +29,12 @@ pub(crate) enum DocumentoAcao {
         #[arg(long)]
         confirmar: bool,
     },
-    /// Altera propriedades cadastrais do documento (descrição, observação, nome na árvore e acesso).
+    /// Altera propriedades cadastrais do documento (descrição, observação, nome na árvore, número, data e acesso).
     #[command(group(
         clap::ArgGroup::new("alteracao")
             .required(true)
             .multiple(true)
-            .args(["descricao", "observacao", "nome_arvore", "nivel"])
+            .args(["descricao", "observacao", "nome_arvore", "numero_documento", "data", "nivel"])
     ))]
     Alterar {
         #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
@@ -48,6 +48,12 @@ pub(crate) enum DocumentoAcao {
         /// Nome exibido na árvore do processo; texto vazio limpa o campo.
         #[arg(long)]
         nome_arvore: Option<String>,
+        /// Número próprio do documento (`txtNumero`); texto vazio limpa o campo.
+        #[arg(long = "numero", value_name = "TEXTO")]
+        numero_documento: Option<String>,
+        /// Data de elaboração (`txtDataElaboracao`) em DD/MM/AAAA.
+        #[arg(long, value_name = "DD/MM/AAAA", value_parser = crate::pesquisa_web::filtros::data_da_cli)]
+        data: Option<crate::unidade_retornos::DataCivil>,
         /// Nível de acesso (público ou restrito; confirmação com --confirmar).
         #[arg(long, value_enum)]
         nivel: Option<crate::dominio::NivelDeCriacao>,
