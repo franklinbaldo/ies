@@ -589,3 +589,6 @@ mod jornada_versoes;
 
 #[path = "aies_documento_criar_cli/nivel_restrito.rs"]
 mod nivel_restrito;
+
+#[path = "aies_documento_criar_cli/tipos_documento.rs"]
+mod tipos_documento;

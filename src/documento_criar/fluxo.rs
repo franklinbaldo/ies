@@ -9,43 +9,30 @@ use super::campos_extras::{
 use super::confirmacao::postar_e_verificar;
 use super::confirmacao::{ErroConfirmacaoDaCriacao, FotoDaCriacao, postar_e_verificar_com};
 use super::guarda_script::cadastro_oferece_salvar;
+#[cfg(test)]
+pub(super) use super::lista_de_tipos::FILTRAR_TIPOS;
+use super::lista_de_tipos::{ListaAberta, abrir_lista_de_tipos};
 use super::{
     EscolhaDoDocumento, cadastro_redirecionado, conferir_cadastro, conferir_tipo, escolha_do_tipo,
-    filtro_de_todos, tipos_oferecidos,
 };
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::{ErroLinkIncluirDocumento, MotivoAbertoEm};
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, ErroSubmissaoFormulario,
-    EstadoDeSessao, OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, TelaServida,
-    derivar_submissao, enviar_submissao_via,
+    OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, TelaServida, derivar_submissao,
+    enviar_submissao_via,
 };
 use crate::indice_local::IndiceLocal;
+#[cfg(test)]
 use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
 use crate::processo::NumeroProcesso;
-use crate::processo_concluir::escrita::{
-    Contador, FalhaDaTela, leitura, obter_tela, siglas_abertas,
-};
+use crate::processo_concluir::escrita::{Contador, FalhaDaTela, leitura, obter_tela};
 use crate::processo_obter::{
     ArvoreDoLote, EnvioDoProcesso, ErroProcessoObter, SessaoDoProcesso, abrir_para_escrever,
 };
 use crate::transporte::FalhaTransporte;
 use crate::visao_do_controle::EnvioDoControle as _;
-
-pub(super) const FILTRAR_TIPOS: OperacaoDeFormulario = OperacaoDeFormulario {
-    acao: AcaoDoSei::DocumentoEscolherTipo,
-    formulario: "frmDocumentoEscolherTipo",
-    envio: EnvioDoFormulario::SubmitPorScript,
-    campos_ocultos_exigidos: &["hdnFiltroSerie"],
-    campos_ocultos_reescritos: &["hdnFiltroSerie"],
-    campos_usuario: &[],
-    resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
-    unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
-    efeito: EfeitoAvaliado::AlteraEstadoDaSessao {
-        o_que: EstadoDeSessao::PaginaOuFiltroLembrado,
-    },
-};
 
 pub(super) const ESCOLHER_TIPO: OperacaoDeFormulario = OperacaoDeFormulario {
     acao: AcaoDoSei::DocumentoEscolherTipo,
@@ -124,7 +111,7 @@ pub(crate) enum ErroDocumentoCriar {
 
 /// A falha da tela é traduzida para uma causa específica desta operação.
 /// O transporte mantém a causa original; redirecionamento e login são fatos.
-fn erro_da_tela(falha: FalhaDaTela) -> ErroDocumentoCriar {
+pub(super) fn erro_da_tela(falha: FalhaDaTela) -> ErroDocumentoCriar {
     match falha {
         FalhaDaTela::Transporte(falha) => ErroDocumentoCriar::TelaTransporte(falha),
         FalhaDaTela::Redirecionada => ErroDocumentoCriar::TelaRedirecionada,
@@ -220,64 +207,20 @@ pub(crate) fn executar_criacao_com<V: EnvioDoProcesso>(
         crate::origem_de_treinamento::exigir(escrita, sessao.origem)
             .map_err(|_| ErroDocumentoCriar::OrigemNaoAutorizada)?;
     }
-    let instalacao =
-        Instalacao::interpretar(sessao.origem).ok_or(ErroDocumentoCriar::OrigemNaoAutorizada)?;
     let mut rede = Contador::novo(envio);
-    let (aberto, acoes) = abrir_para_escrever(
-        sessao,
-        &leitura(pedido.nup, pedido.unidade, true),
-        indice,
-        &mut rede,
-    )?;
-    let unidade = aberto
-        .unidade
-        .ok_or(ErroDocumentoCriar::UnidadeNaoPublicada)?;
-    let abertas =
-        siglas_abertas(&aberto.arvore.aberto_em).map_err(ErroDocumentoCriar::SituacaoNaoLida)?;
-    if !abertas.contains(&unidade) {
-        return Err(ErroDocumentoCriar::ProcessoNaoAbertoNaUnidade);
-    }
-    let link = acoes.incluir?.ok_or(ErroDocumentoCriar::LinkNaoPublicado)?;
-    let cookie = acoes.cookie.clone();
-    let (mut html_lista, mime_lista) =
-        obter_tela(&mut rede, &cookie, link.as_str()).map_err(erro_da_tela)?;
-    let mut tipos = tipos_oferecidos(&html_lista)?;
-    // A lista inicial pode conter só os tipos recentes. Mesmo quando
-    // o nome já aparece, a lista completa precisa confirmar sua unicidade:
-    // outra série com o mesmo nome pode estar oculta pelo filtro.
-    if filtro_de_todos(&html_lista)? {
-        let codificacao =
-            codificacao_da_tela(&mime_lista).ok_or(ErroDocumentoCriar::SubmissaoNaoComprovada)?;
-        let servida = TelaServida {
-            url: link.as_str(),
-            html: &html_lista,
-            codificacao,
-        };
-        let submissao = derivar_submissao(
-            &FILTRAR_TIPOS,
-            &instalacao,
-            &servida,
-            Some(unidade.as_str()),
-            &[("hdnFiltroSerie", "T")],
-        )?;
-        let resposta = enviar_submissao_via(submissao, sessao.cookie, |post, cookie| {
-            rede.post(post, cookie)
-        })?;
-        // A evidência conhecida é o HTML da lista completa. Nunca seguir
-        // 302 desconhecido nem repetir o POST da mudança de filtro.
-        let RespostaDoEnvio::Html(completa) = resposta else {
-            return Err(ErroDocumentoCriar::SubmissaoNaoComprovada);
-        };
-        html_lista = completa;
-        tipos = tipos_oferecidos(&html_lista)?;
-    }
-    conferir_tipo(pedido.tipo, &tipos)?;
-    let escolha = escolha_do_tipo(
-        &instalacao,
-        &html_lista,
-        &aberto.arvore.processo.id,
-        pedido.tipo,
-    )?;
+    let ListaAberta {
+        instalacao,
+        arvore,
+        unidade,
+        link,
+        cookie,
+        html_lista,
+        mime_lista,
+        tipos,
+    } = abrir_lista_de_tipos(sessao, pedido.nup, pedido.unidade, indice, &mut rede)?;
+    let nomes: Vec<String> = tipos.into_iter().map(|t| t.nome).collect();
+    conferir_tipo(pedido.tipo, &nomes)?;
+    let escolha = escolha_do_tipo(&instalacao, &html_lista, &arvore.processo.id, pedido.tipo)?;
     let url_do_cadastro = match escolha {
         EscolhaDoDocumento::Link(url) => url,
         EscolhaDoDocumento::Formulario(id_serie) => {
@@ -308,7 +251,7 @@ pub(crate) fn executar_criacao_com<V: EnvioDoProcesso>(
                 redirect
                     .localizacao()
                     .ok_or(ErroDocumentoCriar::SubmissaoNaoComprovada)?,
-                &aberto.arvore.processo.id,
+                &arvore.processo.id,
             )?
         }
     };
@@ -377,7 +320,7 @@ pub(crate) fn executar_criacao_com<V: EnvioDoProcesso>(
         return Err(ErroDocumentoCriar::SubmissaoNaoComprovada);
     }
     // Pasta fechada oculta documentos: impossível provar uma criação única.
-    if aberto.arvore.pastas_nao_carregadas() {
+    if arvore.pastas_nao_carregadas() {
         return Err(ErroDocumentoCriar::ArvoreIncompleta);
     }
     let codificacao =
@@ -424,7 +367,7 @@ pub(crate) fn executar_criacao_com<V: EnvioDoProcesso>(
     )?;
     // O POST é consumido exatamente uma vez. Independentemente da resposta,
     // a conferência seguinte é uma nova leitura do processo, jamais retry.
-    let foto_antes = FotoDaCriacao::da_arvore(&aberto.arvore);
+    let foto_antes = FotoDaCriacao::da_arvore(&arvore);
     let mut arvore = None;
     let numero = postar_e_verificar_com(
         &mut rede,

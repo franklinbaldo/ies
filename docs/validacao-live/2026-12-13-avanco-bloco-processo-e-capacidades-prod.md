@@ -48,6 +48,15 @@ Ensaios nas instalações públicas de treinamento ([credenciais públicas](../i
   - `go`: PASS (`202611867000240` -> `202611867000241`, `reqs=9`, `vinculacao` conferida em `unidade sobrestados`).
   - `unb`: `NOT_RUN` (timeout `HTTP 000`).
 
-### 3. Outras capacidades em investigação
+### 3. `ies cadastro listar-tipos-documento --processo NUP` — CONCLUÍDA E LIBERADA EM PRODUÇÃO
 
-- Avaliar `ies cadastro` / `ies documento incluir` (`documento_gerar`, `documento_gerar_multiplo`) conforme viabilidade e escopo deste PR.
+- **Descoberta e reuso:** reutilizada a leitura autenticada de `documento_escolher_tipo` e o filtro `FILTRAR_TIPOS` (`hdnFiltroSerie=T`) já existentes em `documento_criar`, extraindo `id` (de `escolher(id)` no SEI 4.1/5 ou `id_serie` no SEI 4.0) e `nome` exato em `#tblSeries` (excluindo **Externo**) para alimentar `ies documento criar` e `ies documento incluir`.
+- **Implementação e testes:** adicionada `AcaoDoCadastro::ListarTiposDocumento` em `src/cadastro_cli.rs`, extraído `src/documento_criar/lista_de_tipos.rs`, testes unitários de parser SEI 4.0/5, E2E CLI <-> anti-IES <-> SQLite em `tests/aies_documento_criar_cli/tipos_documento.rs` (com expansão `hdnFiltroSerie=T` e reúso de índice), contrato em `contracts/cli/cadastro-listar-tipos-documento.md` e linha `cadastro.listar_tipos_documento` na matriz (`docs/performance/matriz-requisicoes-documentos-edicao.md`).
+- **Validação ao vivo (13/12/2026, processo descartável aberto por instalação, leitura fria + aquecida com índice e conclusão imediata `aberto_em=[]`):**
+  - `pen1`: PASS (`043690/2026-39`, unidade `TESTE`, `total=78`, `req_frio=4`, `req_quente=3`).
+  - `pen2`: PASS (`98290.000207/2026-16`, unidade `TESTE`, `total=78`, `req_frio=4`, `req_quente=3`).
+  - `pen3`: PASS (`98390.000155/2026-41`, unidade `TESTE`, `total=79`, `req_frio=4`, `req_quente=3`).
+  - `pen4`: PASS (`98490.000176/2026-39`, unidade `TESTE`, `total=78`, `req_frio=4`, `req_quente=3`).
+  - `ufrj`: PASS (`99079.901894/2026-58`, unidade `PR-P`, `total=609`, `req_frio=4`, `req_quente=3`).
+  - `go`: PASS (`202611867000242`, unidade `CGE/GETEC-18153`, `total=307`, `req_frio=4`, `req_quente=3`).
+  - `unb`: `NOT_RUN` (timeout `HTTP 000`).
