@@ -249,7 +249,7 @@ fn gerar(
         hipotese_ref,
     )
     .map_err(|e| crate::documentos::erros_de_modelo(&e).estado)?;
-    if let Some(numero_bloco) = bloco_alvo {
+    let acao_destino = if let Some(numero_bloco) = bloco_alvo {
         for doc in gerados {
             let doc_id = doc.id.to_string();
             let Some(reg) = iesei::documento_versoes::ler(banco, origem, cenario, &doc_id)
@@ -275,9 +275,12 @@ fn gerar(
                 return Err(Estado::DadosInsuficientes);
             }
         }
-    }
+        "bloco_assinatura_listar"
+    } else {
+        "procedimento_controlar"
+    };
     Ok(Resposta::redirecionar(format!(
-        "controlador.php?acao=procedimento_controlar&infra_hash={}",
+        "controlador.php?acao={acao_destino}&infra_hash={}",
         crate::protocolo_sintetico::INFRA_HASH
     )))
 }
