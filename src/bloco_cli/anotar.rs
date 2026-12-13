@@ -117,9 +117,9 @@ fn oferta(
 fn conferir_foto(
     foto: super::documentos::Foto,
     bloco: &str,
-    documento: &str,
+    alvo_bloco: super::documentos::AlvoBloco<'_>,
 ) -> anyhow::Result<Foto> {
-    let alvo = foto.alvo(documento)?;
+    let alvo = foto.alvo_generico(alvo_bloco)?;
     let oferta = oferta(&foto.instalacao, &foto.html, alvo, bloco)?;
     foto.conferir_contexto(&oferta.identidade.sistema, &oferta.identidade.unidade)?;
     Ok(Foto {
@@ -176,8 +176,10 @@ fn anotacao_do_formulario(
 
 pub(super) fn executar(
     cli: &Cli,
+    tipo: crate::bloco::TipoBloco,
     bloco: &str,
-    documento: &str,
+    documento: Option<&str>,
+    processo: Option<&str>,
     texto: &str,
     confirmar: bool,
 ) -> anyhow::Result<()> {
@@ -185,6 +187,7 @@ pub(super) fn executar(
         !bloco.is_empty() && bloco.bytes().all(|b| b.is_ascii_digit()),
         "IdentidadeDoBlocoInvalida"
     );
+    let alvo = super::documentos::resolver_alvo(tipo, documento, processo)?;
     let texto = texto.replace("\r\n", "\n").replace('\r', "\n");
     ensure!(
         !texto.contains('\0') && texto.encode_utf16().count() <= 2000,
@@ -202,12 +205,13 @@ pub(super) fn executar(
     let mut envio = EnvioHttps;
     let indice = IndiceLocal::da_configuracao(&arquivos);
     let colheita = Colheita::das_referencias(&indice, &sessao);
-    let foto = super::documentos::observar(
+    let foto = super::documentos::observar_tipado(
         Abertura::nova(&sessao, &colheita, &mut envio),
         cli.unidade.as_deref(),
+        tipo,
         bloco,
     )?;
-    let foto = conferir_foto(foto, bloco, documento)?;
+    let foto = conferir_foto(foto, bloco, alvo)?;
     let mut requisicoes = foto.observada.requisicoes + 1;
     let resposta = envio.get(&foto.oferta.url, sessao.cookie().valor()?)?;
     let codificacao =
@@ -282,7 +286,7 @@ pub(super) fn executar(
         )
         .context(limite)?;
         requisicoes += 1 + releitura.requisicoes;
-        let releitura = conferir_foto(releitura, bloco, documento).context(limite)?;
+        let releitura = conferir_foto(releitura, bloco, alvo).context(limite)?;
         let RespostaDoEnvio::Html(resposta) = resposta.context(limite)? else {
             return Err(FalhaLeitura::NaoConfirmado).context(limite);
         };
@@ -298,21 +302,46 @@ pub(super) fn executar(
         );
     }
     if cli.json {
-        println!(
-            "{}",
-            json!({
-                "unidade": foto.observada.unidade, "bloco": bloco, "documento": documento,
+        let payload = match alvo {
+            super::documentos::AlvoBloco::Documento(doc) => json!({
+                "unidade": foto.observada.unidade, "bloco": bloco, "documento": doc,
                 "anotacao_anterior": anterior, "anotacao": texto,
                 "confirmado": confirmar, "alterado": alterado, "requisicoes": requisicoes,
-            })
-        );
+            }),
+            super::documentos::AlvoBloco::Processo(proc) => json!({
+                "unidade": foto.observada.unidade, "tipo": tipo.rotulo(), "bloco": bloco, "processo": proc,
+                "anotacao_anterior": anterior, "anotacao": texto,
+                "confirmado": confirmar, "alterado": alterado, "requisicoes": requisicoes,
+            }),
+        };
+        println!("{}", payload);
     } else if alterado {
-        println!("Anotação do documento {documento} conferida no bloco {bloco}.");
+        match alvo {
+            super::documentos::AlvoBloco::Documento(doc) => {
+                println!("Anotação do documento {doc} conferida no bloco {bloco}.")
+            }
+            super::documentos::AlvoBloco::Processo(proc) => println!(
+                "Anotação do processo {proc} conferida no bloco {bloco} ({}).",
+                tipo.rotulo()
+            ),
+        }
     } else if confirmar {
-        println!("O documento {documento} já tem a anotação solicitada no bloco {bloco}.");
+        match alvo {
+            super::documentos::AlvoBloco::Documento(doc) => {
+                println!("O documento {doc} já tem a anotação solicitada no bloco {bloco}.")
+            }
+            super::documentos::AlvoBloco::Processo(proc) => println!(
+                "O processo {proc} já tem a anotação solicitada no bloco {bloco} ({}).",
+                tipo.rotulo()
+            ),
+        }
     } else {
+        let desc = match alvo {
+            super::documentos::AlvoBloco::Documento(doc) => format!("o documento {doc}"),
+            super::documentos::AlvoBloco::Processo(proc) => format!("o processo {proc}"),
+        };
         println!(
-            "Prévia para o documento {documento} do bloco {bloco}\nAnotação anterior\n{anterior}\nAnotação solicitada\n{texto}"
+            "Prévia para {desc} do bloco {bloco}\nAnotação anterior\n{anterior}\nAnotação solicitada\n{texto}"
         );
     }
     Ok(())

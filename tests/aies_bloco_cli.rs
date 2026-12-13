@@ -500,3 +500,6 @@ mod cadeia;
 
 #[path = "aies_bloco_cli/anotar.rs"]
 mod anotar;
+
+#[path = "aies_bloco_cli/processo_acoes.rs"]
+mod processo_acoes;

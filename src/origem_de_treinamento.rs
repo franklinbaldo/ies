@@ -97,6 +97,7 @@ pub(crate) enum Escrita {
     BlocoReabrir,
     BlocoExcluir,
     BlocoDevolver,
+    BlocoAssinar,
     DocumentoCriarTextoPadrao,
     DocumentoCriarModelo,
     ProcessoAlterar,
@@ -128,7 +129,10 @@ impl Escrita {
     /// - processo alterar (`--especificacao`, `--observacao`, assuntos,
     ///   interessados, nível/hipótese e tipo):
     ///   `docs/validacao-live/2026-12-12-promocao-capacidades-treinamento.md`
-    ///   (`unb` registrada como `NOT_RUN` por timeout de conexão externo ao IES).
+    ///   (`unb` registrada como `NOT_RUN` por timeout de conexão externo ao IES);
+    /// - bloco assinar (`ies bloco assinar`) e extensões `--tipo`/`--processo`:
+    ///   `docs/validacao-live/2026-12-13-avanco-capacidades-prod.md`
+    ///   (validado em `pen1`..`pen4`, `ufrj`, `go`; `unb` `NOT_RUN`).
     fn aprovada_em_treinamento(self) -> bool {
         matches!(
             self,
@@ -136,6 +140,7 @@ impl Escrita {
                 | Self::BlocoIncluirDocumento
                 | Self::BlocoAnotar
                 | Self::BlocoRetirar
+                | Self::BlocoAssinar
                 | Self::BlocoAlterarDestino
                 | Self::DocumentoIncluirExterno
                 | Self::DocumentoIncluirExternoLote
@@ -265,6 +270,7 @@ mod tests {
                 Escrita::BlocoIncluirDocumento,
                 Escrita::BlocoAnotar,
                 Escrita::BlocoRetirar,
+                Escrita::BlocoAssinar,
                 Escrita::BlocoAlterarDestino,
                 Escrita::DocumentoIncluirExterno,
                 Escrita::DocumentoIncluirExternoLote,

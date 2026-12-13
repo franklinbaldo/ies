@@ -32,18 +32,24 @@ pub(crate) enum BlocoAcao {
         #[arg(long)]
         confirmar: bool,
     },
-    /// Disponibiliza bloco de assinatura; sem --confirmar, só prévia
+    /// Disponibiliza bloco de assinatura ou reunião; sem --confirmar, só prévia
     Disponibilizar {
-        /// Número do bloco de assinatura publicado pela lista da unidade
+        /// Número do bloco publicado pela lista da unidade
         bloco: u64,
+        /// Tipo do bloco: assinatura ou reuniao
+        #[arg(long, value_enum, default_value = "assinatura")]
+        tipo: crate::bloco::TipoBloco,
         /// Executa a disponibilização após conferir estado e destinos
         #[arg(long)]
         confirmar: bool,
     },
-    /// Cancela disponibilização de bloco de assinatura; sem --confirmar, só prévia
+    /// Cancela disponibilização de bloco de assinatura ou reunião; sem --confirmar, só prévia
     CancelarDisponibilizacao {
         /// Identidade lexical do bloco disponibilizado na geradora
         bloco: String,
+        /// Tipo do bloco: assinatura ou reuniao
+        #[arg(long, value_enum, default_value = "assinatura")]
+        tipo: crate::bloco::TipoBloco,
         /// Executa o cancelamento após conferir a oferta na linha
         #[arg(long)]
         confirmar: bool,
@@ -52,6 +58,9 @@ pub(crate) enum BlocoAcao {
     Devolver {
         /// Identidade lexical do bloco recebido
         bloco: String,
+        /// Tipo do bloco: assinatura ou reuniao
+        #[arg(long, value_enum, default_value = "assinatura")]
+        tipo: crate::bloco::TipoBloco,
         /// Executa a devolução após conferir a oferta na linha
         #[arg(long)]
         confirmar: bool,
@@ -89,13 +98,29 @@ pub(crate) enum BlocoAcao {
         #[arg(long)]
         confirmar: bool,
     },
-    /// Anota um documento no bloco de assinatura; sem --confirmar, só prévia
+    /// Anota um documento (bloco assinatura) ou processo (interno/reunião); sem --confirmar, só prévia
     Anotar {
         /// Identidade lexical do bloco gerado
         bloco: String,
-        /// Número SEI do documento na lista do bloco
-        #[arg(long, value_parser = crate::documento::NumeroDocumento::novo)]
-        documento: crate::documento::NumeroDocumento,
+        /// Tipo do bloco: assinatura, interno ou reuniao
+        #[arg(long, value_enum, default_value = "assinatura")]
+        tipo: crate::bloco::TipoBloco,
+        /// Número SEI do documento na lista do bloco de assinatura
+        #[arg(
+            long,
+            conflicts_with = "processo",
+            required_unless_present = "processo",
+            value_parser = crate::documento::NumeroDocumento::novo
+        )]
+        documento: Option<crate::documento::NumeroDocumento>,
+        /// NUP do processo na lista do bloco interno ou de reunião
+        #[arg(
+            long,
+            conflicts_with = "documento",
+            required_unless_present = "documento",
+            value_parser = crate::processo::NumeroProcesso::novo
+        )]
+        processo: Option<crate::processo::NumeroProcesso>,
         /// Novo texto da anotação, inclusive vazio para limpar
         #[arg(long)]
         texto: String,
@@ -103,15 +128,49 @@ pub(crate) enum BlocoAcao {
         #[arg(long)]
         confirmar: bool,
     },
-    /// Retira um documento do bloco de assinatura; sem --confirmar, só prévia
+    /// Retira um documento (bloco assinatura) ou processo (interno/reunião); sem --confirmar, só prévia
     Retirar {
         /// Identidade lexical do bloco gerado
         bloco: String,
-        /// Número SEI do documento na lista do bloco
-        #[arg(long, value_parser = crate::documento::NumeroDocumento::novo)]
-        documento: crate::documento::NumeroDocumento,
+        /// Tipo do bloco: assinatura, interno ou reuniao
+        #[arg(long, value_enum, default_value = "assinatura")]
+        tipo: crate::bloco::TipoBloco,
+        /// Número SEI do documento na lista do bloco de assinatura
+        #[arg(
+            long,
+            conflicts_with = "processo",
+            required_unless_present = "processo",
+            value_parser = crate::documento::NumeroDocumento::novo
+        )]
+        documento: Option<crate::documento::NumeroDocumento>,
+        /// NUP do processo na lista do bloco interno ou de reunião
+        #[arg(
+            long,
+            conflicts_with = "documento",
+            required_unless_present = "documento",
+            value_parser = crate::processo::NumeroProcesso::novo
+        )]
+        processo: Option<crate::processo::NumeroProcesso>,
         /// Confirma a retirada por POST único e releitura
         #[arg(long)]
+        confirmar: bool,
+    },
+    /// Assina documentos em bloco de assinatura; sem --confirmar, só prévia
+    Assinar {
+        /// Identidade lexical do bloco de assinatura
+        bloco: String,
+        /// Números SEI dos documentos a assinar; sem ele, seleciona os documentos pendentes do bloco
+        #[arg(
+            long = "documento",
+            value_name = "NUMERO",
+            value_parser = crate::documento::NumeroDocumento::novo
+        )]
+        documentos: Vec<crate::documento::NumeroDocumento>,
+        /// Cargo/função exatamente como uma opção da tela de assinatura
+        #[arg(long, value_name = "TEXTO")]
+        cargo: Option<String>,
+        /// Assina (não se desfaz); exige --cargo
+        #[arg(long, requires = "cargo")]
         confirmar: bool,
     },
     /// Lista blocos da unidade na página atualmente observada

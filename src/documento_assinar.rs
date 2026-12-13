@@ -7,7 +7,7 @@
 //! verificar. Nunca repete a escrita.
 mod erro;
 mod fluxo;
-mod tela;
+pub(crate) mod tela;
 
 #[cfg(test)]
 mod acervo;

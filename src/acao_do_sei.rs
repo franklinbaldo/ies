@@ -74,6 +74,7 @@ acoes_do_sei! {
         BlocoInternoListar => "bloco_interno_listar",
         BlocoReabrir => "bloco_reabrir",
         BlocoRetornar => "bloco_retornar",
+        BlocoReuniaoAlterar => "bloco_reuniao_alterar",
         BlocoReuniaoCadastrar => "bloco_reuniao_cadastrar",
         BlocoReuniaoListar => "bloco_reuniao_listar",
         BlocoSelecionarProcesso => "bloco_selecionar_processo",

@@ -56,3 +56,23 @@ Ensaios nas instalações públicas de treinamento ([credenciais públicas](../i
 | `ufrj` | `99079.901872/2026-98` / `0003266` | **PASS** (prévia + `correspondencia: 0003267`, com `--documento`) | **PASS** (prévia + `correspondencia: 0003268`) | **PASS** |
 | `go` | `202611867000222` / sem doc assinado | **PASS** (prévia + `correspondencia: 8449067`, multi-`--para` + `--cco`) | `DocumentoNaoOferecidoParaEnvioDeEmail` em doc não assinado | **PASS** |
 | `unb` | — | `NOT_RUN` (timeout de rede) | `NOT_RUN` | — |
+
+## Frente 3 — Operações faltantes em blocos (`bloco anotar/retirar --tipo --processo`, `disponibilizar/cancelar-disponibilizacao/devolver --tipo`, `bloco assinar`)
+
+### Resultado por instalação
+
+| Instalação | Versão / Unidade | `bloco anotar` + `retirar` (`--tipo interno --processo`) | `bloco anotar` + `retirar` (`--tipo reuniao --processo`) e previews `--tipo reuniao` | `bloco assinar` (`rel_bloco_protocolo_listar`) | Limpeza final (`assinatura` / `interno` / `reuniao` / processo) |
+| --- | --- | --- | --- | --- | --- |
+| `pen1` | SEI 5.0 / `TESTE` | Aprovado (prévia, `--confirmar`, idempotência, retirada) | Aprovado (prévia, `--confirmar`, `BlocoNaoElegivel` / `EstadoNaoRecebido`, retirada) | Aprovado em lote (2 docs no bloco `88`: `0012752` e `0012753`, 7 req, releitura + idempotência `ja_assinado_pela_sessao: true`) | Sem blocos residuais (`[]`); processo `043634/2026-02` concluído |
+| `pen2` | SEI 5.0 / `TESTE` | Aprovado (bloco `23`) | Aprovado (bloco `22`) | Aprovado (bloco `21`, doc `0002243`, 6 req, releitura + idempotência) | Sem blocos residuais (`[]`); processo `98290.000198/2026-55` concluído |
+| `pen3` | SEI 5.0 / `TESTE` | Aprovado (bloco `30`) | Aprovado (bloco `29`) | Aprovado (bloco `28`, doc `0001135`, 6 req, releitura + idempotência) | Sem blocos residuais (`[]`); processo `98390.000145/2026-14` concluído |
+| `pen4` | SEI 5.0 / `TESTE` | Aprovado (bloco `21`) | Aprovado (bloco `20`) | Aprovado (bloco `19`, doc `0000995`, 6 req, releitura + idempotência) | Sem blocos residuais (`[]`); processo `98490.000166/2026-01` concluído |
+| `ufrj` | SEI 4.0 / `PR-P` | Aprovado (bloco `517`) | Aprovado (bloco `516`) | Aprovado após ajuste para isolar `function acaoAssinaturaMultipla()` de `function acaoAssinar(id)` no SEI 4.0 (bloco `515`, doc `0003277`, cargo `Assessor`, releitura + idempotência) | Sem blocos residuais (`[]`); processo `99079.901878/2026-65` concluído |
+| `go` | SEI 4.1 / `CGE/GETEC-18153` | Aprovado (bloco `275431`) | Aprovado (bloco `275430`) | Prévia + leitura de pendentes e recusa limpa `CargoNaoOferecidoPelaTela` (`cargos: []` para o usuário de treino em `go`) | Sem blocos residuais (`[]`); processo `202611867000227` concluído |
+| `unb` | `NOT_RUN` | `NOT_RUN` (host inacessível) | `NOT_RUN` (host inacessível) | `NOT_RUN` (host inacessível) | `N/A` |
+
+### Observações técnicas registradas ao vivo
+
+1. **Rejeição de `TipoBloco::Interno` nas operações interunidades**: `disponibilizar`, `cancelar-disponibilizacao` e `devolver` com `--tipo interno` falharam antes de rede em todas as 6 instalações (`BlocoInternoNaoDisponibilizavel`, `BlocoInternoNaoCancelavel`, `BlocoInternoNaoDevolvivel`).
+2. **SEI 4.0 (`ufrj`) vs SEI 4.1/5.0 em `bloco assinar`**: no SEI 4.0 da UFRJ, `rel_bloco_protocolo_listar` publica duas funções JS com `frmRelBlocoProtocoloLista.action='controlador.php?acao=documento_assinar...'` (`acaoAssinar(id)` e `acaoAssinaturaMultipla()`). O extrator `extrair_action_modal` foi restrito ao corpo de `function acaoAssinaturaMultipla(...)`, eliminando a colisão e validando assinatura + releitura + idempotência em produção equivalente da UFRJ.
+3. **Promoção**: `Escrita::BlocoAssinar` promovido em `src/origem_de_treinamento.rs::aprovada_em_treinamento()` após os ensaios acima; `bloco anotar`, `bloco retirar`, `bloco disponibilizar`, `bloco cancelar-disponibilizacao` e `bloco devolver` permanecem promovidos e agora cobrem `--tipo` e `--processo`.

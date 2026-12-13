@@ -14,8 +14,35 @@ use crate::instalacao::Instalacao;
 use crate::tela_html::{HtmlServido, arvore};
 use anyhow::{Context, ensure};
 
+#[derive(Clone, Copy)]
+pub(super) enum AlvoBloco<'a> {
+    Documento(&'a str),
+    Processo(&'a str),
+}
+
+pub(super) fn resolver_alvo<'a>(
+    tipo: TipoBloco,
+    documento: Option<&'a str>,
+    processo: Option<&'a str>,
+) -> anyhow::Result<AlvoBloco<'a>> {
+    match (tipo, documento, processo) {
+        (TipoBloco::Assinatura, Some(doc), None) => Ok(AlvoBloco::Documento(doc)),
+        (TipoBloco::Interno | TipoBloco::Reuniao, None, Some(proc)) => {
+            Ok(AlvoBloco::Processo(proc))
+        }
+        (TipoBloco::Assinatura, None, Some(_)) => {
+            anyhow::bail!("TipoBlocoAssinaturaExigeDocumento")
+        }
+        (TipoBloco::Interno | TipoBloco::Reuniao, Some(_), None) => {
+            anyhow::bail!("TipoBlocoProcessualExigeProcesso")
+        }
+        _ => anyhow::bail!("AlvoDoBlocoInvalido"),
+    }
+}
+
 pub(super) struct Foto {
     pub(super) instalacao: Instalacao,
+    pub(super) tipo: TipoBloco,
     pub(super) unidade: String,
     pub(super) detalhe: BlocoDetalhado,
     pub(super) controle: String,
@@ -39,6 +66,27 @@ impl Foto {
         Ok(alvo)
     }
 
+    pub(super) fn alvo_processo(&self, processo: &str) -> anyhow::Result<usize> {
+        let mut candidatos = self
+            .detalhe
+            .itens
+            .iter()
+            .enumerate()
+            .filter_map(|(i, item)| {
+                (item.processo == processo && item.documento.is_none()).then_some(i)
+            });
+        let alvo = candidatos.next().context("ProcessoAusenteNoBloco")?;
+        ensure!(candidatos.next().is_none(), "ProcessoAmbiguoNoBloco");
+        Ok(alvo)
+    }
+
+    pub(super) fn alvo_generico(&self, alvo: AlvoBloco<'_>) -> anyhow::Result<usize> {
+        match alvo {
+            AlvoBloco::Documento(doc) => self.alvo(doc),
+            AlvoBloco::Processo(proc) => self.alvo_processo(proc),
+        }
+    }
+
     pub(super) fn conferir_contexto(&self, sistema: &str, unidade: &str) -> anyhow::Result<()> {
         for link in [&self.controle, &self.url] {
             let (_, consulta) = link.split_once('?').context("ConsultaDeBlocoAusente")?;
@@ -54,12 +102,30 @@ impl Foto {
     }
 }
 
-pub(super) fn observar<V: EnvioDoControle>(
-    mut abertura: Abertura<'_, '_, V>,
+pub(super) fn observar_tipado<V: EnvioDoControle>(
+    abertura: Abertura<'_, '_, V>,
+    esperada: Option<&str>,
+    tipo: TipoBloco,
+    bloco: &str,
+) -> anyhow::Result<Foto> {
+    observar_com_regra(abertura, esperada, tipo, bloco, true)
+}
+
+pub(super) fn observar_assinatura<V: EnvioDoControle>(
+    abertura: Abertura<'_, '_, V>,
     esperada: Option<&str>,
     bloco: &str,
 ) -> anyhow::Result<Foto> {
-    let tipo = TipoBloco::Assinatura;
+    observar_com_regra(abertura, esperada, TipoBloco::Assinatura, bloco, false)
+}
+
+fn observar_com_regra<V: EnvioDoControle>(
+    mut abertura: Abertura<'_, '_, V>,
+    esperada: Option<&str>,
+    tipo: TipoBloco,
+    bloco: &str,
+    exigir_gerado: bool,
+) -> anyhow::Result<Foto> {
     let esperada = esperada.map(|v| v.split_whitespace().collect::<Vec<_>>().join(" "));
     let (unidade, aberta, controle) = if let Some((unidade, lista)) =
         abertura.guardada(tipo, esperada.as_deref())?
@@ -71,15 +137,40 @@ pub(super) fn observar<V: EnvioDoControle>(
         let lista = abertura.publicada(&controle.instalacao, &url, tipo, &unidade)?;
         (unidade, lista, controle.url)
     };
-    ler_detalhe(abertura, unidade, aberta, controle, bloco)
+    ler_detalhe(
+        abertura,
+        tipo,
+        unidade,
+        aberta,
+        controle,
+        bloco,
+        exigir_gerado,
+    )
 }
 
 pub(super) fn reler<V: EnvioDoControle>(
-    mut abertura: Abertura<'_, '_, V>,
+    abertura: Abertura<'_, '_, V>,
     antes: &Foto,
     bloco: &str,
 ) -> anyhow::Result<Foto> {
-    let tipo = TipoBloco::Assinatura;
+    reler_com_regra(abertura, antes, bloco, true)
+}
+
+pub(super) fn reler_assinatura<V: EnvioDoControle>(
+    abertura: Abertura<'_, '_, V>,
+    antes: &Foto,
+    bloco: &str,
+) -> anyhow::Result<Foto> {
+    reler_com_regra(abertura, antes, bloco, false)
+}
+
+fn reler_com_regra<V: EnvioDoControle>(
+    mut abertura: Abertura<'_, '_, V>,
+    antes: &Foto,
+    bloco: &str,
+    exigir_gerado: bool,
+) -> anyhow::Result<Foto> {
+    let tipo = antes.tipo;
     if let Some(url) = &antes.lista_publicada {
         match abertura.publicada(&antes.instalacao, url, tipo, &antes.unidade) {
             Ok(lista)
@@ -88,10 +179,12 @@ pub(super) fn reler<V: EnvioDoControle>(
             {
                 return ler_detalhe(
                     abertura,
+                    tipo,
                     antes.unidade.clone(),
                     lista,
                     antes.controle.clone(),
                     bloco,
+                    exigir_gerado,
                 );
             }
             Err(FalhaLeitura::Transporte(erro))
@@ -108,17 +201,18 @@ pub(super) fn reler<V: EnvioDoControle>(
             }
         }
     }
-    observar(abertura, Some(&antes.unidade), bloco)
+    observar_com_regra(abertura, Some(&antes.unidade), tipo, bloco, exigir_gerado)
 }
 
 fn ler_detalhe<V: EnvioDoControle>(
     mut abertura: Abertura<'_, '_, V>,
+    tipo: TipoBloco,
     unidade: String,
     aberta: ListaAberta,
     controle: String,
     bloco: &str,
+    exigir_gerado: bool,
 ) -> anyhow::Result<Foto> {
-    let tipo = TipoBloco::Assinatura;
     let ListaAberta {
         tela,
         lista,
@@ -133,7 +227,10 @@ fn ler_detalhe<V: EnvioDoControle>(
         .iter()
         .find(|item| item.numero == bloco)
         .context("BlocoAusenteNaPagina")?;
-    ensure!(publicado.estado == EstadoDoBloco::Gerado, "BlocoNaoGerado");
+    ensure!(
+        !exigir_gerado || publicado.estado == EstadoDoBloco::Gerado,
+        "BlocoNaoGerado"
+    );
     let url = bloco::resolver_link(
         &tela.instalacao,
         &tela.url,
@@ -156,6 +253,7 @@ fn ler_detalhe<V: EnvioDoControle>(
     );
     Ok(Foto {
         instalacao: tela.instalacao,
+        tipo,
         unidade,
         detalhe,
         controle,

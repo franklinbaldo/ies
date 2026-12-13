@@ -182,15 +182,24 @@ impl ListaComLinks {
         url_da_tela: &str,
         numero: &str,
     ) -> Result<String, ErroBloco> {
+        self.url_de_alteracao_tipada(instalacao, url_da_tela, numero, TipoBloco::Assinatura)
+    }
+
+    pub(crate) fn url_de_alteracao_tipada(
+        &self,
+        instalacao: &Instalacao,
+        url_da_tela: &str,
+        numero: &str,
+        tipo: TipoBloco,
+    ) -> Result<String, ErroBloco> {
+        let acao = match tipo {
+            TipoBloco::Assinatura => AcaoDoSei::BlocoAssinaturaAlterar,
+            TipoBloco::Reuniao => AcaoDoSei::BlocoReuniaoAlterar,
+            TipoBloco::Interno => return Err(ErroBloco::LinkDeBlocosAusente),
+        };
         match self.links_do_bloco(numero)?.alteracao.as_slice() {
             [] => Err(ErroBloco::LinkDeBlocosAusente),
-            [href] => resolver_link(
-                instalacao,
-                url_da_tela,
-                href,
-                AcaoDoSei::BlocoAssinaturaAlterar,
-                Some(numero),
-            ),
+            [href] => resolver_link(instalacao, url_da_tela, href, acao, Some(numero)),
             _ => Err(ErroBloco::LinksDeBlocosRepetidos),
         }
     }
@@ -310,10 +319,15 @@ fn ler_linhas(
         if !href.contains("acao=rel_bloco_protocolo_listar") {
             return Err(ErroBloco::LinkDeBlocosNaoReconhecido);
         }
+        let acao_alt = if tipo == TipoBloco::Reuniao {
+            AcaoDoSei::BlocoReuniaoAlterar
+        } else {
+            AcaoDoSei::BlocoAssinaturaAlterar
+        };
         let alteracao = no
             .elementos("a")
             .filter_map(|a| a.atributo("href"))
-            .filter(|href| menciona_acao(href, AcaoDoSei::BlocoAssinaturaAlterar))
+            .filter(|href| menciona_acao(href, acao_alt))
             .map(str::to_owned)
             .collect();
         let disponibilizacao = no
