@@ -401,6 +401,35 @@ pub(super) fn estado(com_segundo: bool, modo: EstadoExtra) -> (Connection, Insta
                     ],
                 )
                 .unwrap();
+            iesei::blocos::guardar(
+                &mut banco,
+                &origem,
+                CENARIO,
+                &iesei::blocos::Pagina {
+                    tipo: iesei::blocos::Tipo::Assinatura,
+                    total: 1,
+                    faixa: Some((1, 1)),
+                    linhas: vec![iesei::blocos::Linha {
+                        numero: "2195".into(),
+                        estado: "Aberto".into(),
+                        descricao: "Bloco lote".into(),
+                    }],
+                },
+            )
+            .unwrap();
+            iesei::bloco_detalhe::guardar(
+                &mut banco,
+                &origem,
+                CENARIO,
+                &iesei::bloco_detalhe::Detalhe {
+                    numero: "2195".into(),
+                    tipo: iesei::blocos::Tipo::Assinatura,
+                    total: 0,
+                    faixa: None,
+                    itens: Vec::new(),
+                },
+            )
+            .unwrap();
         }
         EstadoExtra::Email(_) => iesei::andamentos::guardar(
             &banco,

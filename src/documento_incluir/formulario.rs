@@ -106,6 +106,7 @@ pub(super) fn gerar(
         ConteudoInicial::Modelo(modelo),
         crate::dominio::NivelDeCriacao::Publico,
         None,
+        None,
     )
 }
 
@@ -122,6 +123,7 @@ pub(super) fn gerar_com_opcoes(
     conteudo: ConteudoInicial<'_>,
     nivel: crate::dominio::NivelDeCriacao,
     hipotese_id: Option<&str>,
+    bloco: Option<&str>,
 ) -> Result<SubmissaoDerivada> {
     let dom = arvore(tela.html);
     let form = localizar_formulario(&dom, INCLUIR.formulario)?;
@@ -202,15 +204,32 @@ pub(super) fn gerar_com_opcoes(
     } else {
         true
     };
-    let opcionais: &[&str] = if inclui_hipotese {
-        &["selBloco", "selHipoteseLegal", "selGrauSigilo"]
+    let inclui_bloco = if let Some(b) = bloco {
+        ensure!(
+            !b.is_empty() && b != "null" && b.bytes().all(|c| c.is_ascii_digit()),
+            "Número de bloco inválido para inclusão"
+        );
+        let blocos = opcoes(form, "selBloco")?;
+        let encontrados: Vec<_> = blocos.iter().filter(|(id, _)| *id == b).collect();
+        let [(id_bloco, _)] = encontrados.as_slice() else {
+            anyhow::bail!("Bloco {b} ausente ou ambíguo nas opções de selBloco");
+        };
+        pares.push(("selBloco", *id_bloco));
+        false
     } else {
-        &["selBloco", "selGrauSigilo"]
+        true
     };
-    for nome in opcionais {
+    for (nome, verificar) in [
+        ("selBloco", inclui_bloco),
+        ("selHipoteseLegal", inclui_hipotese),
+        ("selGrauSigilo", true),
+    ] {
+        if !verificar {
+            continue;
+        }
         let mut listas = form
             .elementos("select")
-            .filter(|n| n.atributo("name") == Some(*nome));
+            .filter(|n| n.atributo("name") == Some(nome));
         if let Some(lista) = listas.next() {
             ensure!(
                 listas.next().is_none(),
@@ -237,4 +256,81 @@ pub(super) fn gerar_com_opcoes(
         Some(unidade),
         &pares,
     )?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dominio::NivelDeCriacao;
+    use crate::formulario_web::CodificacaoDaTela;
+    use crate::tela_html::HtmlServido;
+
+    #[test]
+    fn gerar_com_bloco_seleciona_e_recusa_bloco_ausente() {
+        let inst = Instalacao::interpretar("https://sei.exemplo.gov.br/sei").unwrap();
+        let html = HtmlServido::de_teste(
+            r#"<form id="frmDocumentoGeracaoMultiplo" method="post" action="controlador.php?acao=documento_gerar_multiplo&amp;infra_hash=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">
+            <button type="submit" name="sbmGerar" value="Salvar">Salvar</button>
+            <input type="hidden" name="hdnProcedimentos" value="">
+            <select name="selProcedimentos" multiple>
+              <option value="1">00001.000001/2026-01</option>
+              <option value="2">00001.000002/2026-02</option>
+            </select>
+            <select name="selSerie"><option value="10">Despacho</option></select>
+            <select name="selBloco">
+              <option value="null" selected></option>
+              <option value="2195">2195 - Assinatura</option>
+            </select>
+            <input type="radio" name="rdoTextoInicial" value="D" checked>
+            <input type="text" name="txtProtocoloDocumentoTextoBase" value="">
+            <input type="radio" name="rdoNivelAcesso" value="0">
+            </form>"#,
+        );
+        let tela = TelaServida {
+            url: "https://sei.exemplo.gov.br/sei/controlador.php?acao=documento_gerar_multiplo",
+            html: &html,
+            codificacao: CodificacaoDaTela::Utf8,
+        };
+        let alvos = [
+            Alvo {
+                id: "1".into(),
+                nup: crate::processo::NumeroProcesso::novo("00001.000001/2026-01").unwrap(),
+                trabalho: None,
+            },
+            Alvo {
+                id: "2".into(),
+                nup: crate::processo::NumeroProcesso::novo("00001.000002/2026-02").unwrap(),
+                trabalho: None,
+            },
+        ];
+        let modelo = crate::documento::NumeroDocumento::novo("0001234").unwrap();
+        let sub = gerar_com_opcoes(
+            &inst,
+            &tela,
+            "U-A",
+            &alvos,
+            "Despacho",
+            ConteudoInicial::Modelo(&modelo),
+            NivelDeCriacao::Publico,
+            None,
+            Some("2195"),
+        )
+        .unwrap();
+        let corpo = std::str::from_utf8(sub.corpo()).unwrap();
+        assert!(corpo.contains("selBloco=2195"));
+
+        let err = gerar_com_opcoes(
+            &inst,
+            &tela,
+            "U-A",
+            &alvos,
+            "Despacho",
+            ConteudoInicial::Modelo(&modelo),
+            NivelDeCriacao::Publico,
+            None,
+            Some("9999"),
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("Bloco 9999"));
+    }
 }

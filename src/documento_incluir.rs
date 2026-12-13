@@ -283,6 +283,7 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
                 conteudo,
                 args.nivel,
                 hipotese_id.as_deref(),
+                args.bloco.as_deref(),
             )?;
             let mut incluidos = Vec::new();
             if args.confirmar {
@@ -358,6 +359,7 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
                     "texto_padrao": tp_resolvido.as_ref().map(|t| &t.nome),
                     "nivel": args.nivel,
                     "hipotese_legal": hipotese_id,
+                    "bloco": args.bloco,
                     "documentos": incluidos,
                     "requisicoes": rede.feitas(),
                 });
@@ -373,6 +375,7 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
                         tp_resolvido.as_ref().map(|t| t.nome.as_str()),
                         args.nivel,
                         hipotese_id.as_deref(),
+                        args.bloco.as_deref(),
                         &args.processos,
                         &incluidos,
                         args.confirmar,

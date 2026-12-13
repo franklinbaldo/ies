@@ -236,3 +236,62 @@ fn cli_inclui_documento_com_texto_padrao_e_nivel_restrito() {
         1
     );
 }
+
+#[test]
+fn cli_inclui_documento_em_bloco_e_recusa_bloco_ausente() {
+    let (recusado, trilha_recusa) = apoio::executar_incluir_multiplo(
+        false,
+        &[
+            "--json",
+            "documento",
+            "incluir",
+            "--processo",
+            NUP_A,
+            "--processo",
+            NUP_B,
+            "--tipo",
+            "Despacho",
+            "--modelo",
+            DOC_A,
+            "--bloco",
+            "9999",
+        ],
+    );
+    assert_ne!(recusado.status.code(), Some(0));
+    assert!(
+        !trilha_recusa
+            .iter()
+            .any(|p| p == "POST documento_gerar_multiplo geração"),
+        "não deve enviar geração para bloco ausente: {trilha_recusa:?}"
+    );
+
+    let (saida, trilha) = apoio::executar_incluir_multiplo(
+        true,
+        &[
+            "--json",
+            "documento",
+            "incluir",
+            "--processo",
+            NUP_A,
+            "--processo",
+            NUP_B,
+            "--tipo",
+            "Despacho",
+            "--modelo",
+            DOC_A,
+            "--bloco",
+            "2195",
+            "--confirmar",
+        ],
+    );
+    assert_eq!(
+        saida.status.code(),
+        Some(0),
+        "stderr={} trilha={trilha:?}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    let valor = json(&saida);
+    assert_eq!(valor["estado"], "confirmado");
+    assert_eq!(valor["bloco"], "2195");
+    assert_eq!(valor["documentos"].as_array().unwrap().len(), 2);
+}

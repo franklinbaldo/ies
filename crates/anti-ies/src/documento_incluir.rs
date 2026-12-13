@@ -87,7 +87,12 @@ fn selecionados<'a>(
     Ok(alvos)
 }
 
-fn tela(alvos: &[(&str, &str)], series: &[Tipo], tem_textos_padrao: bool) -> Resposta {
+fn tela(
+    alvos: &[(&str, &str)],
+    series: &[Tipo],
+    blocos: &[iesei::blocos::Linha],
+    tem_textos_padrao: bool,
+) -> Resposta {
     let action = escapar(&endereco("documento_gerar_multiplo"));
     let hash = crate::protocolo_sintetico::INFRA_HASH;
     let mut html = format!(
@@ -115,6 +120,19 @@ fn tela(alvos: &[(&str, &str)], series: &[Tipo], tem_textos_padrao: bool) -> Res
             escapar(&serie.nome)
         )
         .expect("formatação String");
+    }
+    html.push_str(
+        "</select><select name='selBloco' id='selBloco'><option value='null' selected></option>",
+    );
+    for bloco in blocos {
+        let num = escapar(&bloco.numero);
+        let desc = escapar(&bloco.descricao);
+        if desc.is_empty() {
+            write!(html, "<option value='{num}'>{num}</option>").expect("formatação String");
+        } else {
+            write!(html, "<option value='{num}'>{num} - {desc}</option>")
+                .expect("formatação String");
+        }
     }
     html.push_str(
         "</select><input type='radio' name='rdoTextoInicial' value='D' checked>\
@@ -207,8 +225,19 @@ fn gerar(
         }
         ids.push(id);
     }
+    let bloco_alvo = campo_formulario_unico(corpo, "selBloco")
+        .filter(|valor| !valor.is_empty() && valor != "null");
+    if let Some(ref numero) = bloco_alvo {
+        let existe = iesei::blocos::ler(banco, origem, cenario, iesei::blocos::Tipo::Assinatura)
+            .ok()
+            .flatten()
+            .is_some_and(|p| p.linhas.iter().any(|l| l.numero == *numero));
+        if !existe {
+            return Err(Estado::DadosInsuficientes);
+        }
+    }
     let hipotese_ref = hipotese.as_ref().map(|(id, nome)| (id.as_str(), *nome));
-    documentos_simulados::criar_multiplo_opcoes(
+    let gerados = documentos_simulados::criar_multiplo_opcoes(
         banco,
         origem,
         cenario,
@@ -220,6 +249,33 @@ fn gerar(
         hipotese_ref,
     )
     .map_err(|e| crate::documentos::erros_de_modelo(&e).estado)?;
+    if let Some(numero_bloco) = bloco_alvo {
+        for doc in gerados {
+            let doc_id = doc.id.to_string();
+            let Some(reg) = iesei::documento_versoes::ler(banco, origem, cenario, &doc_id)
+                .map_err(|_| Estado::DadosInsuficientes)?
+            else {
+                return Err(Estado::DadosInsuficientes);
+            };
+            let item = iesei::bloco_detalhe::Item {
+                processo: reg.numero_processo,
+                documento: Some(reg.numero),
+                tipo: Some(reg.tipo),
+                anotacoes: String::new(),
+            };
+            if !iesei::bloco_detalhe::incluir_documento(
+                banco,
+                origem,
+                cenario,
+                &numero_bloco,
+                &item,
+            )
+            .map_err(|_| Estado::DadosInsuficientes)?
+            {
+                return Err(Estado::DadosInsuficientes);
+            }
+        }
+    }
     Ok(Resposta::redirecionar(format!(
         "controlador.php?acao=procedimento_controlar&infra_hash={}",
         crate::protocolo_sintetico::INFRA_HASH
@@ -253,9 +309,16 @@ pub(crate) fn responder(
                     controle.unidade.as_str(),
                 )
                 .is_ok_and(|ts| !ts.is_empty());
+                let blocos =
+                    iesei::blocos::ler(banco, origem, cenario, iesei::blocos::Tipo::Assinatura)
+                        .ok()
+                        .flatten()
+                        .map(|p| p.linhas)
+                        .unwrap_or_default();
                 Ok(tela(
                     &alvos,
                     &catalogo(banco, origem, cenario, &alvos)?,
+                    &blocos,
                     tem_tp,
                 ))
             }

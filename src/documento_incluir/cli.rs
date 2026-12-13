@@ -27,6 +27,9 @@ pub(crate) struct ArgsIncluirDocumento {
     /// ID#NOME exatos da hipótese legal observada, apenas com `--nivel restrito`.
     #[arg(long, value_name = "ID#NOME", value_parser = crate::processo_criar_cli::hipotese_legal)]
     pub(super) hipotese_legal: Option<String>,
+    /// Número do bloco de assinatura oferecido em `selBloco` para incluir os documentos gerados.
+    #[arg(long, value_parser = clap::builder::NonEmptyStringValueParser::new())]
+    pub(super) bloco: Option<String>,
     #[arg(long)]
     pub(super) confirmar: bool,
 }
@@ -83,6 +86,7 @@ pub(super) fn recibo_humano_com_opcoes(
     texto_padrao: Option<&str>,
     nivel: crate::dominio::NivelDeCriacao,
     hipotese: Option<&str>,
+    bloco: Option<&str>,
     processos: &[NumeroProcesso],
     incluidos: &[Incluido],
     confirmar: bool,
@@ -98,6 +102,9 @@ pub(super) fn recibo_humano_com_opcoes(
     let mut acesso = format!("acesso: {}", nivel.como_texto());
     if let Some(h) = hipotese {
         acesso.push_str(&format!(" ({h})"));
+    }
+    if let Some(b) = bloco {
+        acesso.push_str(&format!("; bloco: {b}"));
     }
     let mut linhas = vec![
         format!(
@@ -137,6 +144,7 @@ mod tests {
             None,
             crate::dominio::NivelDeCriacao::Publico,
             None,
+            None,
             &processos,
             &[],
             false,
@@ -166,6 +174,7 @@ mod tests {
             None,
             crate::dominio::NivelDeCriacao::Publico,
             None,
+            None,
             &processos,
             &incluidos,
             true,
@@ -189,10 +198,13 @@ mod tests {
             Some("Modelo Teste"),
             crate::dominio::NivelDeCriacao::Restrito,
             Some("31"),
+            Some("2195"),
             &processos,
             &[],
             false,
         );
-        assert!(previa.contains("texto padrão: \"Modelo Teste\"; acesso: restrito (31)"));
+        assert!(
+            previa.contains("texto padrão: \"Modelo Teste\"; acesso: restrito (31); bloco: 2195")
+        );
     }
 }
