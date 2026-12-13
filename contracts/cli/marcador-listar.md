@@ -4,14 +4,18 @@ title: Catálogo de marcadores da unidade
 description: Leitura da página publicada de marcadores da unidade por GET, distinta da atribuição ao processo
 ---
 
-# `ies marcador listar [--inativos]` (#880)
+# `ies marcador listar [--inativos] [--pagina N | --todas]` (#880)
 
-Lê a página de catálogo publicada pelo menu da unidade ativa.
+Lê o catálogo publicado pelo menu da unidade ativa.
 Ativos por padrão; `--inativos` seleciona inativos na página mista ou
 na vista S/N solicitada. Quando a vista persistente é oposta, usa o
 formulário publicado para trocar temporariamente o filtro e restaurá-lo.
-Não percorre outras páginas nem cria, altera, desativa, reativa, exclui
-ou aplica marcadores.
+Sem alcance explícito, devolve a página exibida; com `--pagina N`, abre a página
+pedida (tratando listas de página única sem `hdnInfraPaginaAtual`); com
+`--todas`, percorre todas as páginas sequencialmente e restaura a posição
+inicial antes de devolver o filtro S/N ao estado anterior. Não cria, altera,
+desativa, reativa, exclui ou aplica marcadores. Validado ao vivo em 2026-12-13
+em `pen1`..`pen4`, `ufrj` e `go` (`unb` `NOT_RUN`).
 
 - JSON: unidade, origem, requisições, total_declarado, total_observado,
   estado solicitado, faixa_observada (omitida quando vazio comprovado) e itens.

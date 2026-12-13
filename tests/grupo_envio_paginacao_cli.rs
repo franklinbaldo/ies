@@ -147,15 +147,15 @@ fn pagina(indice: usize) -> String {
         "<html><body><a id='lnkInfraUnidade'>TESTE</a>\
          <form id='frmGrupoUnidadeLista' method='post' \
          action='controlador.php?acao=grupo_unidade_listar&amp;infra_sistema=100000100&amp;infra_unidade_atual=110000001&amp;infra_hash={hash}'>\
-         <input type='hidden' name='hdnInfraPaginaAtual' value='{indice}'>\
-         <select id='selInfraPaginacaoSuperior' name='selInfraPaginacaoSuperior'>\
+         <input type='hidden' id='hdnInfraPaginaAtual' name='hdnInfraPaginaAtual' value='{indice}'>\
+         <select id='selInfraPaginacaoSuperior' name='selInfraPaginacaoSuperior' onchange=\"infraAcaoPaginar('=',this.value,'Infra',null);\">\
          <option value='0'{selecionado_0}>1</option><option value='1'{selecionado_1}>2</option></select>\
          <table><caption>Grupos de Envio (2 registros - {pos} a {pos}):</caption>\
          <tr><th></th><th>Nome</th><th>Descrição</th><th>Ações</th></tr>\
          <tr><td><input type='checkbox' value='{id}'></td><td>Mesmo</td>\
          <td>Descrição {id}</td><td><a href='controlador.php?acao=grupo_unidade_consultar&amp;id_grupo_unidade={id}&amp;infra_sistema=100000100&amp;infra_unidade_atual=110000001&amp;infra_hash={hash}'>Consultar</a></td></tr>\
          </table>\
-         <select id='selInfraPaginacaoInferior' name='selInfraPaginacaoInferior'>\
+         <select id='selInfraPaginacaoInferior' name='selInfraPaginacaoInferior' onchange=\"infraAcaoPaginar('=',this.value,'Infra',null);\">\
          <option value='0'{selecionado_0}>1</option><option value='1'{selecionado_1}>2</option></select>\
          </form></body></html>"
     )
@@ -185,18 +185,23 @@ fn conferir_pagina(saida: &Output, pos: usize, id: &str, requisicoes: usize) {
     );
 }
 
-fn conferir_post_paginacao(texto: &str) {
+fn conferir_post_paginacao(texto: &str) -> usize {
     let (_, corpo) = texto.split_once("\r\n\r\n").unwrap();
-    let mut campos: Vec<_> = corpo.split('&').collect();
-    campos.sort_unstable();
-    assert_eq!(
-        campos,
-        [
-            "hdnInfraPaginaAtual=0",
-            "selInfraPaginacaoInferior=0",
-            "selInfraPaginacaoSuperior=0",
-        ]
-    );
+    let mut destino = None;
+    let mut sup = None;
+    let mut inf = None;
+    for par in corpo.split('&') {
+        match par.split_once('=') {
+            Some(("hdnInfraPaginaAtual", v)) => destino = v.parse::<usize>().ok(),
+            Some(("selInfraPaginacaoSuperior", v)) => sup = v.parse::<usize>().ok(),
+            Some(("selInfraPaginacaoInferior", v)) => inf = v.parse::<usize>().ok(),
+            other => panic!("campo de paginacao inesperado: {other:?}"),
+        }
+    }
+    assert!(sup == inf && sup.is_some_and(|v| v <= 1), "{corpo}");
+    let pagina = destino.expect("hdnInfraPaginaAtual ausente ou invalido");
+    assert!(pagina <= 1, "{corpo}");
+    pagina
 }
 
 #[test]
@@ -231,8 +236,7 @@ fn pagina_observada_opt_in_e_estado_lembrado_sem_restaurar() {
                 ),
                 "GET grupo_unidade_listar" => pagina(indice),
                 "POST grupo_unidade_listar" => {
-                    conferir_post_paginacao(texto);
-                    indice = 0;
+                    indice = conferir_post_paginacao(texto);
                     pagina(indice)
                 }
                 "GET grupo_unidade_consultar" => {
@@ -295,9 +299,10 @@ fn pagina_observada_opt_in_e_estado_lembrado_sem_restaurar() {
     let observada = executar(&["listar"]);
     let mesma = executar(&["listar", "--pagina", "2"]);
     let fora = executar(&["listar", "--pagina", "3"]);
-    let oculto = executar(&["obter", "004"]);
+    let ausente = executar(&["obter", "999"]);
     let primeira = executar(&["listar", "--pagina", "1"]);
     let lembrada = executar(&["listar"]);
+    let todas = executar(&["listar", "--todas"]);
     let grupo = executar(&["obter", "004"]);
     let recuperado = executar(&["obter", "004"]);
     let direto_novo = executar(&["obter", "004"]);
@@ -308,9 +313,25 @@ fn pagina_observada_opt_in_e_estado_lembrado_sem_restaurar() {
     conferir_pagina(&observada, 2, "6", 2);
     conferir_pagina(&mesma, 2, "6", 1);
     falha(&fora, "PaginaNaoOferecida");
-    falha(&oculto, "GrupoNaoEncontradoNaPagina");
+    falha(&ausente, "GrupoNaoEncontradoNaPagina");
     conferir_pagina(&primeira, 1, "004", 2);
     conferir_pagina(&lembrada, 1, "004", 1);
+    assert_eq!(todas.status.code(), Some(0), "{todas:?}");
+    let json_todas: serde_json::Value = serde_json::from_slice(&todas.stdout).unwrap();
+    assert_eq!(
+        json_todas,
+        serde_json::json!({
+            "unidade": "TESTE",
+            "origem": "web",
+            "requisicoes": 3,
+            "total_declarado": 2,
+            "faixa_observada": {"inicio": 1, "fim": 2},
+            "itens": [
+                {"id": "004", "nome": "Mesmo", "descricao": "Descrição 004"},
+                {"id": "6", "nome": "Mesmo", "descricao": "Descrição 6"}
+            ]
+        })
+    );
     assert_eq!(grupo.status.code(), Some(0));
     let json: serde_json::Value = serde_json::from_slice(&grupo.stdout).unwrap();
     assert_eq!(json["grupo"]["id"], "004");
@@ -333,9 +354,14 @@ fn pagina_observada_opt_in_e_estado_lembrado_sem_restaurar() {
         "GET grupo_unidade_listar",
         "GET grupo_unidade_listar",
         "GET grupo_unidade_listar",
+        "POST grupo_unidade_listar",
+        "POST grupo_unidade_listar",
         "GET grupo_unidade_listar",
         "POST grupo_unidade_listar",
         "GET grupo_unidade_listar",
+        "GET grupo_unidade_listar",
+        "POST grupo_unidade_listar",
+        "POST grupo_unidade_listar",
         "GET grupo_unidade_consultar",
         "GET grupo_unidade_consultar",
         "GET grupo_unidade_listar",

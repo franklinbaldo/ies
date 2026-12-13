@@ -212,7 +212,7 @@ fn pagina_unica_sem_paginador_nem_hdn_aceita_todas_e_pagina_1_e_recusa_pagina_2(
             mime: "text/html; charset=utf-8".into(),
             html: html.clone(),
         },
-        leg.clone(),
+        leg,
         it.clone(),
         ler_fake,
         |_, _| -> Result<RespostaDoPost<Cursor<Vec<u8>>>, FalhaTransporte> {
@@ -235,7 +235,7 @@ fn pagina_unica_sem_paginador_nem_hdn_aceita_todas_e_pagina_1_e_recusa_pagina_2(
             mime: "text/html; charset=utf-8".into(),
             html: html.clone(),
         },
-        leg.clone(),
+        leg,
         it.clone(),
         ler_fake,
         |_, _| -> Result<RespostaDoPost<Cursor<Vec<u8>>>, FalhaTransporte> {

@@ -51,9 +51,11 @@ fn ler_selecao_alcance(
                     instalacao,
                     sessao.cookie(),
                     unidade,
-                    url,
-                    atual,
-                    mime_atual,
+                    crate::visao_do_controle::TelaAtual {
+                        url: url.to_owned(),
+                        mime: mime_atual.to_owned(),
+                        html: atual,
+                    },
                     estado,
                     alcance,
                 )
@@ -61,13 +63,20 @@ fn ler_selecao_alcance(
         )
         .map_err(FalhaLeitura::TrocaDeVista);
     }
+    if alcance == crate::paginacao_infra::AlcanceDaLista::Padrao {
+        let sel =
+            confirmacao::ler_selecao_ou_vazia_sn(&html, estado).map_err(FalhaLeitura::Catalogo)?;
+        return Ok((sel, 0));
+    }
     super::paginacao::ler_alcance_sn(
         instalacao,
         sessao.cookie(),
         unidade,
-        url,
-        html,
-        mime,
+        crate::visao_do_controle::TelaAtual {
+            url: url.to_owned(),
+            mime: mime.to_owned(),
+            html,
+        },
         estado,
         alcance,
     )

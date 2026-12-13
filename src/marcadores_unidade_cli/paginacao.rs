@@ -67,14 +67,12 @@ pub(super) fn ler_alcance_sn_via<V: EnvioDoControle>(
     instalacao: &Instalacao,
     cookie: &CookieDaSessao,
     unidade: &str,
-    url: &str,
-    html: HtmlServido,
-    mime: &str,
+    tela: TelaAtual,
     estado: Estado,
     alcance: AlcanceDaLista,
     envio: &mut V,
 ) -> anyhow::Result<(Selecao, u8)> {
-    let inicial = confirmacao::ler_selecao_ou_vazia_sn(&html, estado)?;
+    let inicial = confirmacao::ler_selecao_ou_vazia_sn(&tela.html, estado)?;
     if alcance == AlcanceDaLista::Padrao {
         return Ok((inicial, 0));
     }
@@ -90,9 +88,9 @@ pub(super) fn ler_alcance_sn_via<V: EnvioDoControle>(
         unidade,
         alcance,
         TelaPaginavel {
-            url: url.to_owned(),
-            mime: mime.to_owned(),
-            html,
+            url: tela.url,
+            mime: tela.mime,
+            html: tela.html,
         },
         legenda,
         inicial.itens,
@@ -162,15 +160,13 @@ pub(super) fn ler_alcance_sn(
     instalacao: &Instalacao,
     cookie: &CookieDaSessao,
     unidade: &str,
-    url: &str,
-    html: HtmlServido,
-    mime: &str,
+    tela: TelaAtual,
     estado: Estado,
     alcance: AlcanceDaLista,
 ) -> anyhow::Result<(Selecao, u8)> {
     let mut envio = crate::visao_do_controle::EnvioHttps;
     ler_alcance_sn_via(
-        instalacao, cookie, unidade, url, html, mime, estado, alcance, &mut envio,
+        instalacao, cookie, unidade, tela, estado, alcance, &mut envio,
     )
 }
 
@@ -235,9 +231,11 @@ pub(super) fn consultar_todas_oposta(
                 instalacao,
                 sessao.cookie(),
                 unidade,
-                url,
-                atual,
-                mime_atual,
+                TelaAtual {
+                    url: url.to_owned(),
+                    mime: mime_atual.to_owned(),
+                    html: atual,
+                },
                 estado,
                 AlcanceDaLista::Todas,
             )
@@ -347,9 +345,11 @@ mod tests {
             &instalacao,
             &cookie,
             "U-A",
-            &url_lista(),
-            p2,
-            "text/html; charset=utf-8",
+            TelaAtual {
+                url: url_lista(),
+                mime: "text/html; charset=utf-8".into(),
+                html: p2,
+            },
             Estado::Inativo,
             AlcanceDaLista::Pagina(2),
             &mut envio,
@@ -375,9 +375,11 @@ mod tests {
             &instalacao,
             &cookie,
             "U-A",
-            &url_lista(),
-            p1,
-            "text/html; charset=utf-8",
+            TelaAtual {
+                url: url_lista(),
+                mime: "text/html; charset=utf-8".into(),
+                html: p1,
+            },
             Estado::Ativo,
             AlcanceDaLista::Todas,
             &mut envio_todas,

@@ -10,17 +10,20 @@ Validado ao vivo nas 6 instalações públicas alcançáveis de treinamento
 (`pen1`..`pen4`, `ufrj`, `go`) e promovido para produção.
 
 Laços de segurança:
-- A lista integral (`misto` na bancada ou vista `S`/`N` no SEI real)
-  identifica unidade, ID, nome e estado. A prévia não envia POST.
+- A lista integral (`misto` na bancada ou vista `S`/`N` no SEI real,
+  percorrendo todas as páginas quando paginado) identifica unidade, ID, nome e
+  estado. A prévia não envia POST.
 - No SEI real, alterna para a vista do estado atual quando em `S/N`,
-  confere a oferta inline `acaoExcluir` na linha exata de `frmMarcadorLista`
-  e submete um único POST com `hdnInfraItemId=ID`. Na bancada sintética,
-  usa o formulário de detalhe. Identidade ausente é recusa.
+  posiciona na página do alvo e confere a oferta inline `acaoExcluir` na
+  linha exata de `frmMarcadorLista`, submetendo um único POST com
+  `hdnInfraItemId=ID`. Na bancada sintética, usa o formulário de detalhe.
+  Identidade ausente é recusa.
 - Um POST seguido de GET independente comprova o desaparecimento apenas
   do ID solicitado (tratando vista `S/N` vazia quando `hdnInfraNroItens="0"`)
   e consulta também a vista oposta em `S/N`, restaurando a vista inicial.
   Retorno 302 sozinho não comprova efeito; falha após tentativa não emite
-  recibo nem repete POST.
+  recibo nem repete POST. (Marcadores já vinculados a processos no histórico do
+  SEI têm exclusão recusada pelo próprio SEI; use `desativar`).
 - JSON: unidade, id, nome, estado_anterior, previa, excluido, requisicoes.
 
 ## Conferir uma confirmação incerta
