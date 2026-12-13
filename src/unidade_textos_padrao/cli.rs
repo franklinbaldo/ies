@@ -30,7 +30,7 @@ enum TextoPadraoAcao {
 pub(crate) fn executar(cli: &Cli, args: &TextoPadraoArgs) -> anyhow::Result<()> {
     let unidade = cli.unidade.as_deref();
     match &args.acao {
-        TextoPadraoAcao::Alterar(args) => super::criacao::alterar(unidade, cli.json, args),
+        TextoPadraoAcao::Alterar(args) => super::alteracao::executar(unidade, cli.json, args),
         TextoPadraoAcao::Criar(args) => super::criacao::executar(unidade, cli.json, args),
         TextoPadraoAcao::Excluir { id, confirmar } => {
             super::exclusao::executar(unidade, cli.json, id, *confirmar)

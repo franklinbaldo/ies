@@ -21,7 +21,7 @@ pub(crate) fn executar_com_fase<T>(
         divergencia,
         confirmar_envio,
         None,
-        false,
+        None,
         Forma::UnB,
         rodar,
     )
@@ -36,7 +36,7 @@ pub(crate) fn executar_noop<T>(
         None,
         false,
         Some(descricao_bruta),
-        false,
+        None,
         Forma::UnB,
         rodar,
     )
@@ -45,11 +45,33 @@ pub(crate) fn executar_noop<T>(
 pub(crate) fn executar_alteracao<T>(
     rodar: impl FnOnce(&BancadaCli<'_>, &Mutex<Vec<String>>) -> T,
 ) -> (T, Vec<String>, EstadoFinal) {
-    executar_com_semente(None, None, false, Some("\nA  B\n"), true, Forma::UnB, rodar)
+    executar_com_semente(
+        None,
+        None,
+        false,
+        Some("\nA  B\n"),
+        Some(true),
+        Forma::UnB,
+        rodar,
+    )
+}
+
+pub(crate) fn executar_substituicao_membros<T>(
+    rodar: impl FnOnce(&BancadaCli<'_>, &Mutex<Vec<String>>) -> T,
+) -> (T, Vec<String>, EstadoFinal) {
+    executar_com_semente(
+        None,
+        None,
+        false,
+        Some("\nA  B\n"),
+        Some(false),
+        Forma::UnB,
+        rodar,
+    )
 }
 
 pub(crate) fn executar_lupa_go<T>(
     rodar: impl FnOnce(&BancadaCli<'_>, &Mutex<Vec<String>>) -> T,
 ) -> (T, Vec<String>, EstadoFinal) {
-    executar_com_semente(None, None, false, None, false, Forma::Go, rodar)
+    executar_com_semente(None, None, false, None, None, Forma::Go, rodar)
 }

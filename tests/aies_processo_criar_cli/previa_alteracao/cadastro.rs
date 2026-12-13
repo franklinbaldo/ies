@@ -19,13 +19,13 @@ mod assuntos;
 #[path = "cadastro/nivel.rs"]
 mod nivel;
 
-const SENTINELA: &str = "00000.000002/2026-01";
+pub(super) const SENTINELA: &str = "00000.000002/2026-01";
 const OBS_BRUTA: &str = "\r\nLinha A\r\nLinha B &amp; <C> + %";
 const OBS_LIDA: &str = "\nLinha A\nLinha B &amp; <C> + %";
 const NOME: &str = "Entidade & <A> + %";
 const DISTINTA: &str = "Entidade distinta";
 
-fn banco_com_cadastro() -> (Connection, Instalacao) {
+pub(super) fn banco_com_cadastro() -> (Connection, Instalacao) {
     let (banco, instalacao) = banco_com_catalogo_modificado();
     banco
         .execute(
@@ -52,14 +52,14 @@ fn banco_com_cadastro() -> (Connection, Instalacao) {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-struct Cadastro {
+pub(super) struct Cadastro {
     anterior: EstadoDoCadastro,
     total_changes: i64,
     observacoes: Vec<(String, String)>,
     interessados: Vec<(String, i64, String, String)>,
 }
 
-fn fotografar(banco: &Connection, instalacao: &Instalacao) -> Cadastro {
+pub(super) fn fotografar(banco: &Connection, instalacao: &Instalacao) -> Cadastro {
     let mut observacoes = banco
         .prepare("SELECT id_procedimento, observacoes FROM processo_criado ORDER BY id")
         .unwrap();
@@ -301,11 +301,19 @@ fn html_direto_preserva_ids_lexicais_homonimos_e_textarea() {
 }
 
 #[test]
-fn post_direto_aceita_dois_textos_e_recusa_mudar_interessados_junto() {
+fn post_direto_aceita_composto_e_recusa_assuntos_vazios() {
     const CORPO: &str = concat!(
         "hdnIdProcedimento=91&hdnProtocoloFormatado=00000.000001%2F2026-01",
         "&hdnIdTipoProcedimento=12&selTipoProcedimento=12&hdnFlagProcedimentoCadastro=2",
         "&hdnAssuntos=21%C2%B1000.01+-+Assunto+de+Ensaio",
+        "&hdnInteressadosProcedimento=&txaObservacoes=&rdoNivelAcesso=0",
+        "&selHipoteseLegal=null&hdnSinIndividual=N&hdnDtaGeracao=01%2F01%2F2026",
+        "&txtDescricao=Nova+descricao"
+    );
+    const CORPO_SEM_ASSUNTOS: &str = concat!(
+        "hdnIdProcedimento=91&hdnProtocoloFormatado=00000.000001%2F2026-01",
+        "&hdnIdTipoProcedimento=12&selTipoProcedimento=12&hdnFlagProcedimentoCadastro=2",
+        "&hdnAssuntos=",
         "&hdnInteressadosProcedimento=&txaObservacoes=&rdoNivelAcesso=0",
         "&selHipoteseLegal=null&hdnSinIndividual=N&hdnDtaGeracao=01%2F01%2F2026",
         "&txtDescricao=Nova+descricao"
@@ -332,21 +340,25 @@ fn post_direto_aceita_dois_textos_e_recusa_mudar_interessados_junto() {
         }
         let mut antes = fotografar(&banco, &instalacao);
         let resposta = pedido_direto(&banco, &instalacao, "POST", CORPO);
-        let esperado = if interessado {
-            "HTTP/1.1 400 "
-        } else {
-            assert_eq!(antes.anterior.processos[0].2, ANTERIOR);
-            "Nova descricao".clone_into(&mut antes.anterior.processos[0].2);
-            antes.observacoes[0].1.clear();
-            antes.total_changes += 1;
-            "HTTP/1.1 302 "
-        };
+        assert_eq!(antes.anterior.processos[0].2, ANTERIOR);
+        "Nova descricao".clone_into(&mut antes.anterior.processos[0].2);
+        antes.observacoes[0].1.clear();
+        antes.interessados.retain(|(id, _, _, _)| id != "91");
+        let depois = fotografar(&banco, &instalacao);
+        assert!(depois.total_changes > antes.total_changes);
+        antes.total_changes = depois.total_changes;
         assert!(
-            resposta.starts_with(esperado),
-            "perfil {observacao}/{interessado}"
+            resposta.starts_with("HTTP/1.1 302 "),
+            "perfil {observacao}/{interessado}: {resposta}"
         );
-        assert_eq!(antes, fotografar(&banco, &instalacao));
+        assert_eq!(antes, depois);
     }
+
+    let (banco, instalacao) = banco_com_cadastro();
+    let antes = fotografar(&banco, &instalacao);
+    let resposta = pedido_direto(&banco, &instalacao, "POST", CORPO_SEM_ASSUNTOS);
+    assert!(resposta.starts_with("HTTP/1.1 400 "), "{resposta}");
+    assert_eq!(antes, fotografar(&banco, &instalacao));
 }
 
 #[test]

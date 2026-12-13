@@ -78,7 +78,7 @@ legado do Todos faz parte do contrato público por pressuposição.
   documentos: GET + GET + POST; `--pagina N` acrescenta um POST)
 - `ies unidade listar-processos [--pagina N]` (visão detalhada com colunas;
   a sessão fica na D, sem restaurar; decisões do proprietário, 02/11/2026)
-- `ies unidade recebidos [--pagina N]` e `ies unidade gerados [--pagina N]`
+- `ies unidade recebidos [--pagina N|--todas]` e `ies unidade gerados [--pagina N|--todas]`
   (uma lista; decisão do proprietário, 02/11/2026)
 - [`ies unidade estatisticas --de AAAA-MM-DD --ate AAAA-MM-DD`](cli/unidade-estatisticas.md)
 - `ies unidade acervo --em AAAA-MM-DD [--saida ARQUIVO]` (acervo histórico
@@ -206,61 +206,23 @@ Veja o [contrato de configuração local](cli/setup.md) para os caminhos exigido
 - [unidade.trocar](cli/unidade-trocar.md): troca da unidade da sessão; prévia
   sem POST, escrita não confirmada sai com 1; vale para todos os agentes da sessão.
 - [indice.caminho](cli/indice-caminho.md): descoberta local do SQLite, sem rede.
-- [sessao.login](cli/sessao-login.md): `ies login`, credenciais em arquivo
-  `0600` (sem `senha=`, a senha vem do [cofre](cli/credenciais.md)), um GET de conferência da sessão gravada, redirecionamentos só no
-  host da instalação e gravação atômica por geração, sob lock.
+- [sessao.login](cli/sessao-login.md): `ies login`, credenciais `0600` (senha no [cofre](cli/credenciais.md)), GET de conferência, redirects só no host e gravação atômica sob lock.
 
-Os comandos `ies unidade listar-processos`, `recebidos`, `gerados` e
-`colunas` têm **leitura HTTP restrita da caixa Web**, com sessão já existente
-(gravada por `ies login` ou à mão) e origem HTTPS explicitamente autorizada.
-Sessão vencida é falha tipada; com o arquivo
-de credenciais do `ies login`, a leitura reloga **uma vez** e recomeça
-([relogin único nas leituras](cli/sessao-login.md#relogin-único-nas-leituras)).
-Não fazem escrita; a única escrita é `colunas --definir … --confirmar`, que
-nunca reloga. Os POSTs previstos são os de `--pagina N` (abaixo)
-e os da **troca de visão** R↔D, sem volta: a sessão fica na visão que o
-comando precisou ([visão detalhada](cli/unidade-listar-processos-visao-detalhada.md)).
-Sem esses insumos, a falha é o erro tipado da configuração ou da sessão
-(por exemplo `UrlDoControleIlegivel(Ausente)`), saída 1, sem rede.
+Os comandos `ies unidade listar-processos`, `recebidos`, `gerados` e `colunas` fazem **leitura HTTP restrita da caixa Web** com sessão existente e origem HTTPS autorizada. Sessão vencida é falha tipada; com credenciais do `ies login`, a leitura reloga **uma vez** e recomeça ([relogin único](cli/sessao-login.md#relogin-único-nas-leituras)). Não fazem escrita; a única escrita é `colunas --definir … --confirmar` (sem relogin). POSTs previstos: `--pagina N` e **troca de visão** R↔D sem volta ([visão detalhada](cli/unidade-listar-processos-visao-detalhada.md)). Sem esses insumos, falha sem rede (saída 1, ex.: `UrlDoControleIlegivel(Ausente)`).
 
-`ies processo buscar TERMO` usa a mesma sessão e as mesmas travas: segue só o
-link `protocolo_pesquisar` publicado pelo Controle; seus POSTs são o da
-pesquisa e, com `--pagina N`, um de `navegar()`, sem restaurar a página ou o
-filtro lembrados ([contrato](cli/processo-buscar.md)).
+`ies processo buscar TERMO` usa a mesma sessão e travas: segue `protocolo_pesquisar` do Controle; POSTs são busca e `--pagina N` via `navegar()` ([contrato](cli/processo-buscar.md)).
 
-[`ies usuario listar-pesquisas-salvas`](cli/usuario-listar-pesquisas-salvas.md)
-lista as pesquisas salvas da sessão atual.
-
-[`ies usuario listar-unidades`](cli/usuario-listar-unidades.md)
-lista as unidades com permissão da conta em uso.
-
-[`ies usuario listar-acessos`](cli/usuario-listar-acessos.md) consulta o histórico publicado para o usuário da sessão.
+[`ies usuario listar-pesquisas-salvas`](cli/usuario-listar-pesquisas-salvas.md), [`ies usuario listar-unidades`](cli/usuario-listar-unidades.md) e [`ies usuario listar-acessos`](cli/usuario-listar-acessos.md) consultam pesquisas, unidades e histórico de acessos publicados para a sessão.
 
 ## Replay de cassettes: fora da CLI pública
 
-Não há `ies replay`: o subcomando é erro de uso (saída 2). O binário de
-produção usa `zip` para conferir a exportação de processos e deixa a leitura
-das cassettes e o uso de `sha1` a cargo dos testes. O replay do acervo
-público são os testes `#[ignore]` `*::acervo*` do crate, que passam as
-respostas gravadas pelos **mesmos leitores** dos comandos, offline; o
-[script `scripts/replay`](../scripts/replay) os lista (sem argumentos) e os
-executa (`scripts/replay FILTRO`). Como usar: [cassettes](../docs/cassettes.md#replay-do-acervo);
-por quê e o que cada opção antiga virou:
-[decisão](../docs/decisoes/acervo/replay-fora-da-cli.md).
+Não há `ies replay` (uso inválido, saída 2). O replay do acervo usa testes `#[ignore]` `*::acervo*` offline via [`scripts/replay`](../scripts/replay) ([cassettes](../docs/cassettes.md#replay-do-acervo); [decisão](../docs/decisoes/acervo/replay-fora-da-cli.md)).
 
-## Recusas HTTP e mensagem do SEI
+## Recusas HTTP, andamento e partes do contrato
 
-As recusas de resposta do GET (um erro por fato) e o status e a
-mensagem do SEI nas recusas HTTP estão em
-[recusas HTTP](cli/recusas-http.md).
-
-## Registro de andamento
-
-[Contrato do comando processo andamento](cli/processo-andamento.md).
-
-## Partes do contrato
+As recusas HTTP e mensagens do SEI estão em [recusas HTTP](cli/recusas-http.md), e o registro de andamento em [processo andamento](cli/processo-andamento.md).
 
 - [Leituras paginadas](cli/leituras-paginadas.md): página observada por padrão e --pagina N nas leituras do Controle.
 - [Diagnóstico do Controle](cli/diagnostico-controle.md): diagnóstico opt-in do Controle de Processos Web e unidade esperada.
-- [Transporte HTTPS e relogin](cli/transporte-https.md): um cliente HTTPS com o proxy do ambiente em todos os comandos e o relogin único nas leituras.
-- [Escritas do processo](cli/escritas-do-processo.md): resumo de concluir, reabrir e enviar o processo, com os subcódigos próprios.
+- [Transporte HTTPS e relogin](cli/transporte-https.md): cliente HTTPS com proxy e relogin único nas leituras.
+- [Escritas do processo](cli/escritas-do-processo.md): concluir, reabrir e enviar processo, com subcódigos próprios.

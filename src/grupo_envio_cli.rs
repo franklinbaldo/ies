@@ -37,6 +37,9 @@ pub(crate) enum Acao {
         nome: Option<String>,
         #[arg(long)]
         descricao: Option<String>,
+        /// Substitui a lista completa de membros; pode ser repetida.
+        #[arg(long = "membro", conflicts_with_all = ["adicionar", "remover"])]
+        membros: Vec<String>,
         #[arg(long = "remover")]
         remover: Vec<String>,
         #[arg(long = "adicionar")]
@@ -476,6 +479,7 @@ fn ler_via<V: EnvioDoControle>(
             id,
             nome,
             descricao,
+            membros,
             remover,
             adicionar,
             confirmar_previa,
@@ -493,6 +497,7 @@ fn ler_via<V: EnvioDoControle>(
                 &alterar::Pedido {
                     nome: nome.as_deref(),
                     descricao: descricao.as_deref(),
+                    membros: (!membros.is_empty()).then_some(membros.as_slice()),
                     remover,
                     adicionar,
                 },

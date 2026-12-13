@@ -41,14 +41,6 @@ const ALTERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
 };
 
 #[derive(Debug, clap::Args)]
-pub(super) struct AlterarArgs {
-    #[arg(value_parser = id_da_cli)]
-    id: String,
-    #[command(flatten)]
-    dados: CriarArgs,
-}
-
-#[derive(Debug, clap::Args)]
 pub(super) struct CriarArgs {
     #[arg(long)]
     nome: String,
@@ -63,17 +55,17 @@ pub(super) struct CriarArgs {
 }
 
 #[derive(Clone, Debug)]
-struct Membro {
-    email: String,
-    descricao: String,
+pub(super) struct Membro {
+    pub(super) email: String,
+    pub(super) descricao: String,
 }
 
-struct Pedido<'a> {
-    alvo: Option<&'a str>,
-    nome: &'a str,
-    descricao: &'a str,
-    membros: &'a [Membro],
-    confirmar: bool,
+pub(super) struct Pedido<'a> {
+    pub(super) alvo: Option<&'a str>,
+    pub(super) nome: &'a str,
+    pub(super) descricao: &'a str,
+    pub(super) membros: &'a [Membro],
+    pub(super) confirmar: bool,
 }
 
 #[derive(Serialize)]
@@ -506,10 +498,6 @@ fn cadastrar_via<'a, V: EnvioDoControle>(
 
 pub(super) fn executar(cli: &crate::Cli, args: &CriarArgs) -> anyhow::Result<()> {
     executar_operacao(cli, args, None)
-}
-
-pub(super) fn alterar(cli: &crate::Cli, args: &AlterarArgs) -> anyhow::Result<()> {
-    executar_operacao(cli, &args.dados, Some(&args.id))
 }
 
 fn executar_operacao(cli: &crate::Cli, args: &CriarArgs, alvo: Option<&str>) -> anyhow::Result<()> {

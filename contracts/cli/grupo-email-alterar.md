@@ -2,29 +2,34 @@
 type: CommandContract
 title: Alterar um grupo de e-mail da unidade
 operation: grupo_email.alterar
-command: ies grupo-email alterar ID --nome NOME [--descricao TEXTO] [--membro EMAIL=DESCRICAO] [--confirmar]
+command: ies grupo-email alterar ID [--nome NOME] [--descricao TEXTO] [--membro EMAIL=DESCRICAO] [--adicionar EMAIL=DESCRICAO] [--remover EMAIL] [--confirmar]
 effect: write
 implementation: partial
 ---
 
 # Alterar um grupo de e-mail da unidade
 
-Encontre o ID com `ies unidade listar-grupos-email`. Informe o nome,
-a descrição desejada e toda a lista de membros. Para cada endereço,
-repita `--membro EMAIL=DESCRICAO`. Quando você omite a descrição
-do grupo ou todos os membros, o comando usa uma descrição ou uma
-lista vazia, respectivamente.
+Encontre o ID com `ies unidade listar-grupos-email`. Informe ao menos uma
+alteração (`--nome`, `--descricao`, `--membro`, `--adicionar` ou `--remover`).
+Os campos omitidos preservam o estado lido no formulário do grupo. Se nenhuma
+diferença efetiva resultar em relação ao estado atual, a CLI recusa antes de
+enviar qualquer POST.
 
 ```sh
 ies grupo-email alterar 007 --nome "Equipe de ensaio" \
-  --descricao "Equipe revisada" --membro "apoio@example.test=Apoio"
+  --adicionar "apoio@example.test=Apoio"
 ```
 
-A prévia confere a oferta para o ID e lê a identidade do grupo no
-formulário. Depois de revisar a prévia, repita com `--confirmar` em
-uma instalação de treinamento. A CLI envia um POST e relê o mesmo
-ID para conferir nome, descrição e membros na ordem informada. A
-confirmação exige o redirecionamento com o ID esperado.
+Use `--membro EMAIL=DESCRICAO` (repetível) para substituir toda a lista de
+membros, ou combine `--adicionar EMAIL=DESCRICAO` e `--remover EMAIL` para
+atualizar membros preservando os demais. `--membro` conflita com `--adicionar`
+e `--remover`.
+
+A prévia confere a oferta para o ID e lê a identidade e os dados atuais do grupo
+no formulário. Depois de revisar a prévia, repita com `--confirmar` em uma
+instalação de treinamento. A CLI envia um POST e relê o mesmo ID para conferir
+nome, descrição e o conjunto de membros resultante. A confirmação exige o
+redirecionamento esperado.
 
 Use `--unidade SIGLA` para exigir a unidade ativa indicada. Em JSON,
 `alvo` identifica o grupo e `id` aparece quando a releitura confirma

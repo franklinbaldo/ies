@@ -46,41 +46,8 @@ pub(crate) enum ProcessoAcao {
     EnviarEmail(crate::documento_email::ProcessoEnviarEmailArgs),
     /// Duplica o processo com um ou mais documentos selecionados pelo número SEI.
     Duplicar(crate::processo_duplicar::ArgsDuplicar),
-    /// Exibe a prévia da alteração cadastral; permite combinar textos ou tipo e especificação.
-    #[command(group(clap::ArgGroup::new("campo_cadastral").required(true).multiple(true).args(["especificacao", "observacao", "retirar_interessado", "incluir_interessado", "incluir_assunto", "retirar_assunto", "nivel", "tipo"])), group(clap::ArgGroup::new("campo_cadastral_singular").args(["retirar_interessado", "incluir_interessado", "incluir_assunto", "retirar_assunto", "nivel"])))]
-    Alterar {
-        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
-        numero: crate::processo::NumeroProcesso,
-        #[arg(long, conflicts_with = "campo_cadastral_singular")]
-        especificacao: Option<String>,
-        /// Observação do cadastro; texto vazio limpa o campo.
-        #[arg(long, conflicts_with_all = ["campo_cadastral_singular", "tipo"])]
-        observacao: Option<String>,
-        /// Retira todas as ocorrências do ID exato servido no cadastro.
-        #[arg(long, value_name = "ID", value_parser = clap::builder::NonEmptyStringValueParser::new())]
-        retirar_interessado: Option<String>,
-        /// Inclui um interessado oferecido pelo autocomplete por nome exato.
-        #[arg(long, value_name = "NOME", value_parser = clap::builder::NonEmptyStringValueParser::new())]
-        incluir_interessado: Option<String>,
-        /// Inclui o assunto oferecido pelo código exato.
-        #[arg(long, value_name = "CODIGO")]
-        incluir_assunto: Option<String>,
-        /// Retira o ID lexical exato do assunto, preservando ao menos um.
-        #[arg(long, value_name = "ID", value_parser = clap::builder::NonEmptyStringValueParser::new())]
-        retirar_assunto: Option<String>,
-        /// Nome exato do tipo oferecido na tela (confirmação com --confirmar).
-        #[arg(long, value_name = "TIPO", conflicts_with = "campo_cadastral_singular", value_parser = clap::builder::NonEmptyStringValueParser::new())]
-        tipo: Option<String>,
-        /// Nível de acesso (público ou restrito; confirmação com --confirmar).
-        #[arg(long, value_enum)]
-        nivel: Option<crate::dominio::NivelDeCriacao>,
-        /// Hipótese exata ID#NOME, obrigatória para nível restrito.
-        #[arg(long, requires = "nivel", value_parser = crate::processo_criar_cli::hipotese_legal)]
-        hipotese_legal: Option<String>,
-        /// Confirma a alteração cadastral por POST único e releitura.
-        #[arg(long)]
-        confirmar: bool,
-    },
+    /// Exibe a prévia da alteração cadastral; permite combinar campos e repetir associações.
+    Alterar(crate::propriedades_processo::AlterarArgs),
     /// Exporta documentos pelo gerador nativo do SEI.
     Exportar {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]

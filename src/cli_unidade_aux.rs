@@ -27,6 +27,14 @@ pub(crate) fn listar(
     lista: &ListaDaUnidade,
     categoria: crate::unidade_categoria::CategoriaLista,
 ) -> anyhow::Result<()> {
+    if lista.todas {
+        return crate::unidade_categoria::listar_todas(
+            cli.unidade.as_deref(),
+            cli.json,
+            lista.saida.as_deref(),
+            categoria,
+        );
+    }
     crate::unidade_categoria::listar_categoria(
         cli.unidade.as_deref(),
         cli.json,
@@ -128,8 +136,12 @@ pub(crate) fn executar(cli: &Cli, acao: &UnidadeAcao) -> anyhow::Result<()> {
         UnidadeAcao::Retornos { mes } => {
             crate::unidade_retornos_cli::listar(unidade, cli.json, *mes)
         }
-        UnidadeAcao::Sobrestados { pagina } => {
-            crate::unidade_sobrestados::listar(unidade, cli.json, *pagina)
+        UnidadeAcao::Sobrestados { pagina, todas } => {
+            if *todas {
+                crate::unidade_sobrestados::listar_todas(unidade, cli.json)
+            } else {
+                crate::unidade_sobrestados::listar(unidade, cli.json, *pagina)
+            }
         }
         UnidadeAcao::ListarGruposContatos => {
             crate::unidade_grupos_contatos::listar(unidade, cli.json)

@@ -1,15 +1,20 @@
 use super::*;
 
 // A recarga de tipo não grava. Derivar o salvar exclusivamente do HTML novo.
-pub(super) fn recarregar_tipo<V: EnvioDoProcesso>(
+pub(super) struct TelaRecarregada {
+    pub(super) url: String,
+    pub(super) html: crate::tela_html::HtmlServido,
+    pub(super) codificacao: crate::formulario_web::CodificacaoDaTela,
+    pub(super) propriedades: PropriedadesLidas,
+}
+
+pub(super) fn recarregar_tela<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
     rede: &mut Contador<'_, V>,
     submissao: SubmissaoDerivada,
-    instalacao: &Instalacao,
     (nup, id): (&str, &str),
-    unidade: Option<&str>,
-    (esperado, especificacao): (&mut PropriedadesLidas, &str),
-) -> Result<SubmissaoDerivada, ErroAlterar> {
+    esperado: &PropriedadesLidas,
+) -> Result<TelaRecarregada, ErroAlterar> {
     let url = submissao.url().to_owned();
     let mut mime = String::new();
     let resposta = enviar_submissao_via(submissao, sessao.cookie, |submissao, cookie| {
@@ -22,12 +27,34 @@ pub(super) fn recarregar_tipo<V: EnvioDoProcesso>(
     };
     let codificacao = crate::pagina_do_controle::codificacao_da_tela(&mime)
         .ok_or(ErroAlterar::CharsetNaoSuportado)?;
-    let tela = TelaServida {
-        url: &url,
-        html: &html,
+    let propriedades = ler_propriedades(&html, nup, id, FonteDasPropriedades::Alterar)?;
+    if !recarregado_compativel(&propriedades, esperado) {
+        return Err(ErroAlterar::RecargaDoTipoDivergente);
+    }
+    Ok(TelaRecarregada {
+        url,
+        html,
         codificacao,
+        propriedades,
+    })
+}
+
+pub(super) fn recarregar_tipo<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    rede: &mut Contador<'_, V>,
+    submissao: SubmissaoDerivada,
+    instalacao: &Instalacao,
+    (nup, id): (&str, &str),
+    unidade: Option<&str>,
+    (esperado, especificacao): (&mut PropriedadesLidas, &str),
+) -> Result<SubmissaoDerivada, ErroAlterar> {
+    let recarregada = recarregar_tela(sessao, rede, submissao, (nup, id), esperado)?;
+    let tela = TelaServida {
+        url: &recarregada.url,
+        html: &recarregada.html,
+        codificacao: recarregada.codificacao,
     };
-    let (recarregado, salvar) = preparar(
+    let (_, salvar) = preparar(
         instalacao,
         &tela,
         nup,
@@ -36,10 +63,7 @@ pub(super) fn recarregar_tipo<V: EnvioDoProcesso>(
         especificacao,
         unidade,
     )?;
-    if !recarregado_compativel(&recarregado, esperado) {
-        return Err(ErroAlterar::RecargaDoTipoDivergente);
-    }
-    esperado.assuntos.clone_from(&recarregado.assuntos);
+    esperado.assuntos = recarregada.propriedades.assuntos;
     Ok(salvar)
 }
 

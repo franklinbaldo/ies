@@ -2,6 +2,8 @@
 //! da caixa, a página observada com total e faixa; `--pagina N` acrescenta
 //! no máximo um POST (`pagina_web`). Na visão D, troca para R e fica nela.
 mod pagina_web;
+mod todas;
+pub(crate) use todas::listar_todas;
 
 use crate::indice_local::{self, IndiceLocal};
 use crate::instalacao::Instalacao;

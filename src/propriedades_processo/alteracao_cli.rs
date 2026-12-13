@@ -1,7 +1,44 @@
-//! Apresentação da prévia e despacho de um campo cadastral.
+//! Argumentos, prévia e despacho da alteração cadastral (`ies processo alterar`).
 use super::*;
 use crate::{Cli, Domain, Processo, ProcessoAcao};
+use clap::Args;
 use serde_json::json;
+
+#[derive(Debug, Args)]
+#[command(group(clap::ArgGroup::new("campo_cadastral").required(true).multiple(true).args(["especificacao", "observacao", "retirar_interessado", "incluir_interessado", "incluir_assunto", "retirar_assunto", "nivel", "tipo"])))]
+pub(crate) struct AlterarArgs {
+    #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
+    pub(crate) numero: crate::processo::NumeroProcesso,
+    #[arg(long)]
+    pub(crate) especificacao: Option<String>,
+    /// Observação do cadastro; texto vazio limpa o campo.
+    #[arg(long)]
+    pub(crate) observacao: Option<String>,
+    /// Retira todas as ocorrências do ID exato servido no cadastro (repetível).
+    #[arg(long, value_name = "ID", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+    pub(crate) retirar_interessado: Vec<String>,
+    /// Inclui um interessado oferecido pelo autocomplete por nome exato (repetível).
+    #[arg(long, value_name = "NOME", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+    pub(crate) incluir_interessado: Vec<String>,
+    /// Inclui o assunto oferecido pelo código exato (repetível).
+    #[arg(long, value_name = "CODIGO")]
+    pub(crate) incluir_assunto: Vec<String>,
+    /// Retira o ID lexical exato do assunto, preservando ao menos um (repetível).
+    #[arg(long, value_name = "ID", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+    pub(crate) retirar_assunto: Vec<String>,
+    /// Nome exato do tipo oferecido na tela (confirmação com --confirmar).
+    #[arg(long, value_name = "TIPO", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+    pub(crate) tipo: Option<String>,
+    /// Nível de acesso (público ou restrito; confirmação com --confirmar).
+    #[arg(long, value_enum)]
+    pub(crate) nivel: Option<crate::dominio::NivelDeCriacao>,
+    /// Hipótese exata ID#NOME, obrigatória para nível restrito.
+    #[arg(long, requires = "nivel", value_parser = crate::processo_criar_cli::hipotese_legal)]
+    pub(crate) hipotese_legal: Option<String>,
+    /// Confirma a alteração cadastral por POST único e releitura.
+    #[arg(long)]
+    pub(crate) confirmar: bool,
+}
 
 fn imprimir_humano(nup: &str, rotulo: &str, campo: Campo<'_>, previa: &Previa) {
     let necessaria = previa.necessaria;
@@ -58,39 +95,107 @@ fn imprimir_humano(nup: &str, rotulo: &str, campo: Campo<'_>, previa: &Previa) {
     }
 }
 
+fn validar_nivel(
+    nivel: Option<crate::dominio::NivelDeCriacao>,
+    hipotese_legal: Option<&str>,
+) -> anyhow::Result<Option<String>> {
+    let Some(nivel) = nivel else {
+        return Ok(None);
+    };
+    match (nivel, hipotese_legal) {
+        (crate::dominio::NivelDeCriacao::Publico, None) => Ok(Some("publico".to_owned())),
+        (crate::dominio::NivelDeCriacao::Restrito, Some(hipotese)) => {
+            Ok(Some(format!("restrito#{hipotese}")))
+        }
+        _ => anyhow::bail!("Nível restrito exige --hipotese-legal; público não aceita hipótese"),
+    }
+}
+
+fn executar_composto(
+    cli: &Cli,
+    args: &AlterarArgs,
+    nivel_texto: Option<String>,
+) -> anyhow::Result<()> {
+    let observacao_normalizada = args.observacao.as_deref().map(normalizar_quebras);
+    let nup = args.numero.as_str();
+    crate::processo_concluir_cli::com_sessao(cli, |sessao, indice| {
+        let pedido = composta::PedidoComposto {
+            especificacao: args.especificacao.as_deref(),
+            observacao: observacao_normalizada.as_deref(),
+            retirar_interessados: &args.retirar_interessado,
+            incluir_interessados: &args.incluir_interessado,
+            incluir_assuntos: &args.incluir_assunto,
+            retirar_assuntos: &args.retirar_assunto,
+            tipo: args.tipo.as_deref(),
+            nivel_texto: nivel_texto.as_deref(),
+        };
+        let resultado = composta::executar(
+            sessao,
+            &args.numero,
+            &pedido,
+            args.confirmar,
+            cli.unidade.as_deref(),
+            indice,
+            &mut EnvioHttps,
+        )?;
+        if cli.json {
+            let mut valor = json!({
+                "numero": nup,
+                "id_procedimento": resultado.id,
+                "anterior": resultado.anterior,
+                "pedido": resultado.pedido,
+                "alteracao_necessaria": resultado.necessaria,
+                "alterado": resultado.alterado,
+                "confirmado": resultado.confirmado,
+                "reconciliado_por_leitura": resultado.reconciliado_por_leitura,
+                "origem": "web",
+                "requisicoes": resultado.requisicoes,
+            });
+            crate::indice_local::anexar_avisos(&mut valor, indice);
+            println!("{valor}");
+        } else if resultado.alterado {
+            println!("Processo {nup}: alteração cadastral composta confirmada por releitura.");
+        } else if resultado.confirmado {
+            println!("Processo {nup}: cadastro já igual ao pedido, confirmado sem escrita.");
+        } else if resultado.necessaria {
+            println!(
+                "Prévia de alteração composta do processo {nup}: tipo {:?} → {:?}; especificação {:?} → {:?}. Nenhuma escrita.",
+                resultado.anterior.tipo,
+                resultado.pedido.tipo,
+                resultado.anterior.especificacao,
+                resultado.pedido.especificacao,
+            );
+        } else {
+            println!("Processo {nup}: cadastro já igual ao pedido. Nenhuma escrita.");
+        }
+        Ok(())
+    })
+}
+
 pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
     let Domain::Processo(Processo {
-        acao:
-            Some(ProcessoAcao::Alterar {
-                numero,
-                especificacao,
-                observacao,
-                retirar_interessado,
-                incluir_interessado,
-                incluir_assunto,
-                retirar_assunto,
-                tipo,
-                nivel,
-                hipotese_legal,
-                confirmar,
-            }),
+        acao: Some(ProcessoAcao::Alterar(args)),
         ..
     }) = &cli.command
     else {
         return None;
     };
-    let observacao_normalizada = observacao.as_deref().map(normalizar_quebras);
-    let (campo, pedida, chave_anterior, chave_pedida, rotulo) = match (
-        especificacao,
-        observacao,
-        retirar_interessado,
-        incluir_interessado,
-        incluir_assunto,
-        retirar_assunto,
-        nivel,
-        tipo,
+    let nivel_texto = match validar_nivel(args.nivel, args.hipotese_legal.as_deref()) {
+        Ok(nivel) => nivel,
+        Err(erro) => return Some(Err(erro)),
+    };
+    let observacao_normalizada = args.observacao.as_deref().map(normalizar_quebras);
+    let legado = match (
+        &args.especificacao,
+        &args.observacao,
+        args.retirar_interessado.as_slice(),
+        args.incluir_interessado.as_slice(),
+        args.incluir_assunto.as_slice(),
+        args.retirar_assunto.as_slice(),
+        &args.nivel,
+        &args.tipo,
     ) {
-        (Some(texto), Some(_), None, None, None, None, None, None) => (
+        (Some(texto), Some(_), [], [], [], [], None, None) => Some((
             Campo::Textos(
                 observacao_normalizada
                     .as_deref()
@@ -100,98 +205,84 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
             "especificacao_anterior",
             "especificacao_pedida",
             "especificação e observação",
-        ),
-        (Some(texto), None, None, None, None, None, None, None) => (
+        )),
+        (Some(texto), None, [], [], [], [], None, None) => Some((
             Campo::Especificacao,
             texto.clone(),
             "especificacao_anterior",
             "especificacao_pedida",
             "especificação",
-        ),
-        (None, Some(texto), None, None, None, None, None, None) => (
+        )),
+        (None, Some(texto), [], [], [], [], None, None) => Some((
             Campo::Observacao,
             normalizar_quebras(texto),
             "observacao_anterior",
             "observacao_pedida",
             "observação",
-        ),
-        (None, None, Some(id), None, None, None, None, None) => (
+        )),
+        (None, None, [id], [], [], [], None, None) => Some((
             Campo::RetirarInteressado,
             id.clone(),
             "interessado_anterior",
             "interessado_id",
             "retirada de interessado",
-        ),
-        (None, None, None, Some(nome), None, None, None, None) => (
+        )),
+        (None, None, [], [nome], [], [], None, None) => Some((
             Campo::IncluirInteressado(nome.as_str()),
             nome.clone(),
             "interessado_anterior",
             "interessado_id",
             "inclusão de interessado",
-        ),
-        (None, None, None, None, Some(codigo), None, None, None) => (
+        )),
+        (None, None, [], [], [codigo], [], None, None) => Some((
             Campo::IncluirAssunto(codigo),
             codigo.clone(),
             "assunto_anterior",
             "assunto_id",
             "inclusão de assunto",
-        ),
-        (None, None, None, None, None, Some(id), None, None) => (
+        )),
+        (None, None, [], [], [], [id], None, None) => Some((
             Campo::RetirarAssunto,
             id.clone(),
             "assunto_anterior",
             "assunto_id",
             "retirada de assunto",
-        ),
-        (None, None, None, None, None, None, Some(nivel), None) => {
-            let pedida = match (*nivel, hipotese_legal.as_deref()) {
-                (crate::dominio::NivelDeCriacao::Publico, None) => "publico".to_owned(),
-                (crate::dominio::NivelDeCriacao::Restrito, Some(hipotese)) => {
-                    format!("restrito#{hipotese}")
-                }
-                _ => {
-                    return Some(Err(anyhow::anyhow!(
-                        "Nível restrito exige --hipotese-legal; público não aceita hipótese"
-                    )));
-                }
-            };
-            (
-                Campo::Nivel,
-                pedida,
-                "nivel_anterior",
-                "nivel_pedido",
-                "nível de acesso",
-            )
-        }
-        (Some(texto), None, None, None, None, None, None, Some(nome)) => (
+        )),
+        (None, None, [], [], [], [], Some(_), None) => Some((
+            Campo::Nivel,
+            nivel_texto.clone().expect("nível validado"),
+            "nivel_anterior",
+            "nivel_pedido",
+            "nível de acesso",
+        )),
+        (Some(texto), None, [], [], [], [], None, Some(nome)) => Some((
             Campo::TipoComEspecificacao(texto),
             nome.clone(),
             "tipo_anterior",
             "tipo_pedido",
             "tipo e especificação",
-        ),
-        (None, None, None, None, None, None, None, Some(nome)) => (
+        )),
+        (None, None, [], [], [], [], None, Some(nome)) => Some((
             Campo::Tipo,
             nome.clone(),
             "tipo_anterior",
             "tipo_pedido",
             "tipo de processo",
-        ),
-        _ => {
-            return Some(Err(anyhow::anyhow!(
-                "Exige um campo cadastral, os dois textos ou tipo e especificação"
-            )));
-        }
+        )),
+        _ => None,
     };
-    let nup = numero.as_str();
+    let Some((campo, pedida, chave_anterior, chave_pedida, rotulo)) = legado else {
+        return Some(executar_composto(cli, args, nivel_texto));
+    };
+    let nup = args.numero.as_str();
     Some(crate::processo_concluir_cli::com_sessao(
         cli,
         |sessao, indice| {
             let previa = prever(
                 sessao,
-                numero,
+                &args.numero,
                 (campo, &pedida),
-                *confirmar,
+                args.confirmar,
                 cli.unidade.as_deref(),
                 indice,
                 &mut EnvioHttps,
@@ -200,7 +291,7 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
             let pedida = &previa.pedida;
             if cli.json {
                 let mut valor = json!({
-                    "numero": numero.as_str(),
+                    "numero": args.numero.as_str(),
                     "id_procedimento": previa.id,
                     (chave_anterior): previa.anterior,
                     (chave_pedida): pedida,

@@ -13,6 +13,9 @@ mod cadastro;
 #[path = "previa_alteracao/tipo.rs"]
 mod tipo;
 
+#[path = "previa_alteracao/composta.rs"]
+mod composta;
+
 const NUP: &str = "00000.000001/2026-01";
 const ANTERIOR: &str = "Cadastro anterior";
 

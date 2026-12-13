@@ -373,6 +373,16 @@ pub(super) fn ajustar_assunto_pen3(
     Ok(())
 }
 
+pub(super) struct EdicaoDePares<'a> {
+    pub(super) especificacao: &'a str,
+    pub(super) observacao: Option<&'a str>,
+    pub(super) retirar_interessados: &'a [String],
+    pub(super) incluir_interessados: &'a [(String, String)],
+    pub(super) incluir_assuntos: &'a [(String, String)],
+    pub(super) retirar_assuntos: &'a [String],
+    pub(super) nivel: Option<(&'a str, Option<&'a str>, bool)>,
+}
+
 /// Reusar o leitor local de campos, opções e observações, e o serializador
 /// `valor_da_lupa` existente. A ordem final cabe a `derivar_submissao`.
 pub(super) fn pares_de_alteracao(
@@ -383,6 +393,34 @@ pub(super) fn pares_de_alteracao(
     incluir_interessado: Option<(&str, &str)>,
     incluir_assunto: Option<(&str, &str)>,
     retirar_assunto: Option<&str>,
+) -> Result<Vec<(&'static str, String)>, ErroPropriedades> {
+    let ret_int: Vec<String> = retirar_interessado.into_iter().map(str::to_owned).collect();
+    let inc_int: Vec<(String, String)> = incluir_interessado
+        .into_iter()
+        .map(|(id, n)| (id.to_owned(), n.to_owned()))
+        .collect();
+    let inc_ass: Vec<(String, String)> = incluir_assunto
+        .into_iter()
+        .map(|(id, r)| (id.to_owned(), r.to_owned()))
+        .collect();
+    let ret_ass: Vec<String> = retirar_assunto.into_iter().map(str::to_owned).collect();
+    pares_de_alteracao_composta(
+        html,
+        &EdicaoDePares {
+            especificacao,
+            observacao,
+            retirar_interessados: &ret_int,
+            incluir_interessados: &inc_int,
+            incluir_assuntos: &inc_ass,
+            retirar_assuntos: &ret_ass,
+            nivel: None,
+        },
+    )
+}
+
+pub(super) fn pares_de_alteracao_composta(
+    html: &crate::tela_html::HtmlServido,
+    edicao: &EdicaoDePares<'_>,
 ) -> Result<Vec<(&'static str, String)>, ErroPropriedades> {
     let dom = crate::tela_html::arvore(html);
     let formulario = match dom.com_id(FORMULARIO).collect::<Vec<_>>().as_slice() {
@@ -399,10 +437,11 @@ pub(super) fn pares_de_alteracao(
     }
     let observacao_anterior = observacoes(campos)?;
     let mut pares = vec![
-        ("txtDescricao", especificacao.to_owned()),
+        ("txtDescricao", edicao.especificacao.to_owned()),
         (
             "txaObservacoes",
-            normalizar_quebras(observacao.unwrap_or(&observacao_anterior)).replace('\n', "\r\n"),
+            normalizar_quebras(edicao.observacao.unwrap_or(&observacao_anterior))
+                .replace('\n', "\r\n"),
         ),
         ("hdnFlagProcedimentoCadastro", "2".to_owned()),
     ];
@@ -426,18 +465,33 @@ pub(super) fn pares_de_alteracao(
     ] {
         pares_select(campos, nome, &mut pares)?;
     }
-    if let Some(id) = retirar_interessado {
-        pares.retain(|(nome, valor)| *nome != "selInteressadosProcedimento" || valor != id);
+    if !edicao.retirar_interessados.is_empty() {
+        pares.retain(|(nome, valor)| {
+            *nome != "selInteressadosProcedimento"
+                || !edicao.retirar_interessados.iter().any(|id| id == valor)
+        });
     }
-    if let Some(id) = retirar_assunto {
-        pares.retain(|(nome, valor)| *nome != "selAssuntos" || valor != id);
+    if !edicao.retirar_assuntos.is_empty() {
+        pares.retain(|(nome, valor)| {
+            *nome != "selAssuntos" || !edicao.retirar_assuntos.iter().any(|id| id == valor)
+        });
     }
-    let nivel = match nivel_de_acesso(campos)? {
-        NivelDeAcesso::Publico => "0",
-        NivelDeAcesso::Restrito => "1",
-        NivelDeAcesso::Sigiloso => "2",
-    };
-    pares.push(("rdoNivelAcesso", nivel.to_owned()));
+    if let Some((radio_valor, hipotese_id, tem_placeholder)) = edicao.nivel {
+        pares.retain(|(nome, _)| *nome != "selHipoteseLegal");
+        pares.push(("rdoNivelAcesso", radio_valor.to_owned()));
+        if let Some(id) = hipotese_id {
+            pares.push(("selHipoteseLegal", id.to_owned()));
+        } else if tem_placeholder {
+            pares.push(("selHipoteseLegal", "null".to_owned()));
+        }
+    } else {
+        let nivel = match nivel_de_acesso(campos)? {
+            NivelDeAcesso::Publico => "0",
+            NivelDeAcesso::Restrito => "1",
+            NivelDeAcesso::Sigiloso => "2",
+        };
+        pares.push(("rdoNivelAcesso", nivel.to_owned()));
+    }
     for (select, oculto) in [
         ("selAssuntos", "hdnAssuntos"),
         ("selInteressadosProcedimento", "hdnInteressadosProcedimento"),
@@ -445,28 +499,39 @@ pub(super) fn pares_de_alteracao(
         // A projeção de consulta normaliza espaços; a derivação candidata
         // conserva o texto DOM. A semântica do JavaScript original ainda
         // precisa ser confrontada antes de habilitar a escrita.
-        let mut itens: Vec<_> = campos
+        let retirados = if select == "selAssuntos" {
+            edicao.retirar_assuntos
+        } else {
+            edicao.retirar_interessados
+        };
+        let inclusoes = if select == "selAssuntos" {
+            edicao.incluir_assuntos
+        } else {
+            edicao.incluir_interessados
+        };
+        let mut itens: Vec<(String, String)> = campos
             .unico(select)?
             .elementos("option")
-            .map(|no| (no.atributo("value").unwrap_or_default(), no.texto()))
-            .filter(|(id, _)| {
-                (select != "selInteressadosProcedimento" || Some(*id) != retirar_interessado)
-                    && (select != "selAssuntos" || Some(*id) != retirar_assunto)
+            .map(|no| {
+                (
+                    no.atributo("value").unwrap_or_default().to_owned(),
+                    no.texto(),
+                )
             })
+            .filter(|(id, _)| !retirados.iter().any(|rem| rem == id))
             .collect();
-        let inclusao = if select == "selAssuntos" {
-            incluir_assunto
-        } else {
-            incluir_interessado
-        };
-        if let Some((id, nome)) = inclusao
-            && !itens.iter().any(|(existente, _)| *existente == id)
-        {
-            itens.push((id, nome.to_owned()));
+        for (id, nome) in inclusoes {
+            if !itens.iter().any(|(existente, _)| existente == id) {
+                itens.push((id.clone(), nome.clone()));
+            }
         }
         pares.push((
             oculto,
-            valor_da_lupa(itens.iter().map(|(id, rotulo)| (*id, rotulo.as_str()))),
+            valor_da_lupa(
+                itens
+                    .iter()
+                    .map(|(id, rotulo)| (id.as_str(), rotulo.as_str())),
+            ),
         ));
     }
     Ok(pares)
