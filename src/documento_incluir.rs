@@ -4,14 +4,14 @@ mod acervo;
 mod caixa;
 mod cli;
 mod formulario;
-pub(crate) use cli::ArgsIncluirDocumento;
-use cli::{EvidenciaDoLote, Incluido, recibo_humano_com_opcoes};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::ArvoreLida;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::consulta_do_controlador;
 use crate::processo::NumeroProcesso;
 use anyhow::{Context, Result, ensure};
+pub(crate) use cli::ArgsIncluirDocumento;
+use cli::{EvidenciaDoLote, Incluido, recibo_humano_com_opcoes};
 use std::collections::BTreeSet;
 
 pub(super) fn conferir_pedido(nups: &[NumeroProcesso]) -> Result<()> {
@@ -243,14 +243,16 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
             };
             let tela_form = tela_com_mime(&url_selecao, &html, &mime)?;
             let tp_resolvido = if let Some(nome) = args.texto_padrao.as_deref() {
-                Some(crate::documento_criar::texto_padrao::resolver_no_formulario(
-                    &mut rede,
-                    &controle.instalacao,
-                    &tela_form,
-                    sessao.cookie.valor()?,
-                    nome,
-                    "frmDocumentoGeracaoMultiplo",
-                )?)
+                Some(
+                    crate::documento_criar::texto_padrao::resolver_no_formulario(
+                        &mut rede,
+                        &controle.instalacao,
+                        &tela_form,
+                        sessao.cookie.valor()?,
+                        nome,
+                        "frmDocumentoGeracaoMultiplo",
+                    )?,
+                )
             } else {
                 None
             };
@@ -341,7 +343,11 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
                     .erro(causa, cli.json));
                 }
             }
-            let estado = if args.confirmar { "confirmado" } else { "previa" };
+            let estado = if args.confirmar {
+                "confirmado"
+            } else {
+                "previa"
+            };
             if cli.json {
                 let mut valor = serde_json::json!({
                     "estado": estado,

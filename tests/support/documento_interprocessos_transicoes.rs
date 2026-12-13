@@ -230,7 +230,8 @@ pub(super) fn conferir_estado_apos_cli(
                         .unwrap();
                 let corpo = registro.revisoes[0].html_corpo.as_str();
                 assert!(
-                    corpo == modelo.revisoes[0].html_corpo || corpo == "<p>Texto padrao sintético</p>",
+                    corpo == modelo.revisoes[0].html_corpo
+                        || corpo == "<p>Texto padrao sintético</p>",
                     "corpo inesperado: {corpo}"
                 );
                 assert_eq!(registro.tipo, "Despacho");

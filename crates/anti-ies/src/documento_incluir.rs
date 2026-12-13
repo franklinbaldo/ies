@@ -87,11 +87,7 @@ fn selecionados<'a>(
     Ok(alvos)
 }
 
-fn tela(
-    alvos: &[(&str, &str)],
-    series: &[Tipo],
-    tem_textos_padrao: bool,
-) -> Resposta {
+fn tela(alvos: &[(&str, &str)], series: &[Tipo], tem_textos_padrao: bool) -> Resposta {
     let action = escapar(&endereco("documento_gerar_multiplo"));
     let hash = crate::protocolo_sintetico::INFRA_HASH;
     let mut html = format!(

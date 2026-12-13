@@ -82,9 +82,8 @@ pub fn criar_multiplo_opcoes(
     let tx = Transaction::new_unchecked(banco, TransactionBehavior::Immediate)?;
     let (usuario, modificacao, html_corpo) = match texto_inicial {
         TextoInicialMultiplo::Modelo(numero_modelo) => {
-            let modelos =
-                documento_versoes::ids_por_numero(&tx, origem, cenario, numero_modelo)
-                    .map_err(versoes)?;
+            let modelos = documento_versoes::ids_por_numero(&tx, origem, cenario, numero_modelo)
+                .map_err(versoes)?;
             let [id_modelo] = modelos.as_slice() else {
                 return Err(ErroDocumentosSimulados::EntradaInvalida);
             };
@@ -126,11 +125,7 @@ pub fn criar_multiplo_opcoes(
                     outro => Err(outro),
                 })?;
             let html = html.ok_or(ErroDocumentosSimulados::EntradaInvalida)?;
-            (
-                unidade.to_owned(),
-                "12/12/2026".to_owned(),
-                html,
-            )
+            (unidade.to_owned(), "12/12/2026".to_owned(), html)
         }
     };
     let mut todos = Vec::new();
@@ -151,15 +146,7 @@ pub fn criar_multiplo_opcoes(
         }
         tipo_do_lote = Some(tipo.nome);
         let documento = criar_no_banco(&tx, origem, cenario, id, serie, "")?;
-        crate::documento_nivel::gravar(
-            &tx,
-            origem,
-            cenario,
-            'I',
-            documento.id,
-            nivel,
-            hipotese,
-        )?;
+        crate::documento_nivel::gravar(&tx, origem, cenario, 'I', documento.id, nivel, hipotese)?;
         documento_versoes::guardar_no_banco(
             &tx,
             cenario,

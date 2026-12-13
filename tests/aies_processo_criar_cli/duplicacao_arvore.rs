@@ -157,29 +157,30 @@ fn duplicacao_multiplos_documentos_confere_todos_os_novos_documentos() {
 
     let mut args_conf = args_previa.to_vec();
     args_conf.push("--confirmar");
-    let (conf, consulta, (escrita, leitura), antes, depois) = super::super::executar_em_bancada_com_jornada(
-        &args_conf,
-        false,
-        preparar,
-        observar,
-        |_, _| {},
-        OrigemNaBancada {
-            url: super::super::ORIGEM,
-            corpo_post: None,
-        },
-        |executar, saida, _, _| {
-            let recibo = serde_json::from_slice::<Value>(&saida.stdout).ok()?;
-            let nup = recibo["novo_nup"].as_str()?;
-            Some(executar(&[
-                "--json",
-                "processo",
-                nup,
-                "--sem-andamentos",
-                "--sem-marcadores",
-                "--sem-propriedades",
-            ]))
-        },
-    );
+    let (conf, consulta, (escrita, leitura), antes, depois) =
+        super::super::executar_em_bancada_com_jornada(
+            &args_conf,
+            false,
+            preparar,
+            observar,
+            |_, _| {},
+            OrigemNaBancada {
+                url: super::super::ORIGEM,
+                corpo_post: None,
+            },
+            |executar, saida, _, _| {
+                let recibo = serde_json::from_slice::<Value>(&saida.stdout).ok()?;
+                let nup = recibo["novo_nup"].as_str()?;
+                Some(executar(&[
+                    "--json",
+                    "processo",
+                    nup,
+                    "--sem-andamentos",
+                    "--sem-marcadores",
+                    "--sem-propriedades",
+                ]))
+            },
+        );
     assert!(conf.status.success(), "{conf:?} {escrita:?}");
     let recibo: Value = serde_json::from_slice(&conf.stdout).unwrap();
     assert_eq!(recibo["confirmado"], true);
@@ -195,4 +196,3 @@ fn duplicacao_multiplos_documentos_confere_todos_os_novos_documentos() {
     let lido: Value = serde_json::from_slice(&consulta.stdout).unwrap();
     assert_eq!(lido["documentos"].as_array().unwrap().len(), 2);
 }
-

@@ -404,7 +404,9 @@ fn observacao_recusa_cadastro_sem_textarea_antes_do_post() {
     });
     assert!(matches!(
         resultado,
-        Err(ErroCriar::Cadastro(ErroCadastro::ObservacaoNaoPublicadaNoCadastro))
+        Err(ErroCriar::Cadastro(
+            ErroCadastro::ObservacaoNaoPublicadaNoCadastro
+        ))
     ));
     assert_eq!(requests.len(), 3);
     assert!(requests.iter().all(|r| r.metodo == "GET"));
@@ -421,10 +423,8 @@ fn observacao_valida_envia_crlf_e_confere_lf_na_releitura() {
         "</form>",
         "<textarea id='txaObservacoes' name='txaObservacoes'></textarea></form>",
     );
-    let props_com_obs = propriedades_verificadoras().replace(
-        "Observação sintética",
-        "Linha 1\r\nLinha 2",
-    );
+    let props_com_obs =
+        propriedades_verificadoras().replace("Observação sintética", "Linha 1\r\nLinha 2");
     let respostas = vec![
         ok(tela_controle()),
         ok(lista(false)),
@@ -448,7 +448,10 @@ fn observacao_valida_envia_crlf_e_confere_lf_na_releitura() {
     let feito = resultado.expect("observacao verificada");
     assert_eq!(feito.observacao.as_deref(), Some("Linha 1\nLinha 2"));
     let post = requests[3].corpo.as_deref().unwrap();
-    assert!(post.contains("txaObservacoes=Linha+1%0D%0ALinha+2"), "{post}");
+    assert!(
+        post.contains("txaObservacoes=Linha+1%0D%0ALinha+2"),
+        "{post}"
+    );
 
     // Se a releitura divergir na observacao, falha com PropriedadesDivergentes.
     let amb = ambiente();
@@ -485,7 +488,6 @@ fn observacao_valida_envia_crlf_e_confere_lf_na_releitura() {
             )
     ));
 }
-
 
 #[path = "tests_fluxo_limites.rs"]
 mod tests_fluxo_limites;

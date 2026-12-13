@@ -96,11 +96,7 @@ pub(super) fn derivar_varios(
         .map(|d| d.id.as_str())
         .collect::<Vec<_>>()
         .join(",");
-    let mut campos = vec![
-        ("txtInteressado", ""),
-        (FLAG, "1"),
-        (SELECAO, ids.as_str()),
-    ];
+    let mut campos = vec![("txtInteressado", ""), (FLAG, "1"), (SELECAO, ids.as_str())];
     for escolhido in escolhidos {
         campos.push((escolhido.campo.as_str(), escolhido.id.as_str()));
     }

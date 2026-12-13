@@ -153,4 +153,3 @@ fn goias_processo_criar_com_observacao_envia_crlf_e_confere_na_releitura() {
     let lido: serde_json::Value = serde_json::from_slice(&releitura.unwrap().stdout).unwrap();
     assert_eq!(lido["propriedades"]["observacoes"], obs);
 }
-

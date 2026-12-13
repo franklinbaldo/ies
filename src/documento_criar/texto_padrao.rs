@@ -169,7 +169,14 @@ pub(super) fn resolver<V: EnvioDoControle>(
     cookie: &str,
     nome: &str,
 ) -> Result<TextoPadrao, ErroTextoPadrao> {
-    resolver_no_formulario(envio, instalacao, tela, cookie, nome, "frmDocumentoCadastro")
+    resolver_no_formulario(
+        envio,
+        instalacao,
+        tela,
+        cookie,
+        nome,
+        "frmDocumentoCadastro",
+    )
 }
 
 pub(crate) fn resolver_no_formulario<V: EnvioDoControle>(
