@@ -7,6 +7,8 @@ use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
 use std::fmt::Write as _;
 
+pub(crate) mod lista;
+
 #[must_use]
 pub(crate) fn responder(
     metodo: &str,

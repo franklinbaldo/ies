@@ -157,6 +157,7 @@ acoes_do_sei! {
         ProcedimentoAnexar => "procedimento_anexar",
         ProcedimentoDuplicar => "procedimento_duplicar",
         ProcedimentoAtribuicaoCadastrar => "procedimento_atribuicao_cadastrar",
+        ProcedimentoAtribuicaoListar => "procedimento_atribuicao_listar",
         ProcedimentoAtualizarAndamento => "procedimento_atualizar_andamento",
         ProcedimentoCiencia => "procedimento_ciencia",
         ProcedimentoConcluir => "procedimento_concluir",
