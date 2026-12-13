@@ -46,6 +46,7 @@ fn com_desfecho(
         id_procedimento: ID.into(),
         unidade: UNIDADE.into(),
         aberto_em: siglas(aberto_em),
+        reabertura_programada: None,
         requisicoes,
         desfecho,
     }
@@ -461,4 +462,93 @@ fn falha_no_get_da_funcao_nao_repete_e_reconcilia() {
         Some(FalhaDoEnvio::Transporte(FalhaTransporte::Rede))
     );
     assert_eq!(feitos, pela_funcao_e_verificacao());
+}
+
+#[test]
+fn concluir_com_reabertura_programada_envia_rdo_v_e_recusa_quando_nao_oferecida() {
+    use crate::processo_prazo::PrazoProgramado;
+    use crate::unidade_retornos::DataCivil;
+
+    let amb = ambiente();
+    let data = DataCivil::ler("30/12/2026").unwrap();
+    let prazo = PrazoProgramado::Ate(data);
+    let (r_previa, pedidos_previa) = rodar_com(
+        &amb,
+        abertura(arvore(&[UNIDADE], &funcao())),
+        |sessao, nup, indice, roteiro| {
+            let pedido = super::PedidoDaConclusao {
+                nup,
+                unidade: None,
+                reabertura_programada: Some(prazo),
+                confirmar: false,
+            };
+            super::concluir_processo(sessao, &pedido, indice, roteiro)
+        },
+    );
+    assert_eq!(
+        r_previa,
+        Err(ErroConcluir::ReaberturaProgramadaNaoOferecida)
+    );
+    assert_eq!(pedidos_previa, pedidos_da_abertura());
+
+    let sem_agendar =
+        tela_de_conclusao(ID).replace("value=\"V\"", "value=\"V\" disabled=\"disabled\"");
+    let amb_sem_v = ambiente();
+    let (r_sem_v, pedidos_sem_v) = rodar_com(
+        &amb_sem_v,
+        com(abertura(arvore(&[UNIDADE], &tela())), vec![ok(sem_agendar)]),
+        |sessao, nup, indice, roteiro| {
+            let pedido = super::PedidoDaConclusao {
+                nup,
+                unidade: None,
+                reabertura_programada: Some(prazo),
+                confirmar: true,
+            };
+            super::concluir_processo(sessao, &pedido, indice, roteiro)
+        },
+    );
+    assert_eq!(r_sem_v, Err(ErroConcluir::ReaberturaProgramadaNaoOferecida));
+    assert_eq!(pedidos_sem_v.len(), 4);
+
+    let respostas = com(
+        abertura(arvore(&[UNIDADE], &tela())),
+        vec![
+            ok(tela_de_conclusao(ID)),
+            r302(&volta_a_arvore()),
+            ok(arvore(&[], vazio())),
+        ],
+    );
+    let amb_ok = ambiente();
+    let (r_ok, pedidos_ok) = rodar_com(&amb_ok, respostas, |sessao, nup, indice, roteiro| {
+        let pedido = super::PedidoDaConclusao {
+            nup,
+            unidade: None,
+            reabertura_programada: Some(PrazoProgramado::Dias {
+                dias: 5,
+                uteis: true,
+            }),
+            confirmar: true,
+        };
+        super::concluir_processo(sessao, &pedido, indice, roteiro)
+    });
+    let feito = r_ok.unwrap();
+    assert_eq!(
+        feito.reabertura_programada,
+        Some(PrazoProgramado::Dias {
+            dias: 5,
+            uteis: true
+        })
+    );
+    let post = pedidos_ok
+        .iter()
+        .find(|p| p.metodo == "POST")
+        .and_then(|p| p.corpo.as_deref())
+        .unwrap();
+    assert!(post.contains("rdoConcluir=V"), "{post}");
+    assert!(post.contains("rdoPrazoReaberturaProgramada=2"), "{post}");
+    assert!(post.contains("txtDiasReaberturaProgramada=5"), "{post}");
+    assert!(
+        post.contains("chkSinDiasUteisReaberturaProgramada=on"),
+        "{post}"
+    );
 }

@@ -255,6 +255,18 @@ pub(crate) enum ProcessoAcao {
         /// Conta --retorno-dias em dias úteis
         #[arg(long, requires = "retorno_dias", conflicts_with = "retorno_ate")]
         retorno_dias_uteis: bool,
+        /// Marca "Enviar e-mail de notificação" na tela de envio
+        #[arg(long)]
+        notificar_email: bool,
+        /// Data programada de reabertura na unidade ao enviar sem manter aberto (DD/MM/AAAA)
+        #[arg(long, value_name = "DATA", conflicts_with_all = ["reabrir_dias", "manter_aberto"], value_parser = crate::processo_prazo::data_do_prazo)]
+        reabrir_ate: Option<crate::unidade_retornos::DataCivil>,
+        /// Prazo de reabertura programada na unidade em dias (1..=999)
+        #[arg(long, value_name = "DIAS", conflicts_with_all = ["reabrir_ate", "manter_aberto"], value_parser = crate::processo_prazo::dias_do_prazo)]
+        reabrir_dias: Option<u16>,
+        /// Conta --reabrir-dias em dias úteis
+        #[arg(long, requires = "reabrir_dias", conflicts_with_all = ["reabrir_ate", "manter_aberto"])]
+        reabrir_dias_uteis: bool,
         #[arg(long)]
         confirmar: bool,
     },
@@ -311,6 +323,15 @@ pub(crate) enum ProcessoAcao {
     Concluir {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
         numero: crate::processo::NumeroProcesso,
+        /// Data programada de reabertura na unidade (DD/MM/AAAA)
+        #[arg(long, value_name = "DATA", conflicts_with = "reabrir_dias", value_parser = crate::processo_prazo::data_do_prazo)]
+        reabrir_ate: Option<crate::unidade_retornos::DataCivil>,
+        /// Prazo de reabertura programada na unidade em dias (1..=999)
+        #[arg(long, value_name = "DIAS", conflicts_with = "reabrir_ate", value_parser = crate::processo_prazo::dias_do_prazo)]
+        reabrir_dias: Option<u16>,
+        /// Conta --reabrir-dias em dias úteis
+        #[arg(long, requires = "reabrir_dias", conflicts_with = "reabrir_ate")]
+        reabrir_dias_uteis: bool,
         #[arg(long)]
         confirmar: bool,
     },

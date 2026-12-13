@@ -261,7 +261,9 @@ fn bdd_previa_remover_anotacoes_exige_checkbox_e_nao_escreve() {
                 outros: &[],
                 manter_aberto: false,
                 remover_anotacoes: true,
+                notificar_email: false,
                 retorno_programado: None,
+                reabertura_programada: None,
                 confirmar: false,
             };
             super::enviar_processo(sessao, &pedido, indice, rede)
@@ -298,7 +300,9 @@ fn bdd_sem_checkbox_recusa_antes_da_consulta_autocomplete() {
                 outros: &[],
                 manter_aberto: false,
                 remover_anotacoes: true,
+                notificar_email: false,
                 retorno_programado: None,
+                reabertura_programada: None,
                 confirmar: false,
             };
             super::enviar_processo(sessao, &pedido, indice, rede)
@@ -348,7 +352,9 @@ fn grupo_divergente_recusa_confirmacao_antes_da_limpeza_ou_envio() {
             outros: &[],
             manter_aberto: false,
             remover_anotacoes: true,
+            notificar_email: false,
             retorno_programado: None,
+            reabertura_programada: None,
             confirmar: true,
         };
         super::enviar_processo_com_membros(sessao, &pedido, indice, rede, &[("001", DESTINO)], None)
@@ -463,10 +469,12 @@ fn retorno_programado_ausente_recusa_antes_do_autocomplete() {
                 outros: &[],
                 manter_aberto: false,
                 remover_anotacoes: false,
+                notificar_email: false,
                 retorno_programado: Some(super::PrazoRetorno::Dias {
                     dias: 3,
                     uteis: false,
                 }),
+                reabertura_programada: None,
                 confirmar: true,
             };
             super::enviar_processo(sessao, &pedido, indice, rede)

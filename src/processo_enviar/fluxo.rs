@@ -11,7 +11,7 @@ use super::releitura_anotacao::{
 };
 use super::tela::{
     AUTOCOMPLETAR_UNIDADE, ENVIAR_PROCESSO, TelaDeEnvio, campos_da_consulta_no_orgao,
-    campos_do_envio_com_retorno, conferir_tela_de_envio, redirecionamento_esperado,
+    campos_do_envio_com_opcoes, conferir_tela_de_envio, redirecionamento_esperado,
 };
 use super::{
     DesfechoDoEnvio, Destino, MetodoRemocao, PedidoDoEnvio, ProcessoEnviado, RemocaoDaAnotacao,
@@ -60,6 +60,9 @@ pub(crate) fn enviar_processo_com_membros<V: EnvioDoProcesso>(
     membros: &[(&str, &str)],
     controle: Option<TelaDoControle>,
 ) -> Result<ProcessoEnviado, ErroEnviar> {
+    if pedido.manter_aberto && pedido.reabertura_programada.is_some() {
+        return Err(ErroEnviar::ReaberturaComManterAberto);
+    }
     let instalacao = Instalacao::interpretar(sessao.origem).ok_or(ErroEnviar::Abertura(
         ErroProcessoObter::Transporte(FalhaTransporte::OrigemNaoAutorizada),
     ))?;
@@ -77,10 +80,18 @@ pub(crate) fn enviar_processo_com_membros<V: EnvioDoProcesso>(
     let id = aberto.arvore.processo.id;
     let cookie = acoes.cookie.clone();
     let tela = ler_tela(&mut rede, &cookie, link.as_str(), &id)?;
+    if pedido.notificar_email && !tela.conferida.suporta_notificar_email() {
+        return Err(ErroEnviar::NotificacaoPorEmailNaoOferecida);
+    }
     if let Some(retorno) = pedido.retorno_programado
         && !tela.conferida.suporta_retorno(retorno)
     {
         return Err(ErroEnviar::RetornoProgramadoNaoOferecido);
+    }
+    if let Some(reabertura) = pedido.reabertura_programada
+        && !tela.conferida.suporta_reabertura(reabertura)
+    {
+        return Err(ErroEnviar::ReaberturaProgramadaNaoOferecida);
     }
     let (link_anotacao, anotacao_lida, metodo_remocao) = if pedido.remover_anotacoes {
         // Sem a tela de anotações a presença antes não é lida: a remoção
@@ -130,7 +141,9 @@ pub(crate) fn enviar_processo_com_membros<V: EnvioDoProcesso>(
         id_procedimento: id,
         unidade,
         manter_aberto: pedido.manter_aberto,
+        notificar_email: pedido.notificar_email,
         retorno_programado: pedido.retorno_programado,
+        reabertura_programada: pedido.reabertura_programada,
         remocao: metodo_remocao
             .zip(anotacao_lida.as_ref())
             .map(|(metodo, lida)| RemocaoDaAnotacao {
@@ -217,12 +230,14 @@ fn submeter_envio<V: EnvioDoProcesso>(
     pedido: &PedidoDoEnvio<'_>,
     feito: &ProcessoEnviado,
 ) -> Result<Option<FalhaDoEnvio>, ErroEnviar> {
-    let campos = campos_do_envio_com_retorno(
+    let campos = campos_do_envio_com_opcoes(
         &tela.conferida,
         &feito.destinos,
         pedido.manter_aberto,
         feito.metodo_remocao() == Some(MetodoRemocao::CheckboxNoEnvio),
+        pedido.notificar_email,
         pedido.retorno_programado,
+        pedido.reabertura_programada,
     );
     let pares: Vec<(&str, &str)> = campos.iter().map(|(n, v)| (*n, v.as_str())).collect();
     let servida = TelaServida {

@@ -158,7 +158,15 @@ mod tests {
         let concluir = achar("ies processo concluir");
         assert_eq!(concluir["efeito"], "escrita");
         assert_eq!(concluir["confirmacao"], "flag_confirmar");
-        assert_eq!(concluir["opcoes"], json!(["--confirmar"]));
+        assert_eq!(
+            concluir["opcoes"],
+            json!([
+                "--confirmar",
+                "--reabrir-ate",
+                "--reabrir-dias",
+                "--reabrir-dias-uteis"
+            ])
+        );
 
         let grupo_alterar = achar("ies grupo-envio alterar");
         assert_eq!(grupo_alterar["efeito"], "escrita");

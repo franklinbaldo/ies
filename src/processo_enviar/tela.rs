@@ -10,15 +10,19 @@
 //! os prazos desmarcados. O script declara o autocomplete de `hdnIdUnidade`
 //! numa linha e o corpo da consulta no `prepararExecucao`, em duas formas
 //! (4.0 sem e 4.1/5.0 com `&unidade_atual=0`).
-use super::Destino;
 use super::erro::ErroTelaDeEnvio;
 use crate::acao_do_sei::AcaoDoSei;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
     ConferenciaDaUnidade, ConsultaAjax, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
     OperacaoDeFormulario, ResultadoDoEnvio, consulta_do_controlador, localizar_formulario,
-    valor_da_lupa,
 };
+
+#[path = "tela_campos.rs"]
+mod campos;
+pub(crate) use campos::campos_do_envio_com_opcoes;
+#[cfg(test)]
+pub(crate) use campos::{campos_do_envio, campos_do_envio_com_retorno};
 
 pub(crate) const FORMULARIO_DE_ENVIO: &str = "frmAtividadeListar";
 const BOTAO_ENVIAR: &str = "sbmEnviar";
@@ -33,12 +37,13 @@ const ORGAO: &str = "selOrgao";
 const TEXTO_DA_UNIDADE: &str = "txtUnidade";
 const MANTER_ABERTO: &str = "chkSinManterAberto";
 const REMOVER_ANOTACOES: &str = "chkSinRemoverAnotacoes";
+const NOTIFICAR_EMAIL: &str = "chkSinEnviarEmailNotificacao";
 const UNIDADES: &str = "hdnUnidades";
 const SELECOES: [&str; 3] = ["selProcedimentos", ORGAO, "selUnidades"];
 const CAIXAS: [&str; 6] = [
     MANTER_ABERTO,
     REMOVER_ANOTACOES,
-    "chkSinEnviarEmailNotificacao",
+    NOTIFICAR_EMAIL,
     "chkSinDiasUteis",
     "chkSinDiasUteisRetornoProgramado",
     "chkSinDiasUteisReaberturaProgramada",
@@ -62,15 +67,18 @@ const TEXTOS: [&str; 6] = [
     "txtPrazoReaberturaProgramada",
     "txtDiasReaberturaProgramada",
 ];
-const USUARIO: [&str; 14] = [
+const USUARIO: [&str; 17] = [
     ORGAO,
     TEXTO_DA_UNIDADE,
     MANTER_ABERTO,
     REMOVER_ANOTACOES,
+    NOTIFICAR_EMAIL,
     "rdoPrazo",
     "rdoPrazoRetornoProgramado",
+    "rdoPrazoReaberturaProgramada",
     "chkSinDiasUteis",
     "chkSinDiasUteisRetornoProgramado",
+    "chkSinDiasUteisReaberturaProgramada",
     TEXTOS[0],
     TEXTOS[1],
     TEXTOS[2],
@@ -119,6 +127,12 @@ pub(crate) struct ControlesRetorno {
     pub(crate) uteis_valor: Option<String>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ControlesReabertura {
+    /// Valor do checkbox de dias úteis (`None` se não oferecido).
+    pub(crate) uteis_valor: Option<String>,
+}
+
 /// O que a tela conferida publica para a consulta e o POST.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct TelaDeEnvio {
@@ -131,6 +145,10 @@ pub(crate) struct TelaDeEnvio {
     pub(crate) textos: Vec<&'static str>,
     /// Controles de Retorno Programado observados na tela.
     pub(crate) retorno: Option<ControlesRetorno>,
+    /// Controles de Reabertura Programada observados na tela.
+    pub(crate) reabertura: Option<ControlesReabertura>,
+    /// Valor do checkbox de notificação por e-mail (`None` se não oferecido).
+    pub(crate) notificar_email_valor: Option<String>,
     /// A URL relativa que o script declara (assinada: nunca publicada).
     pub(crate) autocompletar: String,
     /// O `prepararExecucao` acrescenta `&unidade_atual=0` (4.1 e 5.0).
@@ -149,6 +167,25 @@ impl TelaDeEnvio {
             super::PrazoRetorno::Dias { uteis, .. } => !uteis || controles.uteis_valor.is_some(),
         }
     }
+
+    pub(crate) fn suporta_reabertura(
+        &self,
+        reabertura: crate::processo_prazo::PrazoProgramado,
+    ) -> bool {
+        let Some(controles) = &self.reabertura else {
+            return false;
+        };
+        match reabertura {
+            crate::processo_prazo::PrazoProgramado::Ate(_) => true,
+            crate::processo_prazo::PrazoProgramado::Dias { uteis, .. } => {
+                !uteis || controles.uteis_valor.is_some()
+            }
+        }
+    }
+
+    pub(crate) fn suporta_notificar_email(&self) -> bool {
+        self.notificar_email_valor.is_some()
+    }
 }
 
 /// Confere a tela servida antes de qualquer POST: lista fechada de
@@ -163,10 +200,13 @@ pub(crate) fn conferir_tela_de_envio(
         .map_err(ErroTelaDeEnvio::FormularioDeEnvioAusente)?;
     let mut preenchida = false;
     let mut remover_anotacoes_oferecida = false;
+    let mut notificar_email_valor: Option<String> = None;
     let mut radios_v40 = [false; 2];
     let mut radios_v41 = [false; 2];
+    let mut radios_reabertura = [false; 2];
     let mut uteis_v40: Option<String> = None;
     let mut uteis_v41: Option<String> = None;
+    let mut uteis_reabertura: Option<String> = None;
     let mut textos = Vec::new();
     let mut selecao: Option<String> = None;
     let mut orgao: Option<String> = None;
@@ -232,6 +272,7 @@ pub(crate) fn conferir_tela_de_envio(
                     let destino = match n {
                         "rdoPrazo" => Some(&mut radios_v40),
                         "rdoPrazoRetornoProgramado" => Some(&mut radios_v41),
+                        "rdoPrazoReaberturaProgramada" => Some(&mut radios_reabertura),
                         _ => None,
                     };
                     if let Some(par) = destino {
@@ -247,10 +288,14 @@ pub(crate) fn conferir_tela_de_envio(
                     } else {
                         servido
                     };
-                    if n == "chkSinDiasUteis" {
+                    if n == NOTIFICAR_EMAIL {
+                        notificar_email_valor = Some(valor);
+                    } else if n == "chkSinDiasUteis" {
                         uteis_v40 = Some(valor);
                     } else if n == "chkSinDiasUteisRetornoProgramado" {
                         uteis_v41 = Some(valor);
+                    } else if n == "chkSinDiasUteisReaberturaProgramada" {
+                        uteis_reabertura = Some(valor);
                     }
                 }
                 preenchida |= marcado;
@@ -286,6 +331,12 @@ pub(crate) fn conferir_tela_de_envio(
     } else {
         None
     };
+    let reabertura = (radios_reabertura == [true, true]
+        && textos.contains(&"txtPrazoReaberturaProgramada")
+        && textos.contains(&"txtDiasReaberturaProgramada"))
+    .then_some(ControlesReabertura {
+        uteis_valor: uteis_reabertura,
+    });
     // Sem opção marcada, o navegador envia a primeira.
     let orgao = orgao
         .or(orgao_primeira)
@@ -297,6 +348,8 @@ pub(crate) fn conferir_tela_de_envio(
         orgaos,
         textos,
         retorno,
+        reabertura,
+        notificar_email_valor,
         autocompletar,
         unidade_atual,
         remover_anotacoes_oferecida,
@@ -372,88 +425,6 @@ pub(crate) fn campos_da_consulta_no_orgao<'a>(
     if tela.unidade_atual {
         campos.push(("unidade_atual", "0"));
     }
-    campos
-}
-
-/// Os pares do usuário e o `hdnUnidades` reescrito (a forma
-/// `ID±DESCRIÇÃO` do `infraLupaSelect`); o primitivo os põe na ordem do
-/// documento. O Todos relata `¥` entre destinos no PEN1; o corpo original
-/// não foi capturado. A forma plural ainda precisa de ensaio Web.
-#[cfg(test)]
-pub(crate) fn campos_do_envio(
-    tela: &TelaDeEnvio,
-    destinos: &[Destino],
-    manter_aberto: bool,
-    remover_anotacoes: bool,
-) -> Vec<(&'static str, String)> {
-    campos_do_envio_com_retorno(tela, destinos, manter_aberto, remover_anotacoes, None)
-}
-
-pub(crate) fn campos_do_envio_com_retorno(
-    tela: &TelaDeEnvio,
-    destinos: &[Destino],
-    manter_aberto: bool,
-    remover_anotacoes: bool,
-    retorno_programado: Option<super::PrazoRetorno>,
-) -> Vec<(&'static str, String)> {
-    let mut campos = vec![
-        (ORGAO, tela.orgao.clone()),
-        (TEXTO_DA_UNIDADE, String::new()),
-    ];
-    if manter_aberto {
-        campos.push((MANTER_ABERTO, "on".to_owned()));
-    }
-    if remover_anotacoes {
-        campos.push((REMOVER_ANOTACOES, "on".to_owned()));
-    }
-    let mut texto_data = "";
-    let mut valor_data = String::new();
-    let mut texto_dias = "";
-    let mut valor_dias = String::new();
-    if let (Some(retorno), Some(controles)) = (retorno_programado, &tela.retorno) {
-        let (radio, campo_data, campo_dias, checkbox_uteis) = match controles.familia {
-            FamiliaRetorno::Prazo => ("rdoPrazo", "txtPrazo", "txtDias", "chkSinDiasUteis"),
-            FamiliaRetorno::RetornoProgramado => (
-                "rdoPrazoRetornoProgramado",
-                "txtPrazoRetornoProgramado",
-                "txtDiasRetornoProgramado",
-                "chkSinDiasUteisRetornoProgramado",
-            ),
-        };
-        match retorno {
-            super::PrazoRetorno::Ate(data) => {
-                campos.push((radio, "1".to_owned()));
-                texto_data = campo_data;
-                valor_data = data.to_string();
-            }
-            super::PrazoRetorno::Dias { dias, uteis } => {
-                campos.push((radio, "2".to_owned()));
-                texto_dias = campo_dias;
-                valor_dias = dias.to_string();
-                if uteis && let Some(valor_uteis) = &controles.uteis_valor {
-                    campos.push((checkbox_uteis, valor_uteis.clone()));
-                }
-            }
-        }
-    }
-    campos.extend(tela.textos.iter().map(|texto| {
-        let valor = if *texto == texto_data {
-            valor_data.clone()
-        } else if *texto == texto_dias {
-            valor_dias.clone()
-        } else {
-            String::new()
-        };
-        (*texto, valor)
-    }));
-    campos.push((
-        UNIDADES,
-        valor_da_lupa(
-            destinos
-                .iter()
-                .map(|destino| (destino.id_unidade.as_str(), destino.descricao.as_str())),
-        ),
-    ));
     campos
 }
 

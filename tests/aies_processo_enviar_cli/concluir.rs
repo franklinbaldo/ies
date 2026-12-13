@@ -228,3 +228,82 @@ fn concluir_e_reabrir_com_unidade_explicita() {
         );
     }
 }
+
+#[test]
+fn concluir_com_reabertura_programada_persiste_em_cli_e_anti_ies() {
+    let previa = [
+        "--json",
+        "processo",
+        "concluir",
+        NUP,
+        "--reabrir-dias",
+        "5",
+        "--reabrir-dias-uteis",
+    ];
+    let confirmar = [
+        "--json",
+        "processo",
+        "concluir",
+        NUP,
+        "--reabrir-dias",
+        "5",
+        "--reabrir-dias-uteis",
+        "--confirmar",
+    ];
+    let (saidas, pedidos, estado) = executar(&[&previa, &confirmar], false, None);
+    for saida in &saidas {
+        assert!(saida.status.success(), "{saida:?}; pedidos {pedidos:?}");
+    }
+    let p = json(&saidas[0]);
+    assert_eq!(p["confirmado"], false);
+    assert_eq!(p["reabrir_dias"], 5);
+    assert_eq!(p["reabrir_dias_uteis"], true);
+    let c = json(&saidas[1]);
+    assert_eq!(c["confirmado"], true);
+    assert_eq!(c["alterado"], true);
+    assert_eq!(c["reabrir_dias"], 5);
+    assert_eq!(c["reabrir_dias_uteis"], true);
+    assert_eq!(c["depois"], serde_json::json!([]));
+    assert_eq!(contar(&pedidos, "POST procedimento_concluir"), 1);
+    assert_eq!(estado.aberto_em, Vec::<String>::new());
+}
+
+#[test]
+fn enviar_com_notificar_email_e_reabertura_programada_e_conflito_manter_aberto() {
+    let conflito = [
+        "--json",
+        "processo",
+        "enviar",
+        NUP,
+        "--para",
+        "DESTINO",
+        "--manter-aberto",
+        "--reabrir-dias",
+        "3",
+    ];
+    let enviar = [
+        "--json",
+        "processo",
+        "enviar",
+        NUP,
+        "--para",
+        "DESTINO",
+        "--notificar-email",
+        "--reabrir-dias",
+        "3",
+        "--reabrir-dias-uteis",
+        "--confirmar",
+    ];
+    let (saidas, pedidos, estado) = executar(&[&conflito, &enviar], false, None);
+    assert_eq!(saidas[0].status.code(), Some(2), "{:?}", saidas[0]);
+    assert!(saidas[1].status.success(), "{:?}; {pedidos:?}", saidas[1]);
+    let e = json(&saidas[1]);
+    assert_eq!(e["confirmado"], true);
+    assert_eq!(e["alterado"], true);
+    assert_eq!(e["notificar_email"], true);
+    assert_eq!(e["reabrir_dias"], 3);
+    assert_eq!(e["reabrir_dias_uteis"], true);
+    assert_eq!(e["depois"], serde_json::json!(["DESTINO"]));
+    assert_eq!(contar(&pedidos, "POST procedimento_enviar"), 1);
+    assert_eq!(estado.aberto_em, ["DESTINO"]);
+}

@@ -27,10 +27,11 @@ pub(crate) use fluxo::concluir_processo;
 
 use crate::processo::NumeroProcesso;
 
-/// O NUP, a `--unidade` e se a escrita foi confirmada.
+/// O NUP, a `--unidade`, o agendamento opcional de reabertura e se a escrita foi confirmada.
 pub(crate) struct PedidoDaConclusao<'a> {
     pub(crate) nup: &'a NumeroProcesso,
     pub(crate) unidade: Option<&'a str>,
+    pub(crate) reabertura_programada: Option<crate::processo_prazo::PrazoProgramado>,
     pub(crate) confirmar: bool,
 }
 
@@ -79,6 +80,7 @@ pub(crate) struct ProcessoConcluido {
     pub(crate) unidade: String,
     /// Siglas de `aberto_em` antes.
     pub(crate) aberto_em: Vec<String>,
+    pub(crate) reabertura_programada: Option<crate::processo_prazo::PrazoProgramado>,
     pub(crate) requisicoes: u8,
     pub(crate) desfecho: DesfechoDaConclusao,
 }

@@ -7,7 +7,8 @@ use super::escrita::{
     Contador, FalhaDaTela, leitura, obter_tela, pela_funcao, siglas_abertas, verificar,
 };
 use super::tela::{
-    CAMPOS_DO_ENVIO, CONCLUIR_PROCESSO, conferir_tela_de_conclusao, redirecionamento_esperado,
+    CONCLUIR_PROCESSO, campos_do_envio_com_reabertura, conferir_tela_de_conclusao_com_reabertura,
+    redirecionamento_esperado,
 };
 use super::{DesfechoDaConclusao, FormaDaConclusao, PedidoDaConclusao, ProcessoConcluido};
 use crate::arvore_processo::{ConcluirNaBarra, ler_funcao_de_concluir};
@@ -61,9 +62,21 @@ pub(crate) fn concluir_processo<V: EnvioDoProcesso>(
                 ConcluirNaBarra::PelaTela(_) => FormaDaConclusao::Tela,
                 ConcluirNaBarra::PelaFuncao { .. } => FormaDaConclusao::Funcao,
             };
+            if pedido.reabertura_programada.is_some() && forma == FormaDaConclusao::Funcao {
+                return Err(ErroConcluir::ReaberturaProgramadaNaoOferecida);
+            }
             if pedido.confirmar {
                 let cookie = acoes.cookie.clone();
-                let falha = escrever(&mut rede, sessao, &instalacao, &cookie, acao, &id, &unidade)?;
+                let falha = escrever(
+                    &mut rede,
+                    sessao,
+                    &instalacao,
+                    &cookie,
+                    acao,
+                    &id,
+                    &unidade,
+                    pedido.reabertura_programada,
+                )?;
                 let verificacao = verificar(
                     sessao,
                     &leitura(false),
@@ -85,6 +98,7 @@ pub(crate) fn concluir_processo<V: EnvioDoProcesso>(
         id_procedimento: id,
         unidade,
         aberto_em,
+        reabertura_programada: pedido.reabertura_programada,
         requisicoes: rede.feitas(),
         desfecho,
     })
@@ -93,6 +107,7 @@ pub(crate) fn concluir_processo<V: EnvioDoProcesso>(
 /// O único POST (forma `tela`) ou o GET que é a escrita (forma `funcao`).
 /// `Ok(None)`: a resposta esperada; `Ok(Some(falha))`: o pedido saiu e a
 /// resposta não é a esperada; `Err`: nada saiu.
+#[allow(clippy::too_many_arguments)]
 fn escrever<V: EnvioDoProcesso>(
     rede: &mut Contador<'_, V>,
     sessao: &SessaoDoProcesso<'_>,
@@ -101,10 +116,19 @@ fn escrever<V: EnvioDoProcesso>(
     acao: ConcluirNaBarra,
     id: &str,
     unidade: &str,
+    reabertura_programada: Option<crate::processo_prazo::PrazoProgramado>,
 ) -> Result<Option<FalhaDoEnvio>, ErroConcluir> {
     match acao {
         ConcluirNaBarra::PelaTela(url) => {
-            let submissao = derivar_pela_tela(rede, cookie, instalacao, url.as_str(), id, unidade)?;
+            let submissao = derivar_pela_tela(
+                rede,
+                cookie,
+                instalacao,
+                url.as_str(),
+                id,
+                unidade,
+                reabertura_programada,
+            )?;
             enviar(rede, sessao, submissao, id)
         }
         ConcluirNaBarra::PelaFuncao { tela_do_no } => {
@@ -138,23 +162,25 @@ fn derivar_pela_tela<V: EnvioDoProcesso>(
     url: &str,
     id: &str,
     unidade: &str,
+    reabertura_programada: Option<crate::processo_prazo::PrazoProgramado>,
 ) -> Result<SubmissaoDerivada, ErroConcluir> {
     let (html, mime) = obter_tela(rede, cookie, url).map_err(da_tela)?;
-    conferir_tela_de_conclusao(&html, id)?;
+    let conferida = conferir_tela_de_conclusao_com_reabertura(&html, id)?;
+    if let Some(reabertura) = reabertura_programada
+        && !conferida.suporta_reabertura(reabertura)
+    {
+        return Err(ErroConcluir::ReaberturaProgramadaNaoOferecida);
+    }
     let codificacao = codificacao_da_tela(&mime).ok_or(ErroConcluir::CharsetDaTelaNaoSuportado)?;
     let tela = TelaServida {
         url,
         html: &html,
         codificacao,
     };
-    derivar_submissao(
-        &CONCLUIR_PROCESSO,
-        instalacao,
-        &tela,
-        Some(unidade),
-        &CAMPOS_DO_ENVIO,
-    )
-    .map_err(ErroConcluir::Formulario)
+    let campos = campos_do_envio_com_reabertura(&conferida, reabertura_programada);
+    let pares: Vec<(&str, &str)> = campos.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    derivar_submissao(&CONCLUIR_PROCESSO, instalacao, &tela, Some(unidade), &pares)
+        .map_err(ErroConcluir::Formulario)
 }
 
 /// Um único POST. `Ok(None)` indica o 302 esperado. `Ok(Some(falha))` indica

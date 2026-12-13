@@ -361,7 +361,60 @@ fn anti_ies_gera_formulario_que_o_leitor_ies_compreende() {
     let tela = conferir_tela_de_envio(&HtmlServido::de_teste(&resposta.corpo), "10").unwrap();
     assert_eq!(tela.orgao, "");
     assert!(tela.remover_anotacoes_oferecida);
-    assert_eq!(tela.textos, ["txtPrazo", "txtDias"]);
+    assert!(tela.notificar_email_valor.is_some());
+    assert!(tela.reabertura.is_some());
+    assert_eq!(
+        tela.textos,
+        [
+            "txtPrazo",
+            "txtDias",
+            "txtPrazoReaberturaProgramada",
+            "txtDiasReaberturaProgramada"
+        ]
+    );
+}
+
+#[test]
+fn campos_do_envio_incluem_notificar_email_e_reabertura_programada() {
+    use crate::processo_prazo::PrazoProgramado;
+    use crate::unidade_retornos::DataCivil;
+
+    let html = tela_de_envio(Versao::V41, ID);
+    let tela = conferir_tela_de_envio(&HtmlServido::de_teste(&html), ID).unwrap();
+    let data = DataCivil::ler("25/12/2026").unwrap();
+    let campos_data = super::tela::campos_do_envio_com_opcoes(
+        &tela,
+        &[destino()],
+        false,
+        false,
+        true,
+        None,
+        Some(PrazoProgramado::Ate(data)),
+    );
+    assert!(campos_data.contains(&("chkSinEnviarEmailNotificacao", "on".to_owned())));
+    assert!(campos_data.contains(&("rdoPrazoReaberturaProgramada", "1".to_owned())));
+    assert!(campos_data.contains(&("txtPrazoReaberturaProgramada", "25/12/2026".to_owned())));
+
+    let campos_dias = super::tela::campos_do_envio_com_opcoes(
+        &tela,
+        &[destino()],
+        false,
+        false,
+        false,
+        None,
+        Some(PrazoProgramado::Dias {
+            dias: 7,
+            uteis: true,
+        }),
+    );
+    assert!(
+        !campos_dias
+            .iter()
+            .any(|(k, _)| *k == "chkSinEnviarEmailNotificacao")
+    );
+    assert!(campos_dias.contains(&("rdoPrazoReaberturaProgramada", "2".to_owned())));
+    assert!(campos_dias.contains(&("txtDiasReaberturaProgramada", "7".to_owned())));
+    assert!(campos_dias.contains(&("chkSinDiasUteisReaberturaProgramada", "on".to_owned())));
 }
 
 #[test]

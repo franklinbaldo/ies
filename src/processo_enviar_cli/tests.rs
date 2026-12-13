@@ -13,7 +13,9 @@ fn previa() -> ProcessoEnviado {
         id_procedimento: "10".into(),
         unidade: "TESTE".into(),
         manter_aberto: false,
+        notificar_email: false,
         retorno_programado: None,
+        reabertura_programada: None,
         remocao: None,
         anotacao_depois: None,
         destinos: vec![Destino {
@@ -147,7 +149,9 @@ fn sugestoes_guardadas_compoem_erro_web_sem_consulta_extra() {
                     outros: &[],
                     manter_aberto: false,
                     remover_anotacoes: false,
+                    notificar_email: false,
                     retorno_programado: None,
+                    reabertura_programada: None,
                     confirmar,
                 };
                 let erro = enviar_processo(sessao, &pedido, indice, roteiro).unwrap_err();

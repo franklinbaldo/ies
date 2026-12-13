@@ -2,12 +2,12 @@
 type: CommandContract
 title: Concluir o processo na unidade da sessão
 operation: processo.concluir
-command: ies processo concluir NUP [--confirmar]
+command: ies processo concluir NUP [--reabrir-ate DATA|--reabrir-dias N [--reabrir-dias-uteis]] [--confirmar]
 effect: write-process-state
 implementation: partial
 ---
 
-# `ies processo concluir NUP [--confirmar]` (Refs #172)
+# `ies processo concluir NUP [--reabrir-ate DATA|--reabrir-dias N [--reabrir-dias-uteis]] [--confirmar]` (Refs #172)
 
 Conclui o processo **na unidade da sessão**, uma vez e por pedido
 explícito, pela ação que a barra do nó `PROCESSO` da árvore publica. É a
@@ -25,6 +25,11 @@ sessão; nenhuma URL montada (só as publicadas pela barra e pela tela do nó).
 
 - `NUP`: o mesmo de `ies processo NUP`; inválido sai com 2
   (erro do clap) antes de qualquer arquivo ou requisição.
+- `--reabrir-ate DATA`: data programada de reabertura na unidade (`DD/MM/AAAA`);
+  conflita com `--reabrir-dias` e `--reabrir-dias-uteis`.
+- `--reabrir-dias N`: prazo de reabertura programada na unidade em dias
+  (`1..=999`); conflita com `--reabrir-ate`.
+- `--reabrir-dias-uteis`: conta `--reabrir-dias` em dias úteis; exige `--reabrir-dias`.
 - `--unidade SIGLA` (global): conferida na tela do processo, como na leitura.
 - `--confirmar`: conclui. Sem ele, só prévia.
 
@@ -47,7 +52,8 @@ sessão; nenhuma URL montada (só as publicadas pela barra e pela tela do nó).
 | sem a unidade da sessão | com concluir | saída 1, `UnidadeDaSessaoAusenteDaSituacao` |
 | com a unidade da sessão | sem concluir | saída 1, `ConclusaoNaoPublicadaNaBarra` |
 | com a unidade da sessão | barra ou endereço recusado | saída 1, subcódigo da barra |
-| com a unidade da sessão | `tela` ou `funcao` | prévia (saída 0) ou escrita |
+| com a unidade da sessão | `funcao` com `--reabrir-*` | saída 1, `ReaberturaProgramadaNaoOferecida` (sem escrita) |
+| com a unidade da sessão | `tela`, ou `funcao` sem `--reabrir-*` | prévia (saída 0) ou escrita |
 
 4. **Sem `--confirmar`**: publica `unidade`, `aberto_em` (siglas),
    `forma`, `depois_esperado` (as siglas sem a da sessão) e o plano de
@@ -56,8 +62,11 @@ sessão; nenhuma URL montada (só as publicadas pela barra e pela tela do nó).
 5. **Com `--confirmar`**, uma escrita e nenhum retry:
    - `tela`: GET do link da barra; a resposta precisa ser HTML 200 com
      `form#frmDesentranharDocumento` na forma observada (abaixo), senão
-     saída 1 sem POST. Um POST derivado pelo primitivo de formulário
-     (`CONCLUIR_PROCESSO`).
+     saída 1 sem POST. Com `--reabrir-*`, exige `rdoConcluir=V`,
+     `rdoPrazoReaberturaProgramada` (`1`/`2`), campos de prazo e
+     `chkSinDiasUteisReaberturaProgramada` (quando `--reabrir-dias-uteis`)
+     habilitados; senão saída 1 `ReaberturaProgramadaNaoOferecida` sem POST.
+     Um POST derivado pelo primitivo de formulário (`CONCLUIR_PROCESSO`).
    - `funcao`: GET do `arvore_visualizar` da raiz; a resposta precisa ser
      HTML 200 com `function concluirProcesso(){` na forma de três linhas,
      senão saída 1 sem escrita. **Um GET** da URL do corpo da função: esse
@@ -84,13 +93,15 @@ desabilitados não contam. Além disso:
 | Rádio `rdoConcluir` `S` ausente ou não `checked` | `OpcaoSomenteConcluirNaoMarcada` |
 | Opção do processo `selected`, rádio de prazo ou caixa marcados, texto não vazio | `TelaDeConclusaoComReaberturaPreenchida` |
 
-O POST leva, na ordem do documento: `hdnInfraTipoPagina` e `sbmSalvar`
-como servidos, `rdoConcluir=S`, `txtPrazoReaberturaProgramada=`,
+Sem `--reabrir-*`, o POST leva `hdnInfraTipoPagina` e `sbmSalvar` como
+servidos, `rdoConcluir=S`, `txtPrazoReaberturaProgramada=`,
 `txtDiasReaberturaProgramada=`, `hdnIdProtocolos` e
-`hdnIdProcedimentoDestino` como servidos. O `action` é o servido
-(conferido pelo primitivo). A janela não publica `lnkInfraUnidade`: a
-unidade é a conferida na tela do processo
-(`ConferenciaDaUnidade::NaTelaDeOrigemDoLink`).
+`hdnIdProcedimentoDestino`. Com `--reabrir-*`, envia `rdoConcluir=V`,
+`rdoPrazoReaberturaProgramada=1` (`txtPrazoReaberturaProgramada=DATA`) ou `2`
+(`txtDiasReaberturaProgramada=N`, e `chkSinDiasUteisReaberturaProgramada`
+quando `--reabrir-dias-uteis`). O `action` é o servido (conferido pelo
+primitivo). A janela não publica `lnkInfraUnidade`: a unidade é a conferida
+na tela do processo (`ConferenciaDaUnidade::NaTelaDeOrigemDoLink`).
 
 ## Resposta e escrita não confirmada
 
@@ -139,12 +150,12 @@ continuam como estavam (observado). Desfaz-se com
 ```
 
 `forma` é `tela` ou `funcao`, omitida quando não há nada a fazer.
-`depois`, só após escrita, são as siglas lidas na verificação. Nunca URL, `infra_hash` ou cookie. Falhas:
-saída 1, stdout vazio e `Error: <ErroConcluir::…>` em stderr;
-`aberto_em`, `depois`, `falha_do_envio` e `verificacao` são campos dos
-erros que os observaram.
-A saída humana termina com "Para concluir, repita com --confirmar" na
-prévia.
+`reabrir_ate`, `reabrir_dias` e `reabrir_dias_uteis` só aparecem quando
+solicitados. `depois`, só após escrita, são as siglas lidas na verificação.
+Nunca URL, `infra_hash` ou cookie. Falhas: saída 1, stdout vazio e
+`Error: <ErroConcluir::…>` em stderr; `aberto_em`, `depois`, `falha_do_envio` e
+`verificacao` são campos dos erros que os observaram. A saída humana termina
+com "Para concluir, repita com --confirmar" na prévia.
 
 ## Sequência e orçamento
 
@@ -165,15 +176,15 @@ A frio, com a árvore guardada pela abertura: 5 GET + 1 POST (`tela`) ou
 
 ## Fora do escopo
 
-Reabrir (outro comando: [`processo reabrir`](processo-reabrir.md)), "Concluir e agendar reabertura" (`rdoConcluir=V`), concluir
+Reabrir (outro comando: [`processo reabrir`](processo-reabrir.md)), concluir
 vários processos (`selProcedimentos`), concluir noutra unidade sem trocar a
 sessão.
 
 ## Evidência
 
-[Evidência da operação](../evidencias/processo-concluir.md) (Todos, sete
-instalações) e [observação estrutural](../../docs/como-o-sei-funciona/conclusao-do-processo.md);
-[decisão](../../docs/decisoes/processo-concluir.md). Live: prévia e escrita
-**PASS** na UFRJ 4.1.5 (forma `tela`) e na UnB 4.0.9 (forma `funcao`),
-com as requisições do orçamento
-([relatório](../../docs/validacao-live/2026-11-04-processo-concluir.md)).
+- **Reabertura programada** (`--reabrir-ate`, `--reabrir-dias`, `--reabrir-dias-uteis`): validada ao vivo em 13/12/2026 com prévia, `--confirmar`, releitura independente e `reabrir` em `pen1..pen4` e `ufrj`, e prévia em `go` ([relatório](../../docs/validacao-live/2026-12-13-avanco-reabertura-notificacao-prod.md)).
+- **Base e 4.0/4.1**: [evidência](../evidencias/processo-concluir.md) (Todos, sete
+  instalações) e [observação estrutural](../../docs/como-o-sei-funciona/conclusao-do-processo.md);
+  [decisão](../../docs/decisoes/processo-concluir.md). Live: prévia e escrita
+  **PASS** na UFRJ 4.1.5 (forma `tela`) e na UnB 4.0.9 (forma `funcao`)
+  ([relatório](../../docs/validacao-live/2026-11-04-processo-concluir.md)).

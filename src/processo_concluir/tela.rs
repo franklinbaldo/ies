@@ -40,7 +40,7 @@ pub(crate) const CONCLUIR_PROCESSO: OperacaoDeFormulario = OperacaoDeFormulario 
     envio: EnvioDoFormulario::BotaoDeEnvio(BOTAO_SALVAR),
     campos_ocultos_exigidos: &OCULTOS,
     campos_ocultos_reescritos: &[],
-    campos_usuario: &[OPCAO, DATA, DIAS],
+    campos_usuario: &[OPCAO, PRAZO, DATA, DIAS, UTEIS],
     resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
     unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
     efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
@@ -52,18 +52,87 @@ pub(crate) const CONCLUIR_PROCESSO: OperacaoDeFormulario = OperacaoDeFormulario 
 pub(crate) const CAMPOS_DO_ENVIO: [(&str, &str); 3] =
     [(OPCAO, SOMENTE_CONCLUIR), (DATA, ""), (DIAS, "")];
 
+const CONCLUIR_E_AGENDAR: &str = "V";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct TelaDeConclusao {
+    pub(crate) agendar_oferecido: bool,
+    pub(crate) radios_reabertura: [bool; 2],
+    pub(crate) campos_texto: bool,
+    pub(crate) uteis_valor: Option<String>,
+}
+
+impl TelaDeConclusao {
+    pub(crate) fn suporta_reabertura(
+        &self,
+        reabertura: crate::processo_prazo::PrazoProgramado,
+    ) -> bool {
+        if !self.agendar_oferecido || self.radios_reabertura != [true, true] || !self.campos_texto {
+            return false;
+        }
+        match reabertura {
+            crate::processo_prazo::PrazoProgramado::Ate(_) => true,
+            crate::processo_prazo::PrazoProgramado::Dias { uteis, .. } => {
+                !uteis || self.uteis_valor.is_some()
+            }
+        }
+    }
+}
+
+pub(crate) fn campos_do_envio_com_reabertura(
+    tela: &TelaDeConclusao,
+    reabertura: Option<crate::processo_prazo::PrazoProgramado>,
+) -> Vec<(&'static str, String)> {
+    let Some(reabertura) = reabertura else {
+        return CAMPOS_DO_ENVIO
+            .iter()
+            .map(|(k, v)| (*k, (*v).to_owned()))
+            .collect();
+    };
+    let mut campos = vec![(OPCAO, CONCLUIR_E_AGENDAR.to_owned())];
+    match reabertura {
+        crate::processo_prazo::PrazoProgramado::Ate(data) => {
+            campos.push((PRAZO, "1".to_owned()));
+            campos.push((DATA, data.to_string()));
+            campos.push((DIAS, String::new()));
+        }
+        crate::processo_prazo::PrazoProgramado::Dias { dias, uteis } => {
+            campos.push((PRAZO, "2".to_owned()));
+            campos.push((DATA, String::new()));
+            campos.push((DIAS, dias.to_string()));
+            if uteis && let Some(valor_uteis) = &tela.uteis_valor {
+                campos.push((UTEIS, valor_uteis.clone()));
+            }
+        }
+    }
+    campos
+}
+
 /// Confere a tela servida antes de qualquer POST: lista fechada de
 /// controles enviáveis, o processo, "Somente concluir" marcado e nada da
 /// reabertura programada preenchido.
+#[cfg(test)]
 pub(crate) fn conferir_tela_de_conclusao(
     html: &crate::tela_html::HtmlServido,
     id: &str,
 ) -> Result<(), ErroTelaDeConclusao> {
+    conferir_tela_de_conclusao_com_reabertura(html, id).map(|_| ())
+}
+
+pub(crate) fn conferir_tela_de_conclusao_com_reabertura(
+    html: &crate::tela_html::HtmlServido,
+    id: &str,
+) -> Result<TelaDeConclusao, ErroTelaDeConclusao> {
     let dom = crate::tela_html::arvore(html);
     let form = localizar_formulario(&dom, FORMULARIO_DE_CONCLUSAO)
         .map_err(ErroTelaDeConclusao::FormularioDeConclusaoAusente)?;
     let mut somente_marcado = false;
     let mut outra_marcada = false;
+    let mut agendar_oferecido = false;
+    let mut radios_reabertura = [false; 2];
+    let mut viu_data = false;
+    let mut viu_dias = false;
+    let mut uteis_valor: Option<String> = None;
     let mut preenchida = false;
     for tag in form.descendentes() {
         let elemento = tag.nome().to_ascii_lowercase();
@@ -105,14 +174,39 @@ pub(crate) fn conferir_tela_de_conclusao(
             | ("input" | "button", "submit", BOTAO_SALVAR)
             | ("select", _, PROCESSOS) => {}
             ("input", "radio", OPCAO) => {
+                if servido == CONCLUIR_E_AGENDAR {
+                    agendar_oferecido = true;
+                }
                 if marcado && servido == SOMENTE_CONCLUIR {
                     somente_marcado = true;
                 } else if marcado {
                     outra_marcada = true;
                 }
             }
-            ("input", "radio", PRAZO) | ("input", "checkbox", UTEIS) => preenchida |= marcado,
-            ("input", "text", DATA | DIAS) => preenchida |= !servido.is_empty(),
+            ("input", "radio", PRAZO) => {
+                preenchida |= marcado;
+                if servido == "1" {
+                    radios_reabertura[0] = true;
+                } else if servido == "2" {
+                    radios_reabertura[1] = true;
+                }
+            }
+            ("input", "checkbox", UTEIS) => {
+                preenchida |= marcado;
+                uteis_valor = Some(if servido.is_empty() {
+                    "on".to_owned()
+                } else {
+                    servido.to_owned()
+                });
+            }
+            ("input", "text", DATA) => {
+                preenchida |= !servido.is_empty();
+                viu_data = true;
+            }
+            ("input", "text", DIAS) => {
+                preenchida |= !servido.is_empty();
+                viu_dias = true;
+            }
             _ => return Err(ErroTelaDeConclusao::CampoNaoPrevistoNaTelaDeConclusao),
         }
     }
@@ -122,7 +216,12 @@ pub(crate) fn conferir_tela_de_conclusao(
     if preenchida {
         return Err(ErroTelaDeConclusao::TelaDeConclusaoComReaberturaPreenchida);
     }
-    Ok(())
+    Ok(TelaDeConclusao {
+        agendar_oferecido,
+        radios_reabertura,
+        campos_texto: viu_data && viu_dias,
+        uteis_valor,
+    })
 }
 
 /// O 302 do POST é o esperado: `controlador.php?acao=arvore_visualizar`

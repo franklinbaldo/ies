@@ -2,12 +2,12 @@
 type: CommandContract
 title: Enviar o processo a uma ou mais unidades de destino
 operation: processo.enviar
-command: ies processo enviar NUP --para SIGLA [--para SIGLA ...] [--manter-aberto] [--remover-anotacoes] [--retorno-ate DATA|--retorno-dias N [--retorno-dias-uteis]] [--confirmar]
+command: ies processo enviar NUP --para SIGLA [--para SIGLA ...] [--manter-aberto] [--remover-anotacoes] [--notificar-email] [--retorno-ate DATA|--retorno-dias N [--retorno-dias-uteis]] [--reabrir-ate DATA|--reabrir-dias N [--reabrir-dias-uteis]] [--confirmar]
 effect: write-process-state
 implementation: partial
 ---
 
-# `ies processo enviar NUP --para SIGLA [--manter-aberto] [--remover-anotacoes] [--retorno-ate DATA|--retorno-dias N [--retorno-dias-uteis]] [--confirmar]` (Refs #173, #333)
+# `ies processo enviar NUP --para SIGLA [--manter-aberto] [--remover-anotacoes] [--notificar-email] [--retorno-ate DATA|--retorno-dias N [--retorno-dias-uteis]] [--reabrir-ate DATA|--reabrir-dias N [--reabrir-dias-uteis]] [--confirmar]` (Refs #173, #333)
 
 Envia (tramita) o processo da **unidade da sessão** a **uma ou mais** unidades de
 destino, uma vez e por pedido explícito, pelo link "Enviar Processo" que a
@@ -45,6 +45,13 @@ da tela declara.
   preserva unidades preexistentes. Validado ao vivo em 05/12/2026.
 - `--manter-aberto`: marca "Manter processo aberto na unidade atual"
   (`chkSinManterAberto=on`). Sem ele, a caixa vai como servida (desmarcada).
+- `--notificar-email`: marca `chkSinEnviarEmailNotificacao` quando oferecido na
+  tela de envio; caso contrário falha com `NotificacaoPorEmailNaoOferecida` antes
+  do autocomplete.
+- `--reabrir-ate DATA` | `--reabrir-dias N [--reabrir-dias-uteis]`: agenda
+  reabertura programada na unidade (`*ReaberturaProgramada`). Incompatível com
+  `--manter-aberto` (saída `2` no parser e `ReaberturaComManterAberto` no fluxo);
+  sem controles na tela (ex.: 4.0), falha com `ReaberturaProgramadaNaoOferecida`.
 - `--remover-anotacoes`: na **prévia**, escolhe o checkbox real
   `chkSinRemoverAnotacoes`, quando habilitado na tela de envio. Se ausente,
   mas a barra oferecer `anotacao_registrar` e o formulário do mesmo processo
@@ -260,59 +267,31 @@ processo sai da unidade; voltar exige uma sessão na unidade de destino
  "reconciliado_por_leitura": false, "requisicoes": 5}
 ```
 
-Na prévia não existe "depois": as chaves `depois` e `anotacao_depois` são
-omitidas. `alterado: false` refere-se ao envio. Após escrita confirmada
-(ou reconciliada por leitura) saem com valor.
-
-O recibo no terminal identifica a situação relida da sessão de origem.
-Para conferir o processo pelo destino, abra uma sessão naquela unidade e
-execute o comando de consulta que o recibo mostra.
-
-Nunca URL, `infra_hash` ou cookie. Falhas: saída 1, stdout vazio e
-`Error: <ErroEnviar::…>` em stderr; `aberto_em`, `oferecidos`,
-`candidatos`, `depois`, `falha_do_envio` e `verificacao` são campos dos
-erros que os observaram. Somente para pedido singular, destino recusado pelo SEI sobe com o contexto
-`SugestoesGuardadas` quando o índice local tem siglas parecidas. A saída humana também orienta a conferir o processo se o envio
-ficar com efeito incerto. A saída humana da prévia, com ou sem grupo, termina com "Para
-enviar, repita com --confirmar".
+Na prévia, `depois` e `anotacao_depois` são omitidas; `notificar_email`, `retorno_*` e `reabrir_*` só saem quando pedidos. O recibo indica o comando para conferir na unidade de destino. Nunca publica URL, `infra_hash` ou cookie. Falhas: saída 1, `Error: <ErroEnviar::…>` em stderr (com `SugestoesGuardadas` em pedido singular recusado). A prévia termina com "Para enviar, repita com --confirmar".
 
 ## Sequência e orçamento
 
-Abertura = a de `processo concluir` (3 GET a frio pela linha do Controle,
-2 pelo link de trabalho guardado). Verificação = 1 GET (link da árvore).
+Abertura = a de `processo concluir` (3 GET a frio pelo Controle, 2 pelo link guardado); verificação = 1 GET.
 
 | Caso | Requisições |
 | --- | --- |
 | Uso inválido | 0 |
-| Recusa pela situação ou pela barra | abertura |
+| Recusa pela situação, barra ou conflito `--manter-aberto --reabrir-*` | 0 (clap) ou abertura |
 | Tela recusada | abertura + 1 GET |
-| Prévia, ou recusa da consulta ou do destino | abertura + 1 GET + C POST (consultas); +1 GET se anotação publicada e a flag pedida |
-| `--confirmar` (qualquer resultado da verificação) | abertura + 1 GET + C POST + 1 POST + verificação; com remoção via checkbox, +2 GET da anotação (antes/depois) |
-| `--confirmar --remover-anotacoes` com fallback | mesma base, +1 GET da anotação antes; se há texto, +1 POST de limpeza e +1 GET de conferência **antes** do envio. Sem texto, nenhum POST de limpeza |
+| Prévia, consulta ou destino recusado | abertura + 1 GET + C POST; +1 GET se anotação publicada |
+| `--confirmar` | abertura + 1 GET + C POST + 1 POST + verificação (+2 GET se checkbox anotação) |
+| `--confirmar --remover-anotacoes` (fallback) | idem +1 GET antes; se há texto, +1 POST limpeza +1 GET antes do envio |
 
-C é a soma das consultas da busca (passo 6) por sigla pedida, interrompida
-na primeira recusa. Por sigla:
-
-| `SIGLA` | C |
-| --- | --- |
-| sem `/` | 1 |
-| com `/`, sem órgão do prefixo | 1 (a consulta 3 decide) ou 2 (mais a 4) |
-| com `/` e órgão do prefixo | 1 a 4, a primeira com a sigla exata (ou vários) encerra |
-
-Para envio por grupo, acrescentam-se três GETs de leitura
-(Controle, lista e consulta do grupo) ao caminho de envio plural, sem POST
-de paginação. `requisicoes` inclui essas leituras e satura em 255.
-
-Para um destino, a frio e sem `/`, sem leitura extra: prévia 4 GET + 1 POST; `--confirmar` 5 GET + 2 POST. Os
-testes conferem a sequência exata de cada caminho.
+C é a soma das consultas (passo 6) por sigla: sem `/` = 1; com `/`, sem órgão = 1..2; com órgão = 1..4. `--grupo` acrescenta 3 GETs de leitura. Para um destino a frio sem `/`: prévia 4 GET + 1 POST; `--confirmar` 5 GET + 2 POST.
 
 ## Fora do escopo
 
-"Enviar e-mail de notificação", reabertura programada, a lupa de unidades, enviar vários processos.
+A lupa de unidades e enviar vários processos.
 
 ## Evidência
 
-- **Retorno programado** (`--retorno-ate DATA | --retorno-dias N [--retorno-dias-uteis]`): validado ao vivo em 12/12/2026 no PEN1 5.0.4 (`TESTE` → `TESTE_1_1`, `--retorno-dias 5 --retorno-dias-uteis`), UFRJ 4.1.5 (`PR-P` → `ADCENTRAL`, `--retorno-ate 21/12/2026`) e GO 5.0.3 (`CGE/GETEC-18153` → `CBM/GECONT-18149`, `--retorno-dias 3`), com prévia também nas instalações PEN2..PEN4 e confirmação independente via `ies unidade retornos --mes 2026-12` ([relatório](../../docs/validacao-live/2026-12-12-avanco-treinamento-prod.md)).
-- **Plural e `--grupo`**: replay PEN1 e validação ao vivo em 05/12/2026 nas seis instalações ([relatório](../../docs/validacao-live/2026-12-05-promocao-escritas-6-instalacoes.md)), liberado em produção.
-- **Base e 4.0/4.1/5.0**: [evidência](../evidencias/processo-enviar.md), [observação](../../docs/como-o-sei-funciona/envio-do-processo.md), [decisão](../../docs/decisoes/processo-enviar.md), [GO](../../docs/validacao-live/2026-11-04-processo-enviar-go.md), [UFRJ escrita](../../docs/validacao-live/2026-11-04-processo-enviar-escrita.md) e [UnB/PEN1](../../docs/validacao-live/2026-11-05-processo-enviar-escrita-unb-pen1.md).
+- **Notificação e reabertura programada** (`--notificar-email`, `--reabrir-*`): validadas ao vivo em 13/12/2026 em `pen1..pen4`, `ufrj` e `go` ([relatório](../../docs/validacao-live/2026-12-13-avanco-reabertura-notificacao-prod.md)).
+- **Retorno programado**: validado ao vivo em 12/12/2026 no PEN1, UFRJ e GO via `ies unidade retornos` ([relatório](../../docs/validacao-live/2026-12-12-avanco-treinamento-prod.md)).
+- **Plural e `--grupo`**: replay PEN1 e validação nas 6 instalações ([relatório](../../docs/validacao-live/2026-12-05-promocao-escritas-6-instalacoes.md)).
+- **Base e 4.0/4.1/5.0**: [evidência](../evidencias/processo-enviar.md), [observação](../../docs/como-o-sei-funciona/envio-do-processo.md), [decisão](../../docs/decisoes/processo-enviar.md), [GO](../../docs/validacao-live/2026-11-04-processo-enviar-go.md), [UFRJ](../../docs/validacao-live/2026-11-04-processo-enviar-escrita.md) e [UnB/PEN1](../../docs/validacao-live/2026-11-05-processo-enviar-escrita-unb-pen1.md).
 

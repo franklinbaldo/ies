@@ -258,7 +258,9 @@ pub(crate) fn rodar_envio(
             outros: &[],
             manter_aberto,
             remover_anotacoes: false,
+            notificar_email: false,
             retorno_programado: None,
+            reabertura_programada: None,
             confirmar,
         };
         enviar_processo(sessao, &pedido, indice, roteiro)
@@ -272,7 +274,9 @@ pub(crate) fn previa(aberto_em: &[&str], manter_aberto: bool) -> ProcessoEnviado
         id_procedimento: ID.into(),
         unidade: UNIDADE.into(),
         manter_aberto,
+        notificar_email: false,
         retorno_programado: None,
+        reabertura_programada: None,
         remocao: None,
         anotacao_depois: None,
         destinos: vec![destino()],

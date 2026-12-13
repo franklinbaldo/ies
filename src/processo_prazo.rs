@@ -16,6 +16,26 @@ pub(crate) enum PedidoDePrazo {
     Excluir,
 }
 
+/// Prazo programado de retorno ou reabertura (`--*-ate` ou `--*-dias`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PrazoProgramado {
+    Ate(DataCivil),
+    Dias { dias: u16, uteis: bool },
+}
+
+pub(crate) fn interpretar_prazo_programado(
+    ate: Option<DataCivil>,
+    dias: Option<u16>,
+    uteis: bool,
+) -> Option<PrazoProgramado> {
+    match (ate, dias, uteis) {
+        (Some(data), None, false) => Some(PrazoProgramado::Ate(data)),
+        (None, Some(dias), uteis) => Some(PrazoProgramado::Dias { dias, uteis }),
+        (None, None, false) => None,
+        _ => unreachable!("o clap ja validou a combinacao de prazo programado"),
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{self:?}")]
 pub(crate) enum ErroPrazo {
