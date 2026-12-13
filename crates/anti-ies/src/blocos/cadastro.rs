@@ -44,30 +44,107 @@ pub(crate) fn cadastro(
         else {
             return Resposta::nova(Estado::RequisicaoInvalida);
         };
-        if pares.len() != 3
-            || campo("selGrupoBloco") != Some("null")
+        let Some(grupo) =
+            campo("selGrupoBloco").and_then(crate::processo_envio::decodificar_formulario)
+        else {
+            return Resposta::nova(Estado::RequisicaoInvalida);
+        };
+        let hdn_presente = campo("hdnUnidades").is_some();
+        let hdn_id_presente = campo("hdnIdUnidade").is_some();
+        if campo("hdnIdUnidade").is_some_and(|v| !v.is_empty()) {
+            return Resposta::nova(Estado::RequisicaoInvalida);
+        }
+        let unidades = match campo("hdnUnidades") {
+            Some(valor) => match crate::processo_envio::decodificar_formulario(valor) {
+                Some(u) => u,
+                None => return Resposta::nova(Estado::RequisicaoInvalida),
+            },
+            None => String::new(),
+        };
+        let esperados = 3 + usize::from(hdn_presente) + usize::from(hdn_id_presente);
+        if pares.len() != esperados
+            || grupo.is_empty()
             || campo("sbmCadastrarBloco") != Some("Salvar")
             || descricao.trim().is_empty()
+            || !crate::bloco_destino_sintetico::grupo_permitido(banco, instalacao, cenario, &grupo)
         {
             return Resposta::nova(Estado::RequisicaoInvalida);
         }
-        return match blocos::acrescentar(banco, instalacao, cenario, tipo, &descricao) {
-            Ok(id) => Resposta::redirecionar(format!(
-                "controlador.php?acao={}&id_bloco={id}",
-                tipo.acao()
-            )),
-            Err(_) => Resposta::nova(Estado::DadosInsuficientes),
+        if tipo == Tipo::Interno && !unidades.is_empty() {
+            return Resposta::nova(Estado::RequisicaoInvalida);
+        }
+        let Some(destinos) = crate::bloco_destino_sintetico::parse_unidades(&unidades) else {
+            return Resposta::nova(Estado::RequisicaoInvalida);
         };
+        let catalogo = if destinos.is_empty() {
+            Vec::new()
+        } else {
+            let Ok(Some(oferecidos)) =
+                crate::bloco_destino_sintetico::catalogo(banco, instalacao, cenario)
+            else {
+                return Resposta::nova(Estado::DadosInsuficientes);
+            };
+            let cat: Vec<iesei::bloco_destino_sintetico::Destino> = oferecidos
+                .into_iter()
+                .map(|m| iesei::bloco_destino_sintetico::Destino {
+                    id: m.id,
+                    nome: m.nome,
+                })
+                .collect();
+            for d in &destinos {
+                if !cat.iter().any(|c| c == d) {
+                    return Resposta::nova(Estado::RequisicaoInvalida);
+                }
+            }
+            cat
+        };
+        let Ok(id) = blocos::acrescentar(banco, instalacao, cenario, tipo, &descricao) else {
+            return Resposta::nova(Estado::DadosInsuficientes);
+        };
+        if grupo != "null" || !destinos.is_empty() {
+            let pedido = iesei::bloco_destino_sintetico::Cadastro {
+                descricao,
+                grupo,
+                destinos,
+            };
+            if !matches!(
+                iesei::bloco_destino_sintetico::alterar_tipado(
+                    banco, instalacao, cenario, tipo, &id, &pedido, &catalogo,
+                ),
+                Ok(iesei::bloco_destino_sintetico::Confirmacao::Acrescentado)
+            ) {
+                return Resposta::nova(Estado::DadosInsuficientes);
+            }
+        }
+        return Resposta::redirecionar(format!(
+            "controlador.php?acao={}&id_bloco={id}",
+            tipo.acao()
+        ));
     }
     if metodo != "GET" {
         return Resposta::nova(Estado::MetodoNaoPermitido);
     }
     match blocos::ler(banco, instalacao, cenario, tipo) {
         Ok(Some(_)) => {
+            let opcoes =
+                crate::bloco_destino_sintetico::opcoes_grupo(banco, instalacao, cenario, "null");
+            let destinos_html = if instalacao.url_base() == crate::bloco_destino_sintetico::ORIGEM
+                && tipo != Tipo::Interno
+            {
+                format!(
+                    "<input type='hidden' name='hdnUnidades' id='hdnUnidades' value=''>\
+                         <input type='text' id='txtUnidade' name='txtUnidade'>\
+                         <input type='hidden' id='hdnIdUnidade' name='hdnIdUnidade' value=''>\
+                         <script>objAutoCompletarUnidade = new infraAjaxAutoCompletar('hdnIdUnidade','txtUnidade','controlador_ajax.php?acao_ajax=unidade_auto_completar_outras&infra_hash={HASH}');</script>"
+                )
+            } else {
+                String::new()
+            };
             let resposta = Resposta::html(format!(
                 "<html><body><form id='frmBlocoCadastro' method='post' action='controlador.php?acao={acao}&amp;infra_hash={HASH}'>\
             <textarea name='txtDescricao'></textarea>\
-            <select name='selGrupoBloco'><option value='null'>Nenhum</option></select>\
+            <select name='selGrupoBloco'>{opcoes}</select>\
+            {destinos_html}\
             <button type='submit' name='sbmCadastrarBloco' value='Salvar'>Salvar</button></form></body></html>"
             ));
             let Ok(Some(controle)) = iesei::banco_cassettes::ler(banco, instalacao, cenario) else {

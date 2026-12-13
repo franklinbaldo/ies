@@ -9,7 +9,67 @@ use iesei::{
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 use std::fmt::Write as _;
 
-const ORIGEM: &str = "https://sei.test/sei";
+pub(crate) const ORIGEM: &str = "https://sei.test/sei";
+
+pub(crate) fn opcoes_grupo(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    selecionado: &str,
+) -> String {
+    let grupos = if instalacao.url_base() == ORIGEM {
+        iesei::banco_cassettes::ler(banco, instalacao, cenario)
+            .ok()
+            .flatten()
+            .and_then(|c| {
+                iesei::grupos_bloco::listar(
+                    banco,
+                    iesei::grupos_bloco::Escopo {
+                        instalacao,
+                        cenario,
+                        unidade: c.unidade.as_str(),
+                    },
+                )
+                .ok()
+                .flatten()
+            })
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let mut out = String::new();
+    let sel_null = if selecionado == "null" {
+        " selected"
+    } else {
+        ""
+    };
+    write!(out, "<option value='null'{sel_null}>Nenhum</option>").expect("String");
+    let mut visto_selecionado = selecionado == "null";
+    for g in grupos {
+        let sel = if g.id == selecionado {
+            visto_selecionado = true;
+            " selected"
+        } else {
+            ""
+        };
+        write!(
+            out,
+            "<option value='{}'{sel}>{}</option>",
+            escapar(&g.id),
+            escapar(&g.nome)
+        )
+        .expect("String");
+    }
+    if !visto_selecionado {
+        write!(
+            out,
+            "<option value='{}' selected>Grupo</option>",
+            escapar(selecionado)
+        )
+        .expect("String");
+    }
+    out
+}
 
 fn tipo_e_acao(alvo: &str) -> Option<(Tipo, &'static str)> {
     match parametro_unico(alvo, "acao") {
@@ -36,10 +96,9 @@ pub(crate) fn cadastro_observado(
     Ok(cadastro)
 }
 
-fn pagina(acao: &str, numero: &str, cadastro: &Cadastro) -> String {
+fn pagina(acao: &str, numero: &str, cadastro: &Cadastro, opcoes_select_grupo: &str) -> String {
     let numero = escapar(numero);
     let descricao = escapar(&cadastro.descricao);
-    let grupo = escapar(&cadastro.grupo);
     // LF sacrificial para a regra de parsing HTML do textarea.
     let mut html = format!(
         "<html><body><form id='frmBlocoCadastro' method='post' action='controlador.php?acao={acao}&amp;acao_origem={acao}&amp;id_bloco={numero}&amp;infra_hash={INFRA_HASH}'>\
@@ -47,7 +106,7 @@ fn pagina(acao: &str, numero: &str, cadastro: &Cadastro) -> String {
          <input type='text' name='txtUnidade' id='txtUnidade'>\
          <input type='hidden' name='hdnIdUnidade' id='hdnIdUnidade' value=''>\
          <textarea id='txtDescricao' name='txtDescricao'>\n{descricao}</textarea>\
-         <select name='selGrupoBloco'><option value='{grupo}' selected>Grupo</option></select>\
+         <select name='selGrupoBloco'>{opcoes_select_grupo}</select>\
          <input type='hidden' name='hdnUnidades' id='hdnUnidades' value=''>\
          <button type='submit' name='sbmAlterarBloco' value='Salvar'>Salvar</button>\
          <select name='selUnidades' id='selUnidades' multiple>"
@@ -104,7 +163,10 @@ pub(crate) fn responder(
         return confirmar_post(corpo, banco, instalacao, cenario, tipo, acao, numero);
     }
     match cadastro_observado(banco, instalacao, cenario, tipo, numero) {
-        Ok(Some(cadastro)) => Resposta::html(pagina(acao, numero, &cadastro)),
+        Ok(Some(cadastro)) => {
+            let opcoes = opcoes_grupo(banco, instalacao, cenario, &cadastro.grupo);
+            Resposta::html(pagina(acao, numero, &cadastro, &opcoes))
+        }
         _ => Resposta::nova(Estado::DadosInsuficientes),
     }
 }
@@ -150,21 +212,10 @@ fn campos_post(corpo: &str) -> Option<[String; 7]> {
     Some([id, txt, hdn, descricao, grupo, unidades, botao])
 }
 
-fn pedido_post(corpo: &str, tipo: Tipo, numero: &str) -> Option<Cadastro> {
+pub(crate) fn parse_unidades(
+    unidades: &str,
+) -> Option<Vec<iesei::bloco_destino_sintetico::Destino>> {
     use iesei::bloco_destino_sintetico::Destino;
-    let [id, txt, hdn, descricao, grupo, unidades, botao] = campos_post(corpo)?;
-    if id != numero
-        || !txt.is_empty()
-        || !hdn.is_empty()
-        || botao != "Salvar"
-        || grupo.is_empty()
-        || descricao.trim().is_empty()
-    {
-        return None;
-    }
-    if tipo == Tipo::Interno && !unidades.is_empty() {
-        return None;
-    }
     let mut destinos = Vec::new();
     if !unidades.is_empty() {
         for item in unidades.split('¥') {
@@ -183,6 +234,51 @@ fn pedido_post(corpo: &str, tipo: Tipo, numero: &str) -> Option<Cadastro> {
             });
         }
     }
+    Some(destinos)
+}
+
+pub(crate) fn grupo_permitido(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    grupo: &str,
+) -> bool {
+    if grupo == "null" {
+        return true;
+    }
+    iesei::banco_cassettes::ler(banco, instalacao, cenario)
+        .ok()
+        .flatten()
+        .and_then(|c| {
+            iesei::grupos_bloco::listar(
+                banco,
+                iesei::grupos_bloco::Escopo {
+                    instalacao,
+                    cenario,
+                    unidade: c.unidade.as_str(),
+                },
+            )
+            .ok()
+            .flatten()
+        })
+        .is_some_and(|grupos| grupos.iter().any(|g| g.id == grupo))
+}
+
+fn pedido_post(corpo: &str, tipo: Tipo, numero: &str) -> Option<Cadastro> {
+    let [id, txt, hdn, descricao, grupo, unidades, botao] = campos_post(corpo)?;
+    if id != numero
+        || !txt.is_empty()
+        || !hdn.is_empty()
+        || botao != "Salvar"
+        || grupo.is_empty()
+        || descricao.trim().is_empty()
+    {
+        return None;
+    }
+    if tipo == Tipo::Interno && !unidades.is_empty() {
+        return None;
+    }
+    let destinos = parse_unidades(&unidades)?;
     Some(Cadastro {
         descricao,
         grupo,
@@ -192,7 +288,7 @@ fn pedido_post(corpo: &str, tipo: Tipo, numero: &str) -> Option<Cadastro> {
 
 // Reutiliza o catálogo sintético de unidades já persistido, sem criar outra
 // tabela ou duplicar o parser de formulário. Escopo = unidade observada.
-fn catalogo(
+pub(crate) fn catalogo(
     banco: &Connection,
     instalacao: &Instalacao,
     cenario: &str,
@@ -288,13 +384,21 @@ fn confirmar_post(
     let Some(pedido) = pedido_post(corpo, tipo, numero) else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
+    let grupo_existente = cadastro_observado(banco, instalacao, cenario, tipo, numero)
+        .ok()
+        .flatten()
+        .is_some_and(|c| c.grupo == pedido.grupo);
+    if !grupo_existente && !grupo_permitido(banco, instalacao, cenario, &pedido.grupo) {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    }
     let catalogo = if tipo == Tipo::Interno {
         Vec::new()
     } else {
-        let Ok(Some(oferecidos)) = catalogo(banco, instalacao, cenario) else {
+        let Ok(oferecidos) = catalogo(banco, instalacao, cenario) else {
             return Resposta::nova(Estado::DadosInsuficientes);
         };
         oferecidos
+            .unwrap_or_default()
             .into_iter()
             .map(|m| bloco_destino_sintetico::Destino {
                 id: m.id,

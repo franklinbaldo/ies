@@ -14,7 +14,7 @@ use crate::transporte::envio_post::TelaDoControle;
 use crate::transporte::sessao::ReferenciasDaSessao;
 use crate::visao_do_controle::EnvioDoControle;
 use serde_json::{Value, json};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 const TODOS_ESTADOS: [&str; 5] = [
     "chkSinEstadoGerado",
@@ -58,11 +58,19 @@ pub(super) struct FiltrosLista<'a> {
     pub(super) estados: &'a [EstadoDoBloco],
     pub(super) grupo: Option<&'a str>,
     pub(super) palavras: Option<&'a str>,
+    pub(super) prioridade: bool,
+    pub(super) revisao: bool,
+    pub(super) comentario: bool,
 }
 
 impl FiltrosLista<'_> {
     pub(super) fn vazio(&self) -> bool {
-        self.estados.is_empty() && self.grupo.is_none() && self.palavras.is_none()
+        self.estados.is_empty()
+            && self.grupo.is_none()
+            && self.palavras.is_none()
+            && !self.prioridade
+            && !self.revisao
+            && !self.comentario
     }
 }
 
@@ -71,6 +79,7 @@ struct SnapshotFiltros {
     grupo: String,
     unidade_geradora: Option<String>,
     extras_marcados: Vec<(&'static str, String)>,
+    extras_disponiveis: BTreeMap<&'static str, String>,
     estados_marcados: BTreeSet<&'static str>,
     estados_disponiveis: BTreeSet<&'static str>,
     pagina_inicial_idx: String,
@@ -125,13 +134,17 @@ fn ler_snapshot(html: &HtmlServido) -> Result<SnapshotFiltros, FalhaLeitura> {
         .map(valor_select);
 
     let mut extras_marcados = Vec::new();
+    let mut extras_disponiveis = BTreeMap::new();
     for nome in EXTRAS_CHECKBOX {
         if let Some(no) = form
             .descendentes()
             .find(|n| n.atributo("name") == Some(nome) && !n.presente("disabled"))
-            && no.presente("checked")
         {
-            extras_marcados.push((nome, no.atributo("value").unwrap_or("on").to_owned()));
+            let valor = no.atributo("value").unwrap_or("on").to_owned();
+            extras_disponiveis.insert(nome, valor.clone());
+            if no.presente("checked") {
+                extras_marcados.push((nome, valor));
+            }
         }
     }
 
@@ -154,11 +167,43 @@ fn ler_snapshot(html: &HtmlServido) -> Result<SnapshotFiltros, FalhaLeitura> {
         grupo,
         unidade_geradora,
         extras_marcados,
+        extras_disponiveis,
         estados_marcados,
         estados_disponiveis,
         pagina_inicial_idx,
         opcoes_grupo,
     })
+}
+
+pub(in crate::bloco_cli) fn resolver_grupo_cadastro(
+    html: &HtmlServido,
+    pedido: &str,
+) -> Result<String, FalhaLeitura> {
+    let dom = arvore(html);
+    let form = crate::formulario_web::localizar_formulario(&dom, "frmBlocoCadastro")?;
+    let sel = form
+        .descendentes()
+        .find(|n| n.atributo("name") == Some("selGrupoBloco") && !n.presente("disabled"))
+        .ok_or(FalhaLeitura::GrupoDeBlocoNaoEncontrado)?;
+    let opcoes: Vec<(String, String)> = sel
+        .elementos("option")
+        .filter(|o| !o.presente("disabled"))
+        .filter_map(|o| {
+            let val = o.atributo("value")?.to_owned();
+            let texto = o.texto().split_whitespace().collect::<Vec<_>>().join(" ");
+            Some((val, texto))
+        })
+        .collect();
+    if pedido.trim().is_empty() {
+        if let Some((val, _)) = opcoes.iter().find(|(v, _)| v == "null") {
+            return Ok(val.clone());
+        }
+        if let Some((val, _)) = opcoes.iter().find(|(v, _)| v.is_empty()) {
+            return Ok(val.clone());
+        }
+        return Err(FalhaLeitura::GrupoDeBlocoNaoEncontrado);
+    }
+    resolver_grupo(&opcoes, pedido)
 }
 
 fn resolver_grupo(opcoes: &[(String, String)], pedido: &str) -> Result<String, FalhaLeitura> {
@@ -197,6 +242,7 @@ struct ParametrosPost<'a> {
     grupo: &'a str,
     snap: &'a SnapshotFiltros,
     estados: &'a BTreeSet<&'static str>,
+    extras: &'a [(&'static str, String)],
 }
 
 fn postar_filtro<V: EnvioDoControle>(
@@ -220,7 +266,7 @@ fn postar_filtro<V: EnvioDoControle>(
     if let Some(ug) = params.snap.unidade_geradora.as_deref() {
         campos.push(("selUnidadeGeradora", ug));
     }
-    for (k, v) in &params.snap.extras_marcados {
+    for (k, v) in params.extras {
         campos.push((k, v.as_str()));
     }
     for nome in TODOS_ESTADOS {
@@ -297,10 +343,31 @@ pub(super) fn listar_com_filtros<V: EnvioDoControle>(
     } else {
         filtros.estados.iter().map(|e| e.campo_filtro()).collect()
     };
+    let pedido_extras = [
+        (filtros.prioridade, "chkSinPrioridade"),
+        (filtros.revisao, "chkSinRevisao"),
+        (filtros.comentario, "chkSinComentario"),
+    ];
+    let extras_alvo: Vec<(&'static str, String)> = if !pedido_extras.iter().any(|(a, _)| *a) {
+        snap.extras_marcados.clone()
+    } else {
+        let mut selecionados = Vec::new();
+        for (ativo, nome) in pedido_extras {
+            if ativo {
+                let val = snap
+                    .extras_disponiveis
+                    .get(nome)
+                    .ok_or(FalhaLeitura::FiltroDeBlocoNaoOferecido)?;
+                selecionados.push((nome, val.clone()));
+            }
+        }
+        selecionados
+    };
 
     if palavras_alvo == snap.palavras
         && grupo_efetivo == snap.grupo
         && estados_alvo == snap.estados_marcados
+        && extras_alvo == snap.extras_marcados
     {
         let lista = if todas {
             paginacao::ler_todas_paginas(aberta, tipo, &unidade, sessao, envio, requisicoes)?
@@ -340,6 +407,7 @@ pub(super) fn listar_com_filtros<V: EnvioDoControle>(
             grupo: grupo_efetivo,
             snap: &snap,
             estados: &estados_alvo,
+            extras: &extras_alvo,
         },
         sessao,
         envio,
@@ -403,6 +471,7 @@ pub(super) fn listar_com_filtros<V: EnvioDoControle>(
             grupo: &snap.grupo,
             snap: &snap,
             estados: &snap.estados_marcados,
+            extras: &snap.extras_marcados,
         },
         sessao,
         envio,

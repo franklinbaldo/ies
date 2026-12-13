@@ -47,6 +47,8 @@ pub(crate) enum FalhaLeitura {
     FiltroDeBlocoNaoOferecido,
     GrupoDeBlocoNaoEncontrado,
     GrupoDeBlocoAmbiguo,
+    #[error("{0}")]
+    Destino(String),
     #[error("nao_confirmado")]
     NaoConfirmado,
 }
@@ -63,6 +65,7 @@ pub(crate) struct Lido {
     pub(crate) leitura: Leitura,
     pub(crate) url_lista: Option<String>,
     pub(crate) controle: Option<crate::transporte::envio_post::TelaDoControle>,
+    #[allow(dead_code)]
     escopo_criacao: bool,
 }
 
@@ -281,9 +284,20 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
             Some(BlocoAcao::Criar {
                 tipo,
                 descricao,
+                grupo,
+                para,
                 confirmar,
             }),
-        ) => criar::executar(cli, *tipo, descricao, *confirmar),
+        ) => criar::executar(
+            cli,
+            *tipo,
+            descricao,
+            criar::OpcoesCriacao {
+                grupo: grupo.as_deref(),
+                para: para.as_slice(),
+            },
+            *confirmar,
+        ),
         (
             None,
             Some(BlocoAcao::Alterar {
@@ -292,6 +306,7 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
                 para,
                 retirar_para,
                 descricao,
+                grupo,
                 confirmar,
             }),
         ) => destinos::executar(
@@ -302,6 +317,7 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
                 para: para.as_slice(),
                 retirar_para: retirar_para.as_slice(),
                 descricao: descricao.as_deref(),
+                grupo: grupo.as_deref(),
             },
             *confirmar,
         ),
@@ -405,6 +421,9 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
                 estados,
                 grupo,
                 palavras,
+                prioridade,
+                revisao,
+                comentario,
                 pagina,
                 todas,
             }),
@@ -417,6 +436,9 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
                 estados,
                 grupo: grupo.as_deref(),
                 palavras: palavras.as_deref(),
+                prioridade: *prioridade,
+                revisao: *revisao,
+                comentario: *comentario,
             },
             *pagina,
             *todas,
@@ -445,6 +467,9 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
                 estados: &[],
                 grupo: None,
                 palavras: None,
+                prioridade: false,
+                revisao: false,
+                comentario: false,
             },
             None,
             false,
@@ -523,6 +548,7 @@ mod tests {
                     para,
                     retirar_para,
                     descricao,
+                    grupo,
                     confirmar,
                 }),
             ..
@@ -535,6 +561,7 @@ mod tests {
         assert_eq!(para, ["DESTINO"]);
         assert!(retirar_para.is_empty());
         assert!(descricao.is_none());
+        assert!(grupo.is_none());
         assert!(!confirmar);
     }
 

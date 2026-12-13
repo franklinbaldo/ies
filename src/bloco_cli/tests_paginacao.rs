@@ -337,3 +337,119 @@ fn ler_todas_coleta_todas_as_paginas_e_preserva_total() {
     assert_eq!(envio.corpos_post.len(), 3);
     assert!(envio.corpos_post[2].contains("hdnInfraPaginaAtual=0"));
 }
+
+#[test]
+fn filtros_extras_prioridade_revisao_comentario_enviam_e_restauram() {
+    struct MultiPost {
+        rede: EnvioFalso,
+        respostas_post: VecDeque<(String, String)>,
+        corpos_post: Vec<String>,
+    }
+    impl EnvioDoControle for MultiPost {
+        type Corpo = Cursor<Vec<u8>>;
+        fn get(
+            &mut self,
+            url: &str,
+            cookie: &str,
+        ) -> Result<RespostaWeb<Self::Corpo>, FalhaTransporte> {
+            self.rede.get(url, cookie)
+        }
+        fn post(
+            &mut self,
+            submissao: SubmissaoDerivada,
+            _: &str,
+        ) -> Result<RespostaDoPost<Self::Corpo>, FalhaTransporte> {
+            self.corpos_post
+                .push(std::str::from_utf8(submissao.corpo()).unwrap().to_owned());
+            let (_, html) = self.respostas_post.pop_front().expect("POST inesperado");
+            Ok(RespostaDoPost {
+                resposta: RespostaWeb {
+                    status_code: 200,
+                    mime: "text/html; charset=utf-8".to_owned(),
+                    content_length: None,
+                    localizacao: None,
+                    corpo: Cursor::new(html.into_bytes()),
+                },
+                localizacao: None,
+            })
+        }
+    }
+
+    let pagina_extras = |prior: bool| {
+        let chk_p = if prior { " checked" } else { "" };
+        lista(
+            TipoBloco::Assinatura,
+            "PPI",
+            &format!(
+                "<input type='hidden' name='hdnInfraPaginaAtual' value='0'>\
+                 <input type='text' name='txtPalavrasPesquisaBloco' value=''>\
+                 <select name='selGrupoBloco'><option value='' selected>Todos</option></select>\
+                 <input type='checkbox' name='chkSinEstadoGerado' checked>\
+                 <input type='checkbox' name='chkSinPrioridade'{chk_p}>\
+                 <input type='checkbox' name='chkSinRevisao'>\
+                 <input type='checkbox' name='chkSinComentario'>\
+                 <table id='tblBlocos'><caption>Lista (1 registro):</caption>\
+                 <tr><th></th><th>Número</th><th>Estado</th><th>Descrição</th></tr>\
+                 <tr><td></td><td><a href='controlador.php?acao=rel_bloco_protocolo_listar&amp;id_bloco=101&amp;infra_hash={HASH}'>101</a></td><td>Gerado</td><td>Com prioridade</td></tr></table>"
+            ),
+        )
+    };
+    let arquivos = Arquivos::criar_com_escopo(ESCOPO);
+    let indice = IndiceLocal::em(arquivos.pasta.join("indice").join("ies.sqlite3"));
+    let colheita = Colheita::das_referencias(&indice, &arquivos.sessao);
+    let mut rede = cenario(&arquivos);
+    let controle = rede.telas.pop_front().unwrap();
+    rede.telas = VecDeque::from([controle.clone(), pagina_extras(false)]);
+    let mut envio = MultiPost {
+        rede,
+        respostas_post: VecDeque::from([pagina_extras(true), pagina_extras(false)]),
+        corpos_post: Vec::new(),
+    };
+    let res = super::filtros::listar_com_filtros(
+        abertura::Abertura::nova(&arquivos.sessao, &colheita, &mut envio),
+        Some("PPI"),
+        TipoBloco::Assinatura,
+        &super::filtros::FiltrosLista {
+            estados: &[],
+            grupo: None,
+            palavras: None,
+            prioridade: true,
+            revisao: false,
+            comentario: true,
+        },
+        None,
+        false,
+    )
+    .unwrap();
+    assert_eq!(res["lista"]["total_declarado"], 1);
+    assert_eq!(envio.corpos_post.len(), 2);
+    assert!(envio.corpos_post[0].contains("chkSinPrioridade=on"));
+    assert!(envio.corpos_post[0].contains("chkSinComentario=on"));
+    assert!(!envio.corpos_post[0].contains("chkSinRevisao=on"));
+    assert!(!envio.corpos_post[1].contains("chkSinPrioridade=on"));
+
+    let indice_sem = IndiceLocal::em(arquivos.pasta.join("indice_sem").join("ies.sqlite3"));
+    let colheita_sem = Colheita::das_referencias(&indice_sem, &arquivos.sessao);
+    let mut rede_sem_extra = cenario(&arquivos);
+    rede_sem_extra.telas = VecDeque::from([
+        controle,
+        tabela_paginada(TipoBloco::Assinatura, 0, 2, 1, 2, 101, false),
+    ]);
+    let err = super::filtros::listar_com_filtros(
+        abertura::Abertura::nova(&arquivos.sessao, &colheita_sem, &mut rede_sem_extra),
+        Some("PPI"),
+        TipoBloco::Assinatura,
+        &super::filtros::FiltrosLista {
+            estados: &[],
+            grupo: None,
+            palavras: None,
+            prioridade: true,
+            revisao: false,
+            comentario: false,
+        },
+        None,
+        false,
+    )
+    .unwrap_err();
+    assert!(matches!(err, FalhaLeitura::FiltroDeBlocoNaoOferecido));
+}

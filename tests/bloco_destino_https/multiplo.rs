@@ -199,3 +199,134 @@ fn alterar_com_multiplos_destinos_acrescenta_e_retira_em_um_post() {
         .unwrap();
     assert_eq!(cad.destinos.len(), 2);
 }
+
+#[test]
+fn alterar_grupo_atualiza_e_limpa_no_cadastro() {
+    let pasta = Pasta::nova();
+    let (cert, identidade_tls) = identidade(&pasta.0, "sei.test");
+    let origem = pasta.privado("origem", ORIGEM);
+    let controle = pasta.privado(
+        "url",
+        &format!("{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_hash={HASH}"),
+    );
+    let cookie = pasta.privado("cookie", "PHPSESSID=FICTICIO");
+    let escuta = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    escuta.set_nonblocking(true).unwrap();
+    let porta = escuta.local_addr().unwrap().port();
+    let parar = Arc::new(AtomicBool::new(false));
+    let sinal = Arc::clone(&parar);
+    let servidor = thread::spawn(move || {
+        let (mut db, instalacao) = banco(Caso::Confirmar);
+        iesei::grupos_bloco::semear(
+            &mut db,
+            iesei::grupos_bloco::Escopo {
+                instalacao: &instalacao,
+                cenario: "destino",
+                unidade: "ORIGEM",
+            },
+            &[iesei::grupos_bloco::Grupo {
+                id: "11".into(),
+                nome: "Contratos".into(),
+            }],
+        )
+        .unwrap();
+        let tls = TlsAcceptor::new(identidade_tls).unwrap();
+        loop {
+            let mut tcp = match escuta.accept() {
+                Ok((tcp, peer)) => {
+                    assert!(peer.ip().is_loopback());
+                    tcp
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    if sinal.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    thread::sleep(Duration::from_millis(10));
+                    continue;
+                }
+                Err(e) => panic!("accept: {e}"),
+            };
+            tcp.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            tcp.set_write_timeout(Some(Duration::from_secs(5))).unwrap();
+            let (connect, _, _) = bancada::pedido(&mut tcp);
+            assert!(connect.starts_with(b"CONNECT sei.test:443 HTTP/1.1\r\n"));
+            tcp.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
+                .unwrap();
+            let mut canal = tls.accept(tcp).unwrap();
+            let (bytes, _, _) = bancada::pedido(&mut canal);
+            let resposta = encaminhar(&db, &instalacao, bytes);
+            canal.write_all(&resposta).unwrap();
+            canal.flush().unwrap();
+        }
+        (db, instalacao)
+    });
+    let executar = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_ies"))
+            .args(args)
+            .env("IES_URL_CONTROLE_FILE", &controle)
+            .env("IES_COOKIE_FILE", &cookie)
+            .env("IES_ORIGEM_FILE", &origem)
+            .env("SSL_CERT_FILE", &cert)
+            .env("https_proxy", format!("http://127.0.0.1:{porta}"))
+            .env("HOME", &pasta.0)
+            .env_remove("HTTPS_PROXY")
+            .env_remove("ALL_PROXY")
+            .env_remove("all_proxy")
+            .env_remove("NO_PROXY")
+            .env_remove("no_proxy")
+            .env_remove("IES_CONFIG_FILE")
+            .env_remove("IES_CREDENCIAIS_FILE")
+            .output()
+            .unwrap()
+    };
+
+    let definir = executar(&[
+        "--json",
+        "--unidade",
+        "ORIGEM",
+        "bloco",
+        "alterar",
+        "2195",
+        "--grupo",
+        "Contratos",
+        "--confirmar",
+    ]);
+    assert!(
+        definir.status.success(),
+        "{}",
+        String::from_utf8_lossy(&definir.stderr)
+    );
+    let dv: Value = serde_json::from_slice(&definir.stdout).unwrap();
+    assert_eq!(dv["mudaria"], true);
+    assert_eq!(dv["alterado"], true);
+    assert_eq!(dv["grupo"], "11");
+
+    let limpar = executar(&[
+        "--json",
+        "--unidade",
+        "ORIGEM",
+        "bloco",
+        "alterar",
+        "2195",
+        "--grupo",
+        "",
+        "--confirmar",
+    ]);
+    assert!(
+        limpar.status.success(),
+        "{}",
+        String::from_utf8_lossy(&limpar.stderr)
+    );
+    let lv: Value = serde_json::from_slice(&limpar.stdout).unwrap();
+    assert_eq!(lv["mudaria"], true);
+    assert_eq!(lv["alterado"], true);
+    assert_eq!(lv["grupo_atual"], "11");
+    assert_eq!(lv["grupo"], "null");
+
+    parar.store(true, Ordering::SeqCst);
+    let (db, instalacao) = servidor.join().unwrap();
+    let cad = iesei::bloco_destino_sintetico::ler(&db, &instalacao, "destino", "2195")
+        .unwrap()
+        .unwrap();
+    assert_eq!(cad.grupo, "null");
+}

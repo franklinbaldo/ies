@@ -26,7 +26,7 @@ const CONSULTA: ConsultaAjax = ConsultaAjax {
 
 #[derive(Debug, thiserror::Error)]
 #[error("{self:?}")]
-enum ErroDestino {
+pub(in crate::bloco_cli) enum ErroDestino {
     Leitura(#[from] FalhaLeitura),
     Transporte(#[from] FalhaTransporte),
     Cadastro(#[from] cadastro::ErroCadastro),
@@ -49,6 +49,7 @@ pub(in crate::bloco_cli) struct PedidoAlteracao<'a> {
     pub(in crate::bloco_cli) para: &'a [String],
     pub(in crate::bloco_cli) retirar_para: &'a [String],
     pub(in crate::bloco_cli) descricao: Option<&'a str>,
+    pub(in crate::bloco_cli) grupo: Option<&'a str>,
 }
 
 #[derive(serde::Serialize)]
@@ -69,6 +70,10 @@ struct Previa {
     descricao_atual: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     descricao: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    grupo_atual: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    grupo: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     atuais: Option<Vec<UnidadeAtual>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -125,6 +130,8 @@ fn projetar(
         retirar_destinos: None,
         descricao_atual: None,
         descricao: None,
+        grupo_atual: None,
+        grupo: None,
         atuais: Some(atuais),
         ja_associada: Some(ja_associada),
         mudaria: !ja_associada,
@@ -138,6 +145,39 @@ fn inserir_unico(lista: &mut Vec<UnidadeAtual>, item: UnidadeAtual) {
     }
 }
 
+pub(in crate::bloco_cli) fn resolver_destinos_cadastro<V: EnvioDoControle>(
+    envio: &mut V,
+    instalacao: &crate::instalacao::Instalacao,
+    tela: &TelaServida<'_>,
+    cookie: &str,
+    pedidos: &[String],
+    atuais: &[UnidadeAtual],
+) -> Result<Vec<UnidadeAtual>, ErroDestino> {
+    let mut destinos = Vec::new();
+    if pedidos.is_empty() {
+        return Ok(destinos);
+    }
+    let declarada = ajax::url_publicada(tela.html).ok_or(ErroDestino::AutocompleteNaoDeclarado)?;
+    for para in pedidos {
+        let consulta = derivar_consulta_ajax(
+            &CONSULTA,
+            instalacao,
+            tela,
+            &declarada,
+            &[("palavras_pesquisa", para.as_str())],
+        )?;
+        let itens = ler_resposta_da_consulta(envio.post(consulta, cookie)?)?;
+        let escolhido = escolher(para, &itens)?;
+        let efetivo = atuais
+            .iter()
+            .find(|atual| atual.id == escolhido.id)
+            .cloned()
+            .unwrap_or(escolhido);
+        inserir_unico(&mut destinos, efetivo);
+    }
+    Ok(destinos)
+}
+
 fn executar_via<V: EnvioDoControle>(
     mut abertura: Abertura<'_, '_, V>,
     unidade_esperada: Option<&str>,
@@ -145,7 +185,11 @@ fn executar_via<V: EnvioDoControle>(
     pedido: PedidoAlteracao<'_>,
     confirmar: bool,
 ) -> Result<Previa, ErroDestino> {
-    if pedido.para.is_empty() && pedido.retirar_para.is_empty() && pedido.descricao.is_none() {
+    if pedido.para.is_empty()
+        && pedido.retirar_para.is_empty()
+        && pedido.descricao.is_none()
+        && pedido.grupo.is_none()
+    {
         return Err(ErroDestino::AlteracaoAusente);
     }
     if pedido.tipo == TipoBloco::Interno
@@ -185,27 +229,14 @@ fn executar_via<V: EnvioDoControle>(
         html: &html,
         codificacao,
     };
-    let mut destinos = Vec::new();
-    if !pedido.para.is_empty() {
-        let declarada = ajax::url_publicada(&html).ok_or(ErroDestino::AutocompleteNaoDeclarado)?;
-        for para in pedido.para {
-            let consulta = derivar_consulta_ajax(
-                &CONSULTA,
-                &tela_lista.instalacao,
-                &tela,
-                &declarada,
-                &[("palavras_pesquisa", para.as_str())],
-            )?;
-            let itens = ler_resposta_da_consulta(abertura.envio.post(consulta, cookie)?)?;
-            let escolhido = escolher(para, &itens)?;
-            let efetivo = atuais
-                .iter()
-                .find(|atual| atual.id == escolhido.id)
-                .cloned()
-                .unwrap_or(escolhido);
-            inserir_unico(&mut destinos, efetivo);
-        }
-    }
+    let destinos = resolver_destinos_cadastro(
+        abertura.envio,
+        &tela_lista.instalacao,
+        &tela,
+        cookie,
+        pedido.para,
+        &atuais,
+    )?;
     let mut retirados = Vec::new();
     if !pedido.retirar_para.is_empty() {
         let pares: Vec<(String, String)> = atuais
@@ -220,16 +251,31 @@ fn executar_via<V: EnvioDoControle>(
             inserir_unico(&mut retirados, alvo);
         }
     }
+    let grupo_alvo = match pedido.grupo {
+        Some(g) => Some(super::filtros::resolver_grupo_cadastro(&html, g)?),
+        None => None,
+    };
     let legado_para_only = pedido.tipo == TipoBloco::Assinatura
         && pedido.para.len() == 1
         && pedido.retirar_para.is_empty()
-        && pedido.descricao.is_none();
+        && pedido.descricao.is_none()
+        && pedido.grupo.is_none();
     let mut previa = if legado_para_only {
         let unico = destinos.first().cloned().expect("para presente");
         projetar(numero, unidade, atuais, unico)
     } else {
+        let conf_atual = if pedido.descricao.is_some() || grupo_alvo.is_some() {
+            Some(cadastro::ler_confirmacao(&html, numero)?)
+        } else {
+            None
+        };
         let descricao_atual = if pedido.descricao.is_some() {
-            Some(cadastro::ler_confirmacao(&html, numero)?.descricao)
+            conf_atual.as_ref().map(|c| c.descricao.clone())
+        } else {
+            None
+        };
+        let grupo_atual = if grupo_alvo.is_some() {
+            conf_atual.as_ref().map(|c| c.grupo.clone())
         } else {
             None
         };
@@ -246,6 +292,10 @@ fn executar_via<V: EnvioDoControle>(
             .descricao
             .zip(descricao_atual.as_ref())
             .is_some_and(|(nova, atual)| normalizar_nl(nova) != normalizar_nl(atual));
+        let mudaria_grupo = grupo_alvo
+            .as_ref()
+            .zip(grupo_atual.as_ref())
+            .is_some_and(|(novo, atual)| novo != atual);
         let destino = if destinos.len() == 1 {
             Some(destinos[0].clone())
         } else {
@@ -268,9 +318,11 @@ fn executar_via<V: EnvioDoControle>(
             retirar_destinos: retirar_campo,
             descricao_atual,
             descricao: pedido.descricao.map(str::to_owned),
+            grupo_atual,
+            grupo: grupo_alvo.clone(),
             atuais: (pedido.tipo != TipoBloco::Interno).then_some(atuais),
             ja_associada,
-            mudaria: mudaria_para || mudaria_retirar || mudaria_descricao,
+            mudaria: mudaria_para || mudaria_retirar || mudaria_descricao || mudaria_grupo,
             alterado: false,
         }
     };
@@ -286,6 +338,9 @@ fn executar_via<V: EnvioDoControle>(
         }
         if let Some(nova) = pedido.descricao {
             esperado.descricao = nova.to_owned();
+        }
+        if let Some(novo_grupo) = grupo_alvo {
+            esperado.grupo = novo_grupo;
         }
         let submissao = submissao::derivar(
             &tela_lista.instalacao,
