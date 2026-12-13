@@ -175,7 +175,7 @@ fn inserir_acao_marcadores(
 }
 
 /// Consulta ao histórico publicada somente quando a lista foi observada.
-fn link_consulta_historico(id: &str, historico_observado: bool) -> String {
+pub(crate) fn link_consulta_historico(id: &str, historico_observado: bool) -> String {
     if !historico_observado {
         return String::new();
     }
