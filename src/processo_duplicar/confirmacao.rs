@@ -31,8 +31,12 @@ const DUPLICAR: OperacaoDeFormulario = OperacaoDeFormulario {
         SELECAO,
         "hdnInfraSelecoes",
     ],
-    campos_ocultos_reescritos: &[FLAG, SELECAO],
-    campos_usuario: &["txtInteressado", "chkInfraItem*"],
+    campos_ocultos_reescritos: &[FLAG, SELECAO, "hdnIdInteressado"],
+    campos_usuario: &[
+        "txtInteressado",
+        "chkSinProcessosRelacionados",
+        "chkInfraItem*",
+    ],
     resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
     unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
     efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
@@ -52,6 +56,12 @@ fn controle<'a>(form: Elemento<'a>, nome: &str) -> anyhow::Result<Elemento<'a>> 
     Ok(encontrado)
 }
 
+#[derive(Default)]
+pub(super) struct OpcoesDaDerivacao<'a> {
+    pub(super) interessado: Option<(&'a str, &'a str)>,
+    pub(super) com_relacionados: bool,
+}
+
 #[cfg(test)]
 pub(super) fn derivar(
     instalacao: &Instalacao,
@@ -63,12 +73,31 @@ pub(super) fn derivar(
     derivar_varios(instalacao, tela, id, &[escolhido], unidade)
 }
 
+#[cfg(test)]
 pub(super) fn derivar_varios(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
     id: &str,
     escolhidos: &[&Documento],
     unidade: Option<&str>,
+) -> anyhow::Result<SubmissaoDerivada> {
+    derivar_varios_com_opcoes(
+        instalacao,
+        tela,
+        id,
+        escolhidos,
+        unidade,
+        OpcoesDaDerivacao::default(),
+    )
+}
+
+pub(super) fn derivar_varios_com_opcoes(
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    id: &str,
+    escolhidos: &[&Documento],
+    unidade: Option<&str>,
+    opcoes: OpcoesDaDerivacao<'_>,
 ) -> anyhow::Result<SubmissaoDerivada> {
     ensure!(!escolhidos.is_empty(), "SelecaoDeDuplicacaoVazia");
     let dom = arvore(tela.html);
@@ -82,6 +111,18 @@ pub(super) fn derivar_varios(
                 .is_empty(),
         "FormularioDeDuplicacaoDivergente"
     );
+    if opcoes.com_relacionados {
+        let relacionados = controle(form, "chkSinProcessosRelacionados")?;
+        ensure!(
+            relacionados.nome() == "input"
+                && relacionados.atributo("type") == Some("checkbox")
+                && !relacionados.presente("disabled")
+                && relacionados
+                    .atributo("value")
+                    .is_none_or(|valor| valor == "on"),
+            "CaixaDeRelacionadosNaoOferecida"
+        );
+    }
     let mut botoes = form.com_id("btnDuplicarProcesso");
     let botao = botoes.next().context("BotaoDeDuplicacaoAusente")?;
     ensure!(
@@ -96,7 +137,16 @@ pub(super) fn derivar_varios(
         .map(|d| d.id.as_str())
         .collect::<Vec<_>>()
         .join(",");
-    let mut campos = vec![("txtInteressado", ""), (FLAG, "1"), (SELECAO, ids.as_str())];
+    let (id_interessado, nome_interessado) = opcoes.interessado.unwrap_or(("", ""));
+    let mut campos = vec![
+        ("hdnIdInteressado", id_interessado),
+        ("txtInteressado", nome_interessado),
+        (FLAG, "1"),
+        (SELECAO, ids.as_str()),
+    ];
+    if opcoes.com_relacionados {
+        campos.push(("chkSinProcessosRelacionados", "on"));
+    }
     for escolhido in escolhidos {
         campos.push((escolhido.campo.as_str(), escolhido.id.as_str()));
     }

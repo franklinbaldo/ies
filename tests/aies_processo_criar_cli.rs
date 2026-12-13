@@ -547,6 +547,9 @@ mod concorrencia;
 #[path = "aies_processo_criar_cli/duplicacao.rs"]
 mod duplicacao;
 
+#[path = "aies_processo_criar_cli/duplicacao_opcoes.rs"]
+mod duplicacao_opcoes;
+
 #[path = "aies_processo_criar_cli/exclusao.rs"]
 mod exclusao;
 

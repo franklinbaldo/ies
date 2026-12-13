@@ -13,12 +13,12 @@ use serde_json::Value;
 use std::num::NonZeroU32;
 use std::process::Output;
 
-const NUP: &str = envio::NUP;
-const ID_ORIGEM: &str = "10";
+pub(super) const NUP: &str = envio::NUP;
+pub(super) const ID_ORIGEM: &str = "10";
 const ID_A: &str = "70001";
 const ID_B: &str = "70002";
 const NUMERO_A: &str = "0098001";
-const NUMERO_B: &str = "0098002";
+pub(super) const NUMERO_B: &str = "0098002";
 const CONTEUDO_A: &str = "<p>Texto do primeiro despacho</p>";
 const CONTEUDO_B: &str = "<p>Texto atualizado do segundo despacho</p>";
 const COMANDO: &[&str] = &[
@@ -30,7 +30,7 @@ const COMANDO: &[&str] = &[
     NUMERO_B,
 ];
 
-fn preparar() -> (Connection, Instalacao) {
+pub(super) fn preparar() -> (Connection, Instalacao) {
     let (mut banco, instalacao) = envio::preparar();
     let revisao = |versao, html: &str| Revisao {
         versao: NonZeroU32::new(versao).unwrap(),

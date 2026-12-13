@@ -224,12 +224,31 @@ pub(crate) fn tentar_duplicar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 codificacao: crate::pagina_do_controle::codificacao_da_tela(&mime)
                     .context("CharsetDeDuplicacaoNaoSuportado")?,
             };
-            let post = confirmacao::derivar_varios(
+            let interessado = args
+                .interessado
+                .as_deref()
+                .map(|nome| {
+                    crate::processo_criar_interessados::resolver_duplicar(
+                        &mut rede,
+                        &instalacao,
+                        &tela,
+                        &acoes.cookie,
+                        nome,
+                    )
+                })
+                .transpose()?;
+            let post = confirmacao::derivar_varios_com_opcoes(
                 &instalacao,
                 &tela,
                 &id,
                 &escolhidos,
                 aberto.unidade.as_deref(),
+                confirmacao::OpcoesDaDerivacao {
+                    interessado: interessado
+                        .as_ref()
+                        .map(|(id_int, nome_int)| (id_int.as_str(), nome_int.as_str())),
+                    com_relacionados: args.com_relacionados,
+                },
             )?;
             let novo = if args.confirmar {
                 let resposta =
@@ -286,7 +305,11 @@ pub(crate) fn tentar_duplicar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 &id,
                 &escolhidos,
                 novo.as_ref(),
-                rede.feitas(),
+                &cli::OpcoesDaSaida {
+                    interessado: interessado.as_ref(),
+                    com_relacionados: args.com_relacionados,
+                    requisicoes: rede.feitas(),
+                },
                 indice,
             );
             Ok(())
