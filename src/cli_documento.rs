@@ -29,12 +29,12 @@ pub(crate) enum DocumentoAcao {
         #[arg(long)]
         confirmar: bool,
     },
-    /// Altera propriedades cadastrais do documento (descrição, observação, nome na árvore e acesso).
+    /// Altera propriedades cadastrais do documento (descrição, número, observação, nome na árvore e acesso).
     #[command(group(
         clap::ArgGroup::new("alteracao")
             .required(true)
             .multiple(true)
-            .args(["descricao", "observacao", "nome_arvore", "nivel"])
+            .args(["descricao", "numero_documento", "observacao", "nome_arvore", "nivel"])
     ))]
     Alterar {
         #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
@@ -42,6 +42,9 @@ pub(crate) enum DocumentoAcao {
         /// Descrição cadastrada para o documento.
         #[arg(long)]
         descricao: Option<String>,
+        /// Número exibido para o documento; texto vazio limpa o campo.
+        #[arg(long = "numero", value_name = "TEXTO")]
+        numero_documento: Option<String>,
         /// Observação do cadastro; texto vazio limpa o campo.
         #[arg(long)]
         observacao: Option<String>,

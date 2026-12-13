@@ -87,3 +87,24 @@ fn validacao_vem_antes_da_excecao_no_texto_da_recusa() {
     );
     assert_eq!(extraido(&html).as_deref(), Some("Falha."));
 }
+
+#[test]
+fn alerta_bootstrap_div_infra_msg_danger_e_extraido_sem_botao() {
+    let html = HtmlServido::de_teste(
+        r#"<html><body>
+        <div id="divInfraNavegadorAviso" class="alert alert-danger" role="alert">Atualize o navegador</div>
+        <div id="divInfraMsg0" class="alert alert-danger alert-dismissible show" role="alert">
+            <button type="button" class="close" aria-label="Fechar Mensagem">X</button>
+            Processo 043648/2026-18 não contém documentos.
+        </div></body></html>"#,
+    );
+    assert_eq!(
+        validacao(&html).as_deref(),
+        Some("Processo 043648/2026-18 não contém documentos.")
+    );
+
+    let sucesso = HtmlServido::de_teste(
+        r#"<html><body><div id="divInfraMsg0" class="alert alert-success" role="alert">Salvo com sucesso.</div></body></html>"#,
+    );
+    assert_eq!(validacao(&sucesso), None);
+}

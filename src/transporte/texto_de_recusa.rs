@@ -85,6 +85,16 @@ enum Passo<'d> {
 /// invisíveis; elementos de bloco separam palavras. Percurso iterativo.
 /// O texto já vem decodificado pela árvore.
 pub(crate) fn texto_visivel(raiz: Elemento<'_>) -> String {
+    texto_visivel_com(raiz, &[])
+}
+
+/// Texto visível excluindo subárvores invisíveis e os elementos extras indicados
+/// (ex.: `<button>` de fechar em alertas `divInfraMsg*`).
+pub(crate) fn texto_visivel_sem_botoes(raiz: Elemento<'_>) -> String {
+    texto_visivel_com(raiz, &["button"])
+}
+
+fn texto_visivel_com(raiz: Elemento<'_>, extras_ignorados: &[&str]) -> String {
     let mut saida = String::new();
     let mut pilha = vec![Passo::No(No::Elemento(raiz), 0)];
     while let Some(passo) = pilha.pop() {
@@ -99,7 +109,9 @@ pub(crate) fn texto_visivel(raiz: Elemento<'_>) -> String {
             No::Texto(texto) => saida.push_str(texto),
             No::Elemento(tag)
                 if profundidade == 0
-                    || (profundidade < MAX_PROFUNDIDADE && !nome_em(tag, &INVISIVEIS)) =>
+                    || (profundidade < MAX_PROFUNDIDADE
+                        && !nome_em(tag, &INVISIVEIS)
+                        && !nome_em(tag, extras_ignorados)) =>
             {
                 let bloco = !nome_em(tag, &DE_LINHA);
                 if bloco {

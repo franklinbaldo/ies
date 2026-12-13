@@ -44,6 +44,7 @@ fn formulario(
     let descricao = escapar(&documento.descricao);
     let nome_arvore = escapar(&cadastro.nome_na_arvore);
     let observacoes = escapar(&cadastro.observacoes);
+    let numero_documento = escapar(&cadastro.numero_documento);
     let (pub_chk, res_chk, hipotese_opt) = match nivel {
         Some(n) if n.nivel == 1 => {
             let h_id = escapar(n.hipotese_id.as_deref().unwrap_or_default());
@@ -73,6 +74,7 @@ function confirmarDados() {{
 <button type="button" id="btnSalvar" name="btnSalvar" onclick="confirmarDados()" value="Salvar">Salvar</button>
 <label id="lblSerieTitulo">{tipo}</label>
 <input type="text" id="txtDescricao" name="txtDescricao" maxlength="250" value="{descricao}">
+<input type="text" id="txtNumero" name="txtNumero" maxlength="50" value="{numero_documento}">
 <input type="text" id="txtNomeArvore" name="txtNomeArvore" maxlength="50" value="{nome_arvore}">
 <textarea id="txaObservacoes" name="txaObservacoes">{observacoes}</textarea>
 <input disabled="disabled" type="radio" id="optSigiloso" name="rdoNivelAcesso" value="2">
@@ -129,6 +131,13 @@ pub(crate) fn responder(
         let descricao = campo("txtDescricao")
             .filter(|d| d.encode_utf16().count() <= 250 && !d.contains('\0'))
             .ok_or(Estado::RequisicaoInvalida)?;
+        let numero_documento = campo("txtNumero")
+            .filter(|n| {
+                n.encode_utf16().count() <= 50
+                    && !n.contains('\0')
+                    && !n.chars().any(char::is_control)
+            })
+            .ok_or(Estado::RequisicaoInvalida)?;
         let nome_arvore = campo("txtNomeArvore")
             .filter(|n| n.encode_utf16().count() <= 50 && !n.contains('\0'))
             .ok_or(Estado::RequisicaoInvalida)?;
@@ -158,6 +167,7 @@ pub(crate) fn responder(
         let novo_cadastro = documentos_simulados::CadastroDocumento {
             nome_na_arvore: nome_arvore,
             observacoes,
+            numero_documento,
         };
         let tx = Transaction::new_unchecked(banco, TransactionBehavior::Immediate)
             .map_err(|_| Estado::DadosInsuficientes)?;

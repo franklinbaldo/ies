@@ -28,6 +28,8 @@ pub(crate) struct LinkDoCadastro {
 pub(crate) struct PropriedadesLidas {
     pub(crate) fonte: AcaoDoSei,
     pub(crate) tipo: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) numero: Option<String>,
     pub(crate) descricao: String,
     pub(crate) nome_na_arvore: String,
     pub(crate) observacoes: String,
@@ -64,6 +66,17 @@ fn campo<'p>(form: Tag<'p>, id: &str) -> Result<Tag<'p>, ErroPropriedadesDocumen
     match nos.as_slice() {
         [unico] => Ok(*unico),
         [] => Err(ErroPropriedadesDocumento::CampoCadastroDocumentoAusente),
+        _ => Err(ErroPropriedadesDocumento::CampoCadastroDocumentoRepetido),
+    }
+}
+fn campo_opcional<'p>(
+    form: Tag<'p>,
+    id: &str,
+) -> Result<Option<Tag<'p>>, ErroPropriedadesDocumento> {
+    let nos = form.com_id(id).collect::<Vec<_>>();
+    match nos.as_slice() {
+        [unico] => Ok(Some(*unico)),
+        [] => Ok(None),
         _ => Err(ErroPropriedadesDocumento::CampoCadastroDocumentoRepetido),
     }
 }
@@ -188,6 +201,8 @@ pub(crate) fn ler_formulario(
     Ok(PropriedadesLidas {
         fonte: AcaoDoSei::DocumentoAlterar,
         tipo,
+        numero: campo_opcional(form, "txtNumero")?
+            .map(|t| t.atributo("value").unwrap_or_default().to_owned()),
         descricao: valor(campo(form, "txtDescricao")?)?,
         nome_na_arvore: valor(campo(form, "txtNomeArvore")?)?,
         observacoes: texto(campo(form, "txaObservacoes")?),
@@ -234,9 +249,15 @@ pub(crate) fn linha_humana(props: &PropriedadesDocumento) -> Option<String> {
                 crate::dominio::NivelDeAcesso::Restrito => "restrito",
                 crate::dominio::NivelDeAcesso::Sigiloso => "sigiloso",
             };
+            let numero = p
+                .numero
+                .as_deref()
+                .filter(|n| !n.is_empty())
+                .map(|n| format!(" número {n};"))
+                .unwrap_or_default();
             Some(format!(
-                "Cadastro: tipo {}; descrição {}; nome na árvore {}; observações {}; acesso {}.",
-                p.tipo, p.descricao, p.nome_na_arvore, p.observacoes, nivel
+                "Cadastro: tipo {};{} descrição {}; nome na árvore {}; observações {}; acesso {}.",
+                p.tipo, numero, p.descricao, p.nome_na_arvore, p.observacoes, nivel
             ))
         }
     }
@@ -366,11 +387,25 @@ mod tests {
             <input name="rdoNivelAcesso" value="1"></form>"#,
         );
         let lida = ler_formulario(&html, "21", "10").unwrap();
+        assert_eq!(lida.numero, None);
         assert_eq!(
             (lida.tipo.as_str(), lida.descricao.as_str()),
             ("Ofício", "Revisão")
         );
         assert_eq!(lida.nivel_de_acesso, crate::dominio::NivelDeAcesso::Publico);
         assert!(ler_formulario(&html, "21", "11").is_err());
+
+        let com_num = crate::tela_html::HtmlServido::de_teste(
+            r#"<form id="frmDocumentoCadastro" method="post">
+            <input id="hdnIdDocumento" value="21"><input id="hdnIdProcedimento" value="10">
+            <label id="lblSerieTitulo">Ofício</label>
+            <input id="txtNumero" value="42/2026">
+            <input id="txtDescricao" value="Revisão">
+            <input id="txtNomeArvore" value="Ofício 42/2026">
+            <textarea id="txaObservacoes"></textarea>
+            <input name="rdoNivelAcesso" value="0" checked></form>"#,
+        );
+        let lida_com_num = ler_formulario(&com_num, "21", "10").unwrap();
+        assert_eq!(lida_com_num.numero.as_deref(), Some("42/2026"));
     }
 }
