@@ -237,21 +237,6 @@ pub(super) fn derivar(
     )?)
 }
 
-pub(super) fn aceite_lista(
-    localizacao: Option<&str>,
-    url_envio: &str,
-    instalacao: &Instalacao,
-    acao_origem: AcaoDoSei,
-) -> bool {
-    aceite_lista_tipado(
-        localizacao,
-        url_envio,
-        instalacao,
-        acao_origem,
-        TipoBloco::Assinatura,
-    )
-}
-
 pub(super) fn aceite_lista_tipado(
     localizacao: Option<&str>,
     url_envio: &str,

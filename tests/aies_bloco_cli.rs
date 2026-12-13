@@ -503,3 +503,6 @@ mod anotar;
 
 #[path = "aies_bloco_cli/processo_anotar_retirar.rs"]
 mod processo_anotar_retirar;
+
+#[path = "aies_bloco_cli/alterar_descricao.rs"]
+mod alterar_descricao;

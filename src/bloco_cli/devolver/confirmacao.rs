@@ -119,6 +119,7 @@ pub(super) fn executar_real<V: EnvioDoControle>(
     abertura: Abertura<'_, '_, V>,
     instalacao: &Instalacao,
     unidade: &str,
+    tipo: TipoBloco,
     antes: ListaDeBlocos,
     numero: &str,
     submissao: SubmissaoDerivada,
@@ -140,20 +141,15 @@ pub(super) fn executar_real<V: EnvioDoControle>(
     let RespostaDoEnvio::Redirecionamento(r) = resposta else {
         return Err(efeito_incerto());
     };
-    let aceite = super::super::acao_inline::aceite_lista(
+    let aceite = super::super::acao_inline::aceite_lista_tipado(
         r.localizacao(),
         &url_envio,
         instalacao,
         AcaoDoSei::BlocoRetornar,
+        tipo,
     );
-    let depois = super::super::ler_tipado(
-        abertura,
-        Some(unidade),
-        TipoBloco::Assinatura,
-        None,
-        Some(1),
-    )
-    .map_err(|erro| anyhow::Error::new(erro).context(AVISO))?;
+    let depois = super::super::ler_tipado(abertura, Some(unidade), tipo, None, Some(1))
+        .map_err(|erro| anyhow::Error::new(erro).context(AVISO))?;
     let super::super::Leitura::Lista(lista) = depois.leitura else {
         return Err(efeito_incerto());
     };

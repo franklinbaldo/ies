@@ -1,6 +1,6 @@
 use super::destinos::{
     cadastro::{self, CadastroConfirmacao},
-    confirmacao::ler_detalhe,
+    confirmacao::ler_detalhe_tipado,
 };
 use super::{EnvioDoControle, EnvioHttps, FalhaLeitura, ReferenciasDaSessao, abertura::Abertura};
 use crate::acao_do_sei::AcaoDoSei;
@@ -111,23 +111,21 @@ struct Observado {
 }
 
 fn observar<V: EnvioDoControle>(
-    sessao: &ReferenciasDaSessao,
-    colheita: &Colheita<'_>,
+    mut abertura: Abertura<'_, '_, V>,
     esperada: Option<&str>,
+    tipo: TipoBloco,
     alvo: u64,
     lexical: Option<&str>,
     inicial: bool,
-    envio: &mut V,
 ) -> anyhow::Result<Observado> {
-    let mut abertura = Abertura::nova(sessao, colheita, envio);
-    let (unidade, lista_aberta) = abertura.lista(TipoBloco::Assinatura, esperada)?;
+    let (unidade, lista_aberta) = abertura.lista(tipo, esperada)?;
     let url_lista = lista_aberta.tela.url.clone();
     let html_lista = lista_aberta.tela.html.clone();
     let mime_lista = lista_aberta.tela.mime.clone();
     let lista = lista_aberta.lista;
     let instalacao = lista_aberta.tela.instalacao;
     let sintetico = super::acao_inline::sintetico(&instalacao);
-    let cookie = sessao.cookie().valor()?;
+    let cookie = abertura.sessao.cookie().valor()?;
     let numero = selecionar(&lista.lista, alvo)?;
     anyhow::ensure!(lexical.is_none_or(|n| n == numero), "IdentidadeDoBloco");
     if inicial {
@@ -140,17 +138,25 @@ fn observar<V: EnvioDoControle>(
             "BlocoNaoElegivel"
         );
     }
-    // Em SEI real, bloco_assinatura_alterar só é oferecido enquanto Gerado; ao
+    // Em SEI real, bloco_*_alterar só é oferecido enquanto Gerado; ao
     // tornar-se Disponibilizado o link deixa de ser publicado na tabela.
     let cadastro = if sintetico || inicial {
-        let url = lista.url_de_alteracao(&instalacao, &url_lista, &numero)?;
-        let html = transporte::decodificar_resposta(envio.get(&url, cookie)?)?;
+        let url = lista.url_de_alteracao_tipado(&instalacao, &url_lista, &numero, tipo)?;
+        let html = transporte::decodificar_resposta(abertura.envio.get(&url, cookie)?)?;
         Some(cadastro::ler_confirmacao(&html, &numero))
     } else {
         None
     };
     // Mesmo se cadastro não for válido, tentar detalhe independente.
-    let detalhe = ler_detalhe(&instalacao, &url_lista, &lista, &numero, cookie, envio);
+    let detalhe = ler_detalhe_tipado(
+        &instalacao,
+        &url_lista,
+        &lista,
+        &numero,
+        tipo,
+        cookie,
+        abertura.envio,
+    );
     let cadastro = cadastro.transpose()?;
     let detalhe = detalhe?;
     let submissao = if inicial {
@@ -161,7 +167,7 @@ fn observar<V: EnvioDoControle>(
         );
         if sintetico {
             let url = lista.url_de_disponibilizacao(&instalacao, &url_lista, &numero)?;
-            let resposta = envio.get(&url, cookie)?;
+            let resposta = abertura.envio.get(&url, cookie)?;
             let codificacao = crate::pagina_do_controle::codificacao_da_tela(&resposta.mime)
                 .ok_or(FalhaLeitura::NaoConfirmado)?;
             let html = transporte::decodificar_resposta(resposta)?;
@@ -220,9 +226,15 @@ fn observar<V: EnvioDoControle>(
     })
 }
 
+fn eh_assinatura(tipo: &TipoBloco) -> bool {
+    *tipo == TipoBloco::Assinatura
+}
+
 #[derive(serde::Serialize)]
 struct Recibo {
     bloco: String,
+    #[serde(skip_serializing_if = "eh_assinatura")]
+    tipo: TipoBloco,
     unidade: String,
     antes: &'static str,
     pretendido: &'static str,
@@ -233,21 +245,36 @@ fn executar_via<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     colheita: &Colheita<'_>,
     unidade: Option<&str>,
+    tipo: TipoBloco,
     alvo: u64,
     confirmar: bool,
     envio: &mut V,
 ) -> anyhow::Result<Recibo> {
+    anyhow::ensure!(
+        matches!(tipo, TipoBloco::Assinatura | TipoBloco::Reuniao),
+        "TipoDeBlocoInadequado"
+    );
+    let sintetico = sessao.origem() == ORIGEM;
+    if sintetico {
+        anyhow::ensure!(tipo == TipoBloco::Assinatura, "TipoDeBlocoInadequado");
+    }
     if confirmar {
         crate::origem_de_treinamento::exigir(
             crate::origem_de_treinamento::Escrita::BlocoDisponibilizar,
             sessao.origem(),
         )?;
     }
-    let sintetico = sessao.origem() == ORIGEM;
     let Observado {
         foto: mut esperada,
         submissao,
-    } = observar(sessao, colheita, unidade, alvo, None, true, envio)?;
+    } = observar(
+        Abertura::nova(sessao, colheita, envio),
+        unidade,
+        tipo,
+        alvo,
+        None,
+        true,
+    )?;
     let numero = esperada.detalhe.numero.clone();
     if confirmar {
         let s = submissao.ok_or(FalhaLeitura::NaoConfirmado)?;
@@ -267,21 +294,21 @@ fn executar_via<V: EnvioDoControle>(
                 )
             })
         } else {
-            super::acao_inline::aceite_lista(
+            super::acao_inline::aceite_lista_tipado(
                 r.localizacao(),
                 &url_envio,
                 &instalacao,
                 AcaoDoSei::BlocoDisponibilizar,
+                tipo,
             )
         };
         let depois = observar(
-            sessao,
-            colheita,
+            Abertura::nova(sessao, colheita, envio),
             Some(&esperada.unidade),
+            tipo,
             alvo,
             Some(&numero),
             false,
-            envio,
         )
         .map_err(|erro| erro.context(AVISO_EFEITO_INCERTO))?;
         let linha = esperada
@@ -301,6 +328,7 @@ fn executar_via<V: EnvioDoControle>(
     }
     Ok(Recibo {
         bloco: numero,
+        tipo,
         unidade: esperada.unidade,
         antes: "Gerado",
         pretendido: "Disponibilizado",
@@ -308,7 +336,12 @@ fn executar_via<V: EnvioDoControle>(
     })
 }
 
-pub(super) fn executar(cli: &Cli, alvo: u64, confirmar: bool) -> anyhow::Result<()> {
+pub(super) fn executar(
+    cli: &Cli,
+    tipo: TipoBloco,
+    alvo: u64,
+    confirmar: bool,
+) -> anyhow::Result<()> {
     let a = configuracao::arquivos_de_acesso()?;
     let sessao = ReferenciasDaSessao::ler(&a.url_controle, &a.origem, &a.cookie)?;
     let indice = crate::indice_local::IndiceLocal::da_configuracao(&a);
@@ -317,6 +350,7 @@ pub(super) fn executar(cli: &Cli, alvo: u64, confirmar: bool) -> anyhow::Result<
         &sessao,
         &colheita,
         cli.unidade.as_deref(),
+        tipo,
         alvo,
         confirmar,
         &mut EnvioHttps,
@@ -341,3 +375,6 @@ pub(super) fn executar(cli: &Cli, alvo: u64, confirmar: bool) -> anyhow::Result<
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

@@ -36,6 +36,14 @@ impl TipoBloco {
             Self::Reuniao => AcaoDoSei::BlocoReuniaoCadastrar,
         }
     }
+
+    pub(crate) const fn acao_alterar(self) -> AcaoDoSei {
+        match self {
+            Self::Assinatura => AcaoDoSei::BlocoAssinaturaAlterar,
+            Self::Interno => AcaoDoSei::BlocoInternoAlterar,
+            Self::Reuniao => AcaoDoSei::BlocoReuniaoAlterar,
+        }
+    }
     pub(crate) const fn rotulo(self) -> &'static str {
         match self {
             Self::Assinatura => "assinatura",
@@ -176,11 +184,12 @@ impl ListaComLinks {
     }
 
     /// Link publicado na própria linha; usa o resolvedor existente.
-    pub(crate) fn url_de_alteracao(
+    pub(crate) fn url_de_alteracao_tipado(
         &self,
         instalacao: &Instalacao,
         url_da_tela: &str,
         numero: &str,
+        tipo: TipoBloco,
     ) -> Result<String, ErroBloco> {
         match self.links_do_bloco(numero)?.alteracao.as_slice() {
             [] => Err(ErroBloco::LinkDeBlocosAusente),
@@ -188,7 +197,7 @@ impl ListaComLinks {
                 instalacao,
                 url_da_tela,
                 href,
-                AcaoDoSei::BlocoAssinaturaAlterar,
+                tipo.acao_alterar(),
                 Some(numero),
             ),
             _ => Err(ErroBloco::LinksDeBlocosRepetidos),
@@ -313,7 +322,7 @@ fn ler_linhas(
         let alteracao = no
             .elementos("a")
             .filter_map(|a| a.atributo("href"))
-            .filter(|href| menciona_acao(href, AcaoDoSei::BlocoAssinaturaAlterar))
+            .filter(|href| menciona_acao(href, tipo.acao_alterar()))
             .map(str::to_owned)
             .collect();
         let disponibilizacao = no

@@ -169,25 +169,25 @@ fn estado(com_ambiguo: bool) -> (Connection, Instalacao) {
     (banco, instalacao)
 }
 
-fn rodar_cli(
-    pasta: &Pasta,
-    cert: &Path,
+struct Ambiente<'a> {
+    pasta: &'a Pasta,
+    cert: &'a Path,
     porta: u16,
-    controle: &Path,
-    cookie: &Path,
-    origem: &Path,
-    com_indice: bool,
-    args: &[&str],
-) -> Output {
+    controle: &'a Path,
+    cookie: &'a Path,
+    origem: &'a Path,
+}
+
+fn rodar_cli(amb: &Ambiente<'_>, com_indice: bool, args: &[&str]) -> Output {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_ies"));
     cmd.args(["--json", "--unidade", "GERA", "bloco"])
         .args(args)
-        .env("IES_URL_CONTROLE_FILE", controle)
-        .env("IES_COOKIE_FILE", cookie)
-        .env("IES_ORIGEM_FILE", origem)
-        .env("SSL_CERT_FILE", cert)
-        .env("https_proxy", format!("http://127.0.0.1:{porta}"))
-        .env("HOME", &pasta.0)
+        .env("IES_URL_CONTROLE_FILE", amb.controle)
+        .env("IES_COOKIE_FILE", amb.cookie)
+        .env("IES_ORIGEM_FILE", amb.origem)
+        .env("SSL_CERT_FILE", amb.cert)
+        .env("https_proxy", format!("http://127.0.0.1:{}", amb.porta))
+        .env("HOME", &amb.pasta.0)
         .env_remove("HTTPS_PROXY")
         .env_remove("all_proxy")
         .env_remove("ALL_PROXY")
@@ -200,7 +200,7 @@ fn rodar_cli(
     if com_indice {
         cmd.env(
             "IES_INDICE_FILE",
-            pasta.0.join("indice").join("ies.sqlite3"),
+            amb.pasta.0.join("indice").join("ies.sqlite3"),
         );
     } else {
         cmd.env("IES_SEM_INDICE", "1");
@@ -251,11 +251,15 @@ fn cli_anota_limpa_e_retira_processo_em_interno_e_reuniao() {
     let porta = proxy.local_addr().unwrap().port();
     let tunel = iniciar_tunel(proxy, identidade, endereco, PEDIDOS);
 
-    let executar = |args: &[&str]| {
-        rodar_cli(
-            &pasta, &cert, porta, &controle, &cookie, &origem, false, args,
-        )
+    let amb = Ambiente {
+        pasta: &pasta,
+        cert: &cert,
+        porta,
+        controle: &controle,
+        cookie: &cookie,
+        origem: &origem,
     };
+    let executar = |args: &[&str]| rodar_cli(&amb, false, args);
 
     let previa = json(&executar(&[
         "anotar",
@@ -412,13 +416,17 @@ fn cli_recusa_bloco_ambiguo_entre_interno_e_reuniao_e_reusa_indice() {
     let porta = proxy.local_addr().unwrap().port();
     let tunel = iniciar_tunel(proxy, identidade, endereco, PEDIDOS);
 
-    let ambigua = rodar_cli(
-        &pasta,
-        &cert,
+    let amb = Ambiente {
+        pasta: &pasta,
+        cert: &cert,
         porta,
-        &controle,
-        &cookie,
-        &origem,
+        controle: &controle,
+        cookie: &cookie,
+        origem: &origem,
+    };
+
+    let ambigua = rodar_cli(
+        &amb,
         false,
         &[
             "anotar",
@@ -432,12 +440,7 @@ fn cli_recusa_bloco_ambiguo_entre_interno_e_reuniao_e_reusa_indice() {
     falha(&ambigua, "IdentidadeDoBlocoAmbigua");
 
     let aquecer = json(&rodar_cli(
-        &pasta,
-        &cert,
-        porta,
-        &controle,
-        &cookie,
-        &origem,
+        &amb,
         true,
         &[
             "anotar",
@@ -451,12 +454,7 @@ fn cli_recusa_bloco_ambiguo_entre_interno_e_reuniao_e_reusa_indice() {
     assert_eq!(aquecer["requisicoes"], 5);
 
     let reusado = json(&rodar_cli(
-        &pasta,
-        &cert,
-        porta,
-        &controle,
-        &cookie,
-        &origem,
+        &amb,
         true,
         &[
             "anotar",

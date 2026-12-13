@@ -113,6 +113,41 @@ pub fn confirmar(
     enviado: &Cadastro,
     candidato: &Destino,
 ) -> rusqlite::Result<Confirmacao> {
+    confirmar_interno(
+        banco,
+        instalacao,
+        cenario,
+        numero,
+        enviado,
+        Some(candidato),
+        false,
+    )
+}
+
+/// Atualiza descrição e/ou acrescenta destino no cadastro sintético.
+///
+/// # Errors
+/// Propaga erros do SQLite ao iniciar a transação, ler, atualizar ou confirmar.
+pub fn confirmar_alteracao(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    numero: &str,
+    enviado: &Cadastro,
+    candidato: Option<&Destino>,
+) -> rusqlite::Result<Confirmacao> {
+    confirmar_interno(banco, instalacao, cenario, numero, enviado, candidato, true)
+}
+
+fn confirmar_interno(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    numero: &str,
+    enviado: &Cadastro,
+    candidato: Option<&Destino>,
+    permitir_descricao: bool,
+) -> rusqlite::Result<Confirmacao> {
     if !origem_sintetica(banco, instalacao)? {
         return Ok(Confirmacao::CadastroIndisponivel);
     }
@@ -136,21 +171,43 @@ pub fn confirmar(
     if !gerado {
         return Ok(Confirmacao::EstadoNaoGerado);
     }
-    if atual.grupo != enviado.grupo
-        || normalizar_textarea(&atual.descricao) != normalizar_textarea(&enviado.descricao)
-    {
+    let desc_enviada = normalizar_textarea(&enviado.descricao);
+    let desc_atual = normalizar_textarea(&atual.descricao);
+    let mudou_descricao = desc_enviada != desc_atual;
+    if atual.grupo != enviado.grupo || (mudou_descricao && !permitir_descricao) {
         return Ok(Confirmacao::FormularioObsoleto);
     }
-    let Some(resto) = enviado.destinos.strip_prefix(atual.destinos.as_slice()) else {
+    if let Some(candidato) = candidato {
+        let Some(resto) = enviado.destinos.strip_prefix(atual.destinos.as_slice()) else {
+            return Ok(Confirmacao::FormularioObsoleto);
+        };
+        let [novo] = resto else {
+            return Ok(Confirmacao::FormularioObsoleto);
+        };
+        if novo != candidato || !par_valido(novo) || atual.destinos.iter().any(|d| d.id == novo.id)
+        {
+            return Ok(Confirmacao::DestinoInvalido);
+        }
+        inserir(&tx, instalacao, cenario, numero, novo)?;
+    } else if enviado.destinos != atual.destinos || !mudou_descricao {
         return Ok(Confirmacao::FormularioObsoleto);
-    };
-    let [novo] = resto else {
-        return Ok(Confirmacao::FormularioObsoleto);
-    };
-    if novo != candidato || !par_valido(novo) || atual.destinos.iter().any(|d| d.id == novo.id) {
-        return Ok(Confirmacao::DestinoInvalido);
     }
-    inserir(&tx, instalacao, cenario, numero, novo)?;
+    if mudou_descricao {
+        if desc_enviada.trim().is_empty() {
+            return Ok(Confirmacao::FormularioObsoleto);
+        }
+        tx.execute(
+            "UPDATE sim_bloco_linha SET descricao=?5
+             WHERE origem=?1 AND cenario=?2 AND tipo=?3 AND numero=?4",
+            params![
+                instalacao.url_base(),
+                cenario,
+                blocos::Tipo::Assinatura.nome(),
+                numero,
+                desc_enviada
+            ],
+        )?;
+    }
     tx.commit()?;
     Ok(Confirmacao::Acrescentado)
 }

@@ -246,19 +246,43 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
             None,
             Some(BlocoAcao::Alterar {
                 bloco,
+                tipo,
                 para,
+                descricao,
                 confirmar,
             }),
-        ) => destinos::executar(cli, &bloco.to_string(), para, *confirmar),
-        (None, Some(BlocoAcao::Disponibilizar { bloco, confirmar })) => {
-            disponibilizar::executar(cli, *bloco, *confirmar)
-        }
-        (None, Some(BlocoAcao::CancelarDisponibilizacao { bloco, confirmar })) => {
-            cancelar_disponibilizacao::executar(cli, bloco, *confirmar)
-        }
-        (None, Some(BlocoAcao::Devolver { bloco, confirmar })) => {
-            devolver::executar(cli, bloco, *confirmar)
-        }
+        ) => destinos::executar(
+            cli,
+            *tipo,
+            &bloco.to_string(),
+            para.as_deref(),
+            descricao.as_deref(),
+            *confirmar,
+        ),
+        (
+            None,
+            Some(BlocoAcao::Disponibilizar {
+                bloco,
+                tipo,
+                confirmar,
+            }),
+        ) => disponibilizar::executar(cli, *tipo, *bloco, *confirmar),
+        (
+            None,
+            Some(BlocoAcao::CancelarDisponibilizacao {
+                bloco,
+                tipo,
+                confirmar,
+            }),
+        ) => cancelar_disponibilizacao::executar(cli, *tipo, bloco, *confirmar),
+        (
+            None,
+            Some(BlocoAcao::Devolver {
+                bloco,
+                tipo,
+                confirmar,
+            }),
+        ) => devolver::executar(cli, *tipo, bloco, *confirmar),
         (
             None,
             Some(BlocoAcao::Concluir {
@@ -387,7 +411,9 @@ mod tests {
             acao:
                 Some(BlocoAcao::Alterar {
                     bloco,
+                    tipo,
                     para,
+                    descricao,
                     confirmar,
                 }),
         }) = cli.command
@@ -395,8 +421,41 @@ mod tests {
             panic!("subcomando alterar esperado");
         };
         assert_eq!(bloco, 2195);
-        assert_eq!(para, "DESTINO");
+        assert_eq!(tipo, TipoBloco::Assinatura);
+        assert_eq!(para.as_deref(), Some("DESTINO"));
+        assert_eq!(descricao, None);
         assert!(!confirmar);
+        assert!(
+            Cli::try_parse_from([
+                "ies",
+                "bloco",
+                "alterar",
+                "2195",
+                "--tipo",
+                "interno",
+                "--descricao",
+                "Nova pauta"
+            ])
+            .is_ok()
+        );
+        assert!(
+            Cli::try_parse_from(["ies", "bloco", "disponibilizar", "64", "--tipo", "reuniao"])
+                .is_ok()
+        );
+        assert!(
+            Cli::try_parse_from([
+                "ies",
+                "bloco",
+                "cancelar-disponibilizacao",
+                "64",
+                "--tipo",
+                "reuniao"
+            ])
+            .is_ok()
+        );
+        assert!(
+            Cli::try_parse_from(["ies", "bloco", "devolver", "64", "--tipo", "reuniao"]).is_ok()
+        );
     }
 
     #[test]
