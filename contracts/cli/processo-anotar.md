@@ -2,7 +2,7 @@
 type: CommandContract
 title: Consultar, prever e confirmar anotação de processo na unidade
 operation: processo.anotar
-command: ies processo anotar NUP [--texto TEXTO | --remover] [--confirmar]
+command: ies processo anotar NUP [--texto TEXTO | --remover] [--prioridade | --sem-prioridade] [--alterar] [--confirmar]
 effect: read-or-preview-or-confirmed-write
 implementation: partial
 ---
@@ -10,9 +10,12 @@ implementation: partial
 # Anotação de processo na unidade (#638)
 
 Use `ies processo anotar NUP` para consultar, `--texto TEXTO` para
-preparar o registro ou `--remover` para preparar a retirada. Acrescente
-`--confirmar` ao registro ou à retirada para aplicar a mudança. A
-escrita foi aprovada em treinamento e está disponível em produção.
+preparar o registro ou `--remover` para preparar a retirada. Use
+`--prioridade` ou `--sem-prioridade` para marcar ou desmarcar prioridade
+(`chkSinPrioridade`) e `--alterar` para atualizar o texto de uma anotação já
+existente (ou altere apenas a prioridade omitindo `--texto`). Acrescente
+`--confirmar` para aplicar a mudança. A escrita foi aprovada em treinamento e
+está disponível em produção.
 [Relatório de validação](../../docs/validacao-live/2026-11-20-promocao-7-instalacoes.md)
 
 **BDD-ANOT-01:** dado processo aberto na unidade da sessão, com formulário de anotação publicado e anotação vazia observada, `ies processo anotar NUP --texto "T"` devolve prévia da anotação pretendida e **não executa POST**. O texto anterior só pode ser publicado se o GET do formulário `frmAnotacaoCadastro` mostrar `hdnIdProtocolo` igual ao processo e `txaDescricao` único. Texto vazio do formulário é evidência de anotação vazia; link ou formulário ausente é observação **desconhecida**, não vazia.
@@ -41,18 +44,26 @@ Outras falhas do envio ficam em `NaoConfirmadoAposFalhaDoEnvio`.
 Ambos preservam a causa do envio e indicam se o texto relido confere
 ou por que a releitura falhou. O erro omite o texto da anotação.
 Uma resposta inesperada sem falha tipada ou texto divergente gera
-`NaoConfirmado`. Consulte o processo antes de repetir. Para registrar
-uma anotação nova, a anotação anterior precisa estar vazia.
+`NaoConfirmado`. Consulte o processo antes de repetir. Para sobrescrever
+uma anotação não vazia com `--texto`, informe `--alterar`.
 
-JSON de sucesso: mesmos campos da prévia, agora `confirmado:true` e `alterado:true`. O SQLite compartilhado pelo anti-IES armazena o texto e o serve na próxima leitura; não há alteração de schema porque `anotacao_origem` já é textual. O teste vertical `bdd_anot_02_confirma_uma_vez_e_rele_retorno_da_anotacao` em `tests/aies_anotacao_cli.rs` é sintético, não certifica a resposta do SEI.
+JSON de sucesso: mesmos campos da prévia mais `prioridade` e
+`prioridade_antes`, agora `confirmado:true` e `alterado:true`. O SQLite
+compartilhado pelo anti-IES armazena texto e prioridade e os serve na
+próxima leitura. O teste vertical
+`bdd_anot_02_confirma_uma_vez_e_rele_retorno_da_anotacao` e
+`bdd_anot_05_prioridade_e_atualizacao_com_releitura` em
+`tests/aies_anotacao_cli.rs` são sintéticos, não certificam a resposta
+do SEI.
 
 ## Consulta (BDD-ANOT-03)
 
-Sem `--texto` e sem `--remover`, `ies processo anotar NUP` consulta a
-anotação com o formulário da barra. Em `--json`, publica `anotacao`
-com o texto observado e `alterado:false`. Uma textarea explicitamente
-vazia no formulário do mesmo processo produz `anotacao:null`. Formulário
-ausente, ilegível ou de outra identidade produz erro.
+Sem `--texto`, `--remover`, `--prioridade` nem `--sem-prioridade`,
+`ies processo anotar NUP` consulta a anotação com o formulário da barra.
+Em `--json`, publica `anotacao` com o texto observado, `prioridade` (bool)
+e `alterado:false`. Uma textarea explicitamente vazia no formulário do
+mesmo processo produz `anotacao:null`. Formulário ausente, ilegível ou
+de outra identidade produz erro.
 
 A prova sintética `bdd_anot_03_consulta_texto_publicado_sem_post` executa os modos humano e JSON pela CLI Rust real, HTTPS loopback, anti-IES e SQLite; `bdd_anot_03_consulta_sem_anotacao_publica_null` verifica ausência observada. Os testes confirmam estado imutável, ausência de POST e orçamento observado. Comparação semântica independente com cassettes e ensaio de treinamento não estão demonstrados por esses testes.
 

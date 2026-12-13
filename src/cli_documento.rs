@@ -19,6 +19,12 @@ pub(crate) enum DocumentoAcao {
     Comentarios {
         #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
         numero: crate::documento::NumeroDocumento,
+        /// Número da página (1-based) quando a lista estiver paginada
+        #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+        pagina: Option<u32>,
+        /// Lê todas as páginas publicadas até o fim e restaura a página inicial
+        #[arg(long, conflicts_with = "pagina")]
+        todas: bool,
     },
     /// Adiciona um comentário ao documento e confere a lista relida.
     Comentar {
@@ -29,12 +35,12 @@ pub(crate) enum DocumentoAcao {
         #[arg(long)]
         confirmar: bool,
     },
-    /// Altera propriedades cadastrais do documento (descrição, observação, nome na árvore e acesso).
+    /// Altera propriedades cadastrais do documento (descrição, observação, nome na árvore, número, data e acesso).
     #[command(group(
         clap::ArgGroup::new("alteracao")
             .required(true)
             .multiple(true)
-            .args(["descricao", "observacao", "nome_arvore", "nivel"])
+            .args(["descricao", "observacao", "nome_arvore", "numero_documento", "data", "nivel"])
     ))]
     Alterar {
         #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
@@ -48,6 +54,12 @@ pub(crate) enum DocumentoAcao {
         /// Nome exibido na árvore do processo; texto vazio limpa o campo.
         #[arg(long)]
         nome_arvore: Option<String>,
+        /// Número próprio do documento (`txtNumero`); texto vazio limpa o campo.
+        #[arg(long = "numero", value_name = "TEXTO")]
+        numero_documento: Option<String>,
+        /// Data de elaboração (`txtDataElaboracao`) em DD/MM/AAAA.
+        #[arg(long, value_name = "DD/MM/AAAA", value_parser = crate::pesquisa_web::filtros::data_da_cli)]
+        data: Option<crate::unidade_retornos::DataCivil>,
         /// Nível de acesso (público ou restrito; confirmação com --confirmar).
         #[arg(long, value_enum)]
         nivel: Option<crate::dominio::NivelDeCriacao>,
@@ -252,7 +264,10 @@ pub(crate) enum DocumentoAcao {
             value_parser = crate::documento::NumeroDocumento::novo
         )]
         modelo: Option<crate::documento::NumeroDocumento>,
-        /// Cria uma vez no SEI e prepara os arquivos HTML no diretório atual.
+        /// Prepara a cópia editável HTML no diretório informado após `--confirmar`.
+        #[arg(long, value_name = "PASTA")]
+        copia_editavel: Option<std::path::PathBuf>,
+        /// Cria uma vez no SEI e prepara os arquivos HTML no diretório escolhido.
         #[arg(long)]
         confirmar: bool,
     },

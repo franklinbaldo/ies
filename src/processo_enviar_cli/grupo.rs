@@ -50,7 +50,7 @@ fn siglas_do_grupo(grupo: &Grupo) -> Result<Vec<String>, ErroGrupoDaPrevia> {
 pub(super) fn executar(
     cli: &Cli,
     nup: &NumeroProcesso,
-    id: &str,
+    ids: &[String],
     para: &[String],
     manter_aberto: bool,
     remover_anotacoes: bool,
@@ -70,27 +70,59 @@ pub(super) fn executar(
         let mut rede = Contador::novo(&mut https);
         let colheita = Colheita::das_referencias(indice, referencias);
         let mut controle = None;
-        let (unidade, grupo) = obter_via(
-            referencias,
-            cli.unidade.as_deref(),
-            id,
-            &colheita,
-            &mut rede,
-            |tela| controle = Some(tela),
-        )?;
-        // Membros primeiro: uma sigla explícita não pode esconder a identidade
-        // de um membro quando o fluxo plural deduplica pelo ID.
-        let mut siglas = siglas_do_grupo(&grupo)?;
+        let mut grupos_unicos: Vec<String> = Vec::new();
+        for id in ids {
+            if !grupos_unicos.contains(id) {
+                grupos_unicos.push(id.clone());
+            }
+        }
+        let mut unidade_observada: Option<String> = None;
+        let mut grupos_resolvidos: Vec<String> = Vec::with_capacity(grupos_unicos.len());
+        let mut membros_dados: Vec<(String, String)> = Vec::new();
+        for id in &grupos_unicos {
+            let unidade_esperada = cli.unidade.as_deref().or(unidade_observada.as_deref());
+            let (unidade, grupo) = obter_via(
+                referencias,
+                unidade_esperada,
+                id,
+                &colheita,
+                &mut rede,
+                |tela| {
+                    if controle.is_none() {
+                        controle = Some(tela);
+                    }
+                },
+            )?;
+            if unidade_observada.is_none() {
+                unidade_observada = Some(unidade);
+            }
+            let siglas_grupo = siglas_do_grupo(&grupo)?;
+            for (membro, sigla) in grupo.unidades.into_iter().zip(siglas_grupo) {
+                if let Some((_, anterior)) = membros_dados.iter().find(|(mid, _)| *mid == membro.id)
+                {
+                    anyhow::ensure!(
+                        anterior.eq_ignore_ascii_case(&sigla),
+                        "IdentidadeDoMembroDivergente"
+                    );
+                } else {
+                    membros_dados.push((membro.id, sigla));
+                }
+            }
+            grupos_resolvidos.push(grupo.id);
+        }
+        let unidade = unidade_observada.ok_or(ErroGrupoDaPrevia::GrupoSemMembros)?;
+        let mut siglas: Vec<String> = membros_dados
+            .iter()
+            .map(|(_, sigla)| sigla.clone())
+            .collect();
         siglas.extend_from_slice(para);
         let (primeiro, outros) = siglas
             .split_first()
             .ok_or(ErroGrupoDaPrevia::GrupoSemMembros)?;
         let outros: Vec<_> = outros.iter().map(String::as_str).collect();
-        let membros: Vec<_> = grupo
-            .unidades
+        let membros: Vec<_> = membros_dados
             .iter()
-            .zip(&siglas)
-            .map(|(membro, sigla)| (membro.id.as_str(), sigla.as_str()))
+            .map(|(id, sigla)| (id.as_str(), sigla.as_str()))
             .collect();
         let pedido = PedidoDoEnvio {
             nup,
@@ -109,16 +141,23 @@ pub(super) fn executar(
         feito.requisicoes = rede.feitas();
         if cli.json {
             let mut valor = serde_json::to_value(resultado_envio(&feito))?;
-            valor
+            let objeto = valor
                 .as_object_mut()
-                .ok_or_else(|| anyhow::anyhow!("Resultado do envio não é um objeto JSON"))?
-                .insert("grupo_id".into(), serde_json::Value::String(grupo.id));
+                .ok_or_else(|| anyhow::anyhow!("Resultado do envio não é um objeto JSON"))?;
+            match grupos_resolvidos.as_slice() {
+                [unico] => {
+                    objeto.insert("grupo_id".into(), serde_json::Value::String(unico.clone()));
+                }
+                varios => {
+                    objeto.insert("grupo_ids".into(), serde_json::json!(varios));
+                }
+            }
             crate::indice_local::anexar_avisos(&mut valor, indice);
             println!("{}", serde_json::to_string_pretty(&valor)?);
         } else {
             println!(
                 "{}",
-                super::humano::humano_com_grupo(&feito, Some(&grupo.id))
+                super::humano::humano_com_grupos(&feito, &grupos_resolvidos)
             );
         }
         Ok(())

@@ -51,11 +51,11 @@ pub(crate) fn tentar_enviar(cli: &Cli) -> Option<anyhow::Result<()>> {
         *reabrir_dias_uteis,
     );
     let nup = numero.clone();
-    if let Some(id) = grupo {
+    if !grupo.is_empty() {
         return Some(grupo::executar(
             cli,
             &nup,
-            id,
+            grupo,
             para,
             *manter_aberto,
             *remover_anotacoes,

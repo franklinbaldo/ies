@@ -71,6 +71,7 @@ fn replay_alterar_descricao_documental_goias() {
     );
     retorno_confere(
         &instalacao,
+        crate::acao_do_sei::AcaoDoSei::DocumentoAlterar,
         alvo,
         corpo.url(),
         gravacao::localizacao(envio.interacao),

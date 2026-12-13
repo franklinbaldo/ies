@@ -3,7 +3,8 @@ use crate::arvore_processo::{barra_do_no, endereco::conferir_endereco_relativo_p
 use crate::consulta_do_controlador::{ConsultaDoControlador, menciona_acao};
 use crate::instalacao::Instalacao;
 use crate::processo_comentarios::{
-    ComentariosLidos, TelaDosComentarios, VisaoDosComentarios, ler_tela,
+    ComentariosLidos, PaginaDaLista, TelaDosComentarios, VisaoDosComentarios, ler_pagina_da_lista,
+    ler_tela,
 };
 use crate::processo_concluir::escrita::{Contador, FalhaDaTela, obter_tela};
 use crate::processo_obter::{
@@ -17,10 +18,14 @@ use crate::visao_do_controle::EnvioHttps;
 use crate::{Cli, Documento, DocumentoAcao, Domain, configuracao, relogin_cli};
 use anyhow::{Context, ensure};
 
+mod paginacao;
 mod reuso;
 
 struct ConsultaDocumental {
     lista: ComentariosLidos,
+    legenda: crate::legenda::Legenda,
+    html: Option<HtmlServido>,
+    mime: Option<String>,
     unidade: Option<String>,
     cadastro: Option<CadastroDoComentario>,
 }
@@ -101,12 +106,12 @@ pub(crate) fn oferta_da_arvore(
     Some((reuso::alvo_documental(processo, documento), url))
 }
 
-fn ler(
+fn ler_pagina_documental(
     instalacao: &Instalacao,
     html: &HtmlServido,
     processo: &str,
     relacao: &str,
-) -> anyhow::Result<ComentariosLidos> {
+) -> anyhow::Result<PaginaDaLista> {
     let dom = arvore(html);
     let mut forms = dom.com_id("frmComentarioLista");
     let form = forms
@@ -120,14 +125,26 @@ fn ler(
         .atributo("action")
         .context("AcaoDosComentariosDoDocumentoAusente")?;
     conferir_url(instalacao, action, ACAO, processo, relacao)?;
-    let TelaDosComentarios::Lista(lista) = ler_tela(html)? else {
-        anyhow::bail!("ListaDeComentariosDoDocumentoNaoPublicada");
-    };
+    let pagina = ler_pagina_da_lista(html)?;
     ensure!(
-        lista.visao == VisaoDosComentarios::Protocolo,
+        pagina.visao == VisaoDosComentarios::Protocolo,
         "VisaoDosComentariosNaoDocumental"
     );
-    Ok(lista)
+    Ok(pagina)
+}
+
+fn ler(
+    instalacao: &Instalacao,
+    html: &HtmlServido,
+    processo: &str,
+    relacao: &str,
+) -> anyhow::Result<ComentariosLidos> {
+    let pagina = ler_pagina_documental(instalacao, html, processo, relacao)?;
+    Ok(ComentariosLidos {
+        visao: pagina.visao,
+        total_declarado: pagina.legenda.total,
+        itens: pagina.itens,
+    })
 }
 
 fn url_do_cadastro(
@@ -243,6 +260,12 @@ fn consultar<V: EnvioDoProcesso>(
         });
         return Ok(ConsultaDocumental {
             lista,
+            legenda: crate::legenda::Legenda {
+                total: 0,
+                faixa: None,
+            },
+            html: None,
+            mime: None,
             unidade,
             cadastro: Some(CadastroDoComentario {
                 url: cadastro,
@@ -251,6 +274,7 @@ fn consultar<V: EnvioDoProcesso>(
             }),
         });
     }
+    let mime = resposta.resposta.mime.clone();
     let html = crate::transporte::decodificar_resposta(resposta.resposta).map_err(|falha| {
         if matches!(
             falha,
@@ -261,11 +285,19 @@ fn consultar<V: EnvioDoProcesso>(
             anyhow::Error::new(falha)
         }
     })?;
-    let lista = ler(instalacao, &html, processo, relacao)?;
+    let pagina = ler_pagina_documental(instalacao, &html, processo, relacao)?;
+    let lista = ComentariosLidos {
+        visao: pagina.visao,
+        total_declarado: pagina.legenda.total,
+        itens: pagina.itens,
+    };
     let unidade = unidade_do_formulario(&html, "frmComentarioLista");
     let cadastro = cadastro_publicado(instalacao, &html, processo, relacao, unidade.as_deref());
     Ok(ConsultaDocumental {
         lista,
+        legenda: pagina.legenda,
+        html: Some(html),
+        mime: Some(mime),
         unidade,
         cadastro,
     })
@@ -273,14 +305,20 @@ fn consultar<V: EnvioDoProcesso>(
 
 pub(crate) fn tentar_listar(cli: &Cli) -> Option<anyhow::Result<()>> {
     let Domain::Documento(Documento {
-        acao: Some(DocumentoAcao::Comentarios { numero }),
+        acao:
+            Some(DocumentoAcao::Comentarios {
+                numero,
+                pagina,
+                todas,
+            }),
         processo,
         ..
     }) = &cli.command
     else {
         return None;
     };
-    Some(listar(cli, numero, processo.as_ref()))
+    let alcance = crate::paginacao_infra::AlcanceDaLista::de_opcoes(*pagina, *todas);
+    Some(listar(cli, numero, processo.as_ref(), alcance))
 }
 
 struct LeituraDosComentarios {
@@ -289,6 +327,12 @@ struct LeituraDosComentarios {
     processo_nup: String,
     id_procedimento: String,
     lista: ComentariosLidos,
+    legenda: crate::legenda::Legenda,
+    html: Option<HtmlServido>,
+    mime: Option<String>,
+    faixa_observada: Option<crate::legenda::Faixa>,
+    pagina_atual: Option<usize>,
+    lista_completa: bool,
     url_lista: String,
     relacao: String,
     cadastro: Option<CadastroDoComentario>,
@@ -312,12 +356,21 @@ fn ler_documento(
     pedido: &PedidoDoDocumento<'_>,
     indice: &crate::indice_local::IndiceLocal,
     controle: Option<crate::transporte::envio_post::TelaDoControle>,
+    alcance: crate::paginacao_infra::AlcanceDaLista,
 ) -> Result<LeituraDosComentarios, FalhaDaLeituraDosComentarios> {
     let instalacao = Instalacao::interpretar(sessao.origem)
         .ok_or_else(|| FalhaDaLeituraDosComentarios::Outra("InstalacaoInvalida".to_owned()))?;
     let mut envio = EnvioHttps;
     let mut rede = Contador::novo(&mut envio);
-    if let Some(leitura) = reuso::tentar(sessao, pedido, indice, &instalacao, &mut rede)? {
+    if let Some(mut leitura) = reuso::tentar(sessao, pedido, indice, &instalacao, &mut rede)? {
+        paginacao::aplicar_alcance(
+            &mut leitura,
+            &instalacao,
+            sessao.cookie,
+            pedido.unidade,
+            alcance,
+            &mut rede,
+        )?;
         return Ok(leitura);
     }
     let aberto =
@@ -349,17 +402,32 @@ fn ler_documento(
     if let Some(unidade) = consulta.unidade.as_deref() {
         reuso::guardar(sessao, indice, &instalacao, &aberto, &url, unidade);
     }
-    Ok(LeituraDosComentarios {
+    let mut leitura = LeituraDosComentarios {
         numero: aberto.numero,
         id_documento: aberto.id_documento,
         processo_nup: aberto.processo.nup,
         id_procedimento: aberto.processo.id,
         lista: consulta.lista,
+        legenda: consulta.legenda,
+        html: consulta.html,
+        mime: consulta.mime,
+        faixa_observada: None,
+        pagina_atual: None,
+        lista_completa: true,
         url_lista: url,
         relacao,
         cadastro: consulta.cadastro,
         requisicoes: rede.feitas(),
-    })
+    };
+    paginacao::aplicar_alcance(
+        &mut leitura,
+        &instalacao,
+        sessao.cookie,
+        pedido.unidade.or(aberto.unidade.as_deref()),
+        alcance,
+        &mut rede,
+    )?;
+    Ok(leitura)
 }
 
 fn sessao_encerrada(erro: &FalhaDaLeituraDosComentarios) -> bool {
@@ -375,6 +443,7 @@ fn listar(
     cli: &Cli,
     numero: &crate::documento::NumeroDocumento,
     processo: Option<&crate::processo::NumeroProcesso>,
+    alcance: crate::paginacao_infra::AlcanceDaLista,
 ) -> anyhow::Result<()> {
     let arquivos = configuracao::arquivos_de_acesso()?;
     let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
@@ -393,7 +462,7 @@ fn listar(
             cookie: referencias.cookie(),
         };
         let controle = relogin_cli::tela_do_proprio_relogin(&referencias, controle_login);
-        ler_documento(&sessao, &pedido, &indice, controle)
+        ler_documento(&sessao, &pedido, &indice, controle, alcance)
     };
     let (mut leitura, nota) = relogin_cli::ler_reusando_controle(
         &arquivos,
@@ -415,9 +484,18 @@ fn listar(
             "numero": leitura.numero, "id_documento": leitura.id_documento,
             "processo": {"nup": leitura.processo_nup, "id": leitura.id_procedimento},
             "visao": "A", "total": leitura.lista.total_declarado,
-            "comentarios": leitura.lista.itens, "lista_completa": true,
+            "comentarios": leitura.lista.itens, "lista_completa": leitura.lista_completa,
             "origem": "web", "requisicoes": leitura.requisicoes,
         });
+        if let Some(faixa) = leitura.faixa_observada {
+            valor["faixa_observada"] = serde_json::json!({
+                "inicio": faixa.inicio,
+                "fim": faixa.fim,
+            });
+        }
+        if let Some(pagina) = leitura.pagina_atual {
+            valor["pagina"] = serde_json::json!(pagina);
+        }
         relogin_cli::anotar(&mut valor, nota.as_ref());
         crate::indice_local::anexar_avisos(&mut valor, &indice);
         println!("{valor}");

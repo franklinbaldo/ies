@@ -44,6 +44,8 @@ fn formulario(
     let descricao = escapar(&documento.descricao);
     let nome_arvore = escapar(&cadastro.nome_na_arvore);
     let observacoes = escapar(&cadastro.observacoes);
+    let numero_doc = escapar(&cadastro.numero_documento);
+    let data_doc = escapar(&cadastro.data_elaboracao);
     let (pub_chk, res_chk, hipotese_opt) = match nivel {
         Some(n) if n.nivel == 1 => {
             let h_id = escapar(n.hipotese_id.as_deref().unwrap_or_default());
@@ -72,6 +74,8 @@ function confirmarDados() {{
 <form id="frmDocumentoCadastro" method="post" action="controlador.php?acao=documento_alterar&amp;acao_origem=documento_alterar&amp;arvore=1&amp;id_procedimento={processo}&amp;infra_sistema=100000100&amp;infra_unidade_atual=110000001&amp;infra_hash={hash}">
 <button type="button" id="btnSalvar" name="btnSalvar" onclick="confirmarDados()" value="Salvar">Salvar</button>
 <label id="lblSerieTitulo">{tipo}</label>
+<input type="text" id="txtDataElaboracao" name="txtDataElaboracao" value="{data_doc}">
+<input type="text" id="txtNumero" name="txtNumero" maxlength="50" value="{numero_doc}">
 <input type="text" id="txtDescricao" name="txtDescricao" maxlength="250" value="{descricao}">
 <input type="text" id="txtNomeArvore" name="txtNomeArvore" maxlength="50" value="{nome_arvore}">
 <textarea id="txaObservacoes" name="txaObservacoes">{observacoes}</textarea>
@@ -136,6 +140,15 @@ pub(crate) fn responder(
             .filter(|o| o.encode_utf16().count() <= 1000 && !o.contains('\0'))
             .map(|o| o.replace("\r\n", "\n").replace('\r', "\n"))
             .ok_or(Estado::RequisicaoInvalida)?;
+        let numero_documento = campo("txtNumero")
+            .filter(|n| n.encode_utf16().count() <= 50 && !n.contains('\0'))
+            .ok_or(Estado::RequisicaoInvalida)?;
+        let data_elaboracao = campo("txtDataElaboracao")
+            .filter(|d| {
+                !d.contains('\0')
+                    && (d.is_empty() || iesei::calendario::DataCivil::ler(d).is_some())
+            })
+            .ok_or(Estado::RequisicaoInvalida)?;
         let (nivel_num, hipotese): (u8, Option<(String, &'static str)>) =
             match campo("rdoNivelAcesso").as_deref() {
                 Some("0") => {
@@ -158,6 +171,8 @@ pub(crate) fn responder(
         let novo_cadastro = documentos_simulados::CadastroDocumento {
             nome_na_arvore: nome_arvore,
             observacoes,
+            numero_documento,
+            data_elaboracao,
         };
         let tx = Transaction::new_unchecked(banco, TransactionBehavior::Immediate)
             .map_err(|_| Estado::DadosInsuficientes)?;

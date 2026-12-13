@@ -268,7 +268,7 @@ fn observar<V: EnvioDoControle>(
     if !procurar_outras {
         return Ok(());
     }
-    let localizado = super::paginacao::procurar_bloco_outras_paginas(
+    let localizado = super::busca_paginada::procurar_bloco_outras_paginas(
         aberta,
         tipo,
         numero,

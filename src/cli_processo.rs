@@ -121,15 +121,21 @@ pub(crate) enum ProcessoAcao {
         confirmar: bool,
     },
     /// Consulta, prevê e confirma anotação ou retirada.
-    #[command(group(clap::ArgGroup::new("escrita_da_anotacao").args(["texto", "remover"])))]
+    #[command(group(clap::ArgGroup::new("escrita_da_anotacao").multiple(true).args(["texto", "remover", "prioridade", "sem_prioridade"])))]
     Anotar {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
         numero: crate::processo::NumeroProcesso,
         #[arg(long, conflicts_with = "remover", value_parser = crate::processo_anotar::texto_da_anotacao)]
         texto: Option<String>,
-        #[arg(long, conflicts_with = "texto")]
+        #[arg(long, conflicts_with_all = ["texto", "prioridade", "sem_prioridade", "alterar"])]
         remover: bool,
-        /// Exige --texto ou --remover.
+        #[arg(long, conflicts_with_all = ["remover", "sem_prioridade"])]
+        prioridade: bool,
+        #[arg(long, conflicts_with_all = ["remover", "prioridade"])]
+        sem_prioridade: bool,
+        #[arg(long, conflicts_with = "remover", requires = "escrita_da_anotacao")]
+        alterar: bool,
+        /// Exige --texto, --remover, --prioridade ou --sem-prioridade.
         #[arg(long, requires = "escrita_da_anotacao")]
         confirmar: bool,
     },
@@ -216,9 +222,9 @@ pub(crate) enum ProcessoAcao {
         /// Sigla de destino, como o SEI a oferece (repetível)
         #[arg(long, required_unless_present = "grupo", value_parser = crate::processo_enviar_cli::sigla_de_destino)]
         para: Vec<String>,
-        /// ID publicado do grupo de envio
+        /// ID publicado do grupo de envio (repetível)
         #[arg(long, value_name = "ID", value_parser = crate::processo_enviar_cli::id_de_grupo)]
-        grupo: Option<String>,
+        grupo: Vec<String>,
         /// Marca "Manter processo aberto na unidade atual"
         #[arg(long)]
         manter_aberto: bool,
@@ -384,15 +390,15 @@ pub(crate) enum ProcessoAcao {
         #[arg(long)]
         confirmar: bool,
     },
-    /// Relaciona ou desfaz vínculo entre processos (prévia e confirmação)
+    /// Lista, relaciona ou desfaz vínculo entre processos (prévia e confirmação).
     Relacionar {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
         numero: crate::processo::NumeroProcesso,
         #[arg(long = "com", value_parser = crate::processo::NumeroProcesso::novo)]
-        com: crate::processo::NumeroProcesso,
-        #[arg(long)]
+        com: Option<crate::processo::NumeroProcesso>,
+        #[arg(long, requires = "com")]
         remover: bool,
-        #[arg(long)]
+        #[arg(long, requires = "com")]
         confirmar: bool,
     },
     /// Prévia da anexação do processo NUP ao processo principal (--a).

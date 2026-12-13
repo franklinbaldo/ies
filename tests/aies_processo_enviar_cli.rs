@@ -529,6 +529,9 @@ mod limpeza_parcial;
 #[path = "aies_processo_enviar_cli/grupo.rs"]
 mod grupo;
 
+#[path = "aies_processo_enviar_cli/multi_grupo.rs"]
+mod multi_grupo;
+
 #[path = "aies_processo_enviar_cli/concluir.rs"]
 mod concluir;
 

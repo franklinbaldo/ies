@@ -130,10 +130,22 @@ fn redirecionamento_do_post(
 
 fn mesmo_cadastro(a: &CadastroConfirmacao, b: &CadastroConfirmacao) -> bool {
     let norm = |s: &str| s.replace("\r\n", "\n").replace('\r', "\n");
+    let mut destinos_a: Vec<_> = a
+        .destinos
+        .iter()
+        .map(|d| (d.id.as_str(), d.nome.as_str()))
+        .collect();
+    let mut destinos_b: Vec<_> = b
+        .destinos
+        .iter()
+        .map(|d| (d.id.as_str(), d.nome.as_str()))
+        .collect();
+    destinos_a.sort_unstable();
+    destinos_b.sort_unstable();
     a.campo_descricao == b.campo_descricao
         && norm(&a.descricao) == norm(&b.descricao)
         && a.grupo == b.grupo
-        && a.destinos == b.destinos
+        && destinos_a == destinos_b
 }
 
 pub(super) fn enviar_e_conferir<V: EnvioDoControle>(

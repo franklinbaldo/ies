@@ -1,7 +1,8 @@
 //! CLI de relacionamento: prévia, remoção confirmada e efeito incerto.
 use crate::processo_concluir_cli::com_sessao;
 use crate::processo_relacionar::{
-    FalhaRelacionar, Pedido, Previa, ResultadoRelacionar, mesmo_protocolo, prever,
+    FalhaRelacionar, ListaRelacionados, Pedido, Previa, ResultadoRelacionar, listar,
+    mesmo_protocolo, prever,
 };
 use crate::visao_do_controle::EnvioHttps;
 use crate::{Cli, Domain, Processo, ProcessoAcao};
@@ -22,7 +23,19 @@ pub(crate) fn tentar_relacionar(cli: &Cli) -> Option<anyhow::Result<()>> {
         return None;
     };
     let nup = numero.clone();
-    let outro = com.clone();
+    let Some(outro) = com.clone() else {
+        return Some(com_sessao(cli, |sessao, indice| {
+            let lista = listar(
+                sessao,
+                &nup,
+                cli.unidade.as_deref(),
+                indice,
+                &mut EnvioHttps,
+            )?;
+            publicar_lista(cli.json, &lista, indice);
+            Ok(())
+        }));
+    };
     // A identidade é conhecida pela própria entrada da CLI: não abrir
     // sessão, índice ou rede para tentar relacionar o processo consigo mesmo.
     if mesmo_protocolo(nup.as_str(), outro.as_str()) {
@@ -49,6 +62,51 @@ pub(crate) fn tentar_relacionar(cli: &Cli) -> Option<anyhow::Result<()>> {
         publicar(cli.json, &preview, indice);
         Ok(())
     }))
+}
+
+fn publicar_lista(
+    json_mode: bool,
+    lista: &ListaRelacionados,
+    indice: &crate::indice_local::IndiceLocal,
+) {
+    if json_mode {
+        let itens: Vec<_> = lista
+            .relacionados
+            .iter()
+            .map(|item| {
+                json!({
+                    "id_procedimento": item.id_procedimento,
+                    "nup": item.nup,
+                    "pode_remover": item.pode_remover,
+                })
+            })
+            .collect();
+        let mut valor = json!({
+            "nup": lista.nup,
+            "id_procedimento": lista.id_procedimento,
+            "relacionados": itens,
+            "total": lista.relacionados.len(),
+            "origem": "web",
+            "requisicoes": lista.requisicoes,
+        });
+        crate::indice_local::anexar_avisos(&mut valor, indice);
+        println!("{valor}");
+    } else if lista.relacionados.is_empty() {
+        println!(
+            "Nenhum processo relacionado a {}. Requisições: {}",
+            lista.nup, lista.requisicoes
+        );
+    } else {
+        println!(
+            "Processos relacionados a {} ({}). Requisições: {}",
+            lista.nup,
+            lista.relacionados.len(),
+            lista.requisicoes
+        );
+        for item in &lista.relacionados {
+            println!("- {} (id: {})", item.nup, item.id_procedimento);
+        }
+    }
 }
 
 fn publicar(json_mode: bool, previa: &Previa, indice: &crate::indice_local::IndiceLocal) {

@@ -18,6 +18,7 @@ pub(crate) use abertura::conferir_escopo_da_lista;
 mod acao_inline;
 mod anotar;
 mod assinar;
+mod busca_paginada;
 mod cancelar_disponibilizacao;
 mod concluir;
 pub(crate) mod criar;
@@ -26,6 +27,7 @@ mod devolver;
 mod disponibilizar;
 mod documentos;
 mod excluir;
+mod filtros;
 mod paginacao;
 mod reabrir;
 mod resolucao;
@@ -43,6 +45,9 @@ pub(crate) enum FalhaLeitura {
     UnidadeInesperada,
     HtmlDeBlocosInvalido,
     IdentidadeDoBlocoAmbigua,
+    FiltroDeBlocoNaoOferecido,
+    GrupoDeBlocoNaoEncontrado,
+    GrupoDeBlocoAmbiguo,
     #[error("nao_confirmado")]
     NaoConfirmado,
 }
@@ -191,6 +196,7 @@ fn executar_leitura(
     tipo: TipoBloco,
     filtro_tipo: Option<TipoBloco>,
     numero: Option<&str>,
+    filtros: &filtros::FiltrosLista<'_>,
     pagina: Option<u32>,
     todas: bool,
 ) -> anyhow::Result<()> {
@@ -234,6 +240,15 @@ fn executar_leitura(
             }
         }
         json!({"unidade":lido.unidade,"origem":"web","requisicoes":lido.requisicoes,"bloco":detalhe})
+    } else if !filtros.vazio() {
+        filtros::listar_com_filtros(
+            abertura,
+            cli.unidade.as_deref(),
+            tipo,
+            filtros,
+            pagina,
+            todas,
+        )?
     } else if todas {
         ler_todas_via(abertura, cli.unidade.as_deref(), tipo)?
     } else {
@@ -293,8 +308,8 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
             &bloco.to_string(),
             destinos::PedidoAlteracao {
                 tipo: *tipo,
-                para: para.as_deref(),
-                retirar_para: retirar_para.as_deref(),
+                para: para.as_slice(),
+                retirar_para: retirar_para.as_slice(),
                 descricao: descricao.as_deref(),
             },
             *confirmar,
@@ -396,10 +411,25 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
             None,
             Some(BlocoAcao::Listar {
                 tipo,
+                estados,
+                grupo,
+                palavras,
                 pagina,
                 todas,
             }),
-        ) => executar_leitura(cli, *tipo, None, None, *pagina, *todas),
+        ) => executar_leitura(
+            cli,
+            *tipo,
+            None,
+            None,
+            &filtros::FiltrosLista {
+                estados,
+                grupo: grupo.as_deref(),
+                palavras: palavras.as_deref(),
+            },
+            *pagina,
+            *todas,
+        ),
         (
             None,
             Some(BlocoAcao::Incluir {
@@ -420,6 +450,11 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
             bloco.tipo.unwrap_or(TipoBloco::Assinatura),
             bloco.tipo,
             Some(&numero.to_string()),
+            &filtros::FiltrosLista {
+                estados: &[],
+                grupo: None,
+                palavras: None,
+            },
             bloco.pagina,
             bloco.todas,
         ),
@@ -446,6 +481,23 @@ mod tests {
         assert!(
             Cli::try_parse_from([
                 "ies", "bloco", "listar", "--tipo", "interno", "--pagina", "1"
+            ])
+            .is_ok()
+        );
+        assert!(
+            Cli::try_parse_from([
+                "ies",
+                "bloco",
+                "listar",
+                "--estado",
+                "gerado",
+                "--estado",
+                "concluido",
+                "--grupo",
+                "Contratos",
+                "--palavras",
+                "urgente",
+                "--todas",
             ])
             .is_ok()
         );
@@ -489,8 +541,8 @@ mod tests {
         };
         assert_eq!(bloco, 2195);
         assert_eq!(tipo, crate::bloco::TipoBloco::Assinatura);
-        assert_eq!(para.as_deref(), Some("DESTINO"));
-        assert!(retirar_para.is_none());
+        assert_eq!(para, ["DESTINO"]);
+        assert!(retirar_para.is_empty());
         assert!(descricao.is_none());
         assert!(!confirmar);
     }

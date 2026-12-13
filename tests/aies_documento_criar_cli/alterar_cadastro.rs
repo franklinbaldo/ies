@@ -160,3 +160,113 @@ fn cli_recusa_combinacoes_invalidas_de_nivel_ou_campos_longos_antes_da_rede() {
         "zero HTTP antes da validação: {trilha:?}"
     );
 }
+
+#[test]
+fn altera_numero_e_data_do_documento_com_releitura_e_limpeza() {
+    let pasta = Pasta::nova();
+    let cadastrar = criar(true);
+    let args_alterar = [
+        "--json",
+        "documento",
+        "--processo",
+        NUP,
+        "alterar",
+        "1000002",
+        "--numero",
+        "OF-123/2026",
+        "--data",
+        "10/12/2026",
+        "--confirmar",
+    ];
+    let args_repetir = [
+        "--json",
+        "documento",
+        "--processo",
+        NUP,
+        "alterar",
+        "1000002",
+        "--numero",
+        "OF-123/2026",
+        "--data",
+        "10/12/2026",
+    ];
+    let args_limpar = [
+        "--json",
+        "documento",
+        "--processo",
+        NUP,
+        "alterar",
+        "1000002",
+        "--numero",
+        "",
+        "--confirmar",
+    ];
+    let (saidas, trilha, estado) = executar_jornada(
+        &pasta,
+        false,
+        FalhaEdicao::Nenhuma,
+        false,
+        false,
+        |_, _| {},
+        |comando, _| {
+            [
+                comando(&cadastrar),
+                comando(&args_alterar),
+                comando(&args_repetir),
+                comando(&args_limpar),
+            ]
+        },
+    );
+    for (idx, saida) in saidas.iter().enumerate() {
+        assert!(saida.status.success(), "etapa {idx}: {saida:?}");
+    }
+    let j0 = json(&saidas[1]);
+    assert_eq!(j0["estado"], "confirmado");
+    assert_eq!(j0["numero_documento_anterior"], "");
+    assert_eq!(j0["numero_documento"], "OF-123/2026");
+    assert_eq!(j0["data_anterior"], "");
+    assert_eq!(j0["data"], "10/12/2026");
+
+    let j1 = json(&saidas[2]);
+    assert_eq!(j1["estado"], "sem_alteracao");
+
+    let j2 = json(&saidas[3]);
+    assert_eq!(j2["estado"], "confirmado");
+    assert_eq!(j2["numero_documento_anterior"], "OF-123/2026");
+    assert_eq!(j2["numero_documento"], "");
+
+    let id_doc = estado
+        .documentos
+        .iter()
+        .find(|d| d.numero_sei == "1000002")
+        .expect("doc 1000002")
+        .id;
+    let cadastro =
+        documentos::ler_cadastro(&estado.banco, &estado.instalacao, CENARIO, "10", id_doc)
+            .unwrap()
+            .expect("cadastro no SQLite");
+    assert_eq!(cadastro.numero_documento, "");
+    assert_eq!(cadastro.data_elaboracao, "10/12/2026");
+    assert_eq!(
+        trilha
+            .iter()
+            .filter(|e| e.starts_with("POST documento_alterar:"))
+            .count(),
+        2,
+        "{trilha:?}"
+    );
+
+    let data_invalida = Command::new(env!("CARGO_BIN_EXE_ies"))
+        .args([
+            "documento",
+            "--processo",
+            NUP,
+            "alterar",
+            "0000101",
+            "--data",
+            "31/02/2026",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(data_invalida.status.code(), Some(2));
+}

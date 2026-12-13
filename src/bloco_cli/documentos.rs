@@ -236,7 +236,7 @@ fn ler_detalhe<V: EnvioDoControle>(
             .then(|| tela.url.clone());
             (lista_publicada, publicado.estado, url)
         } else {
-            let localizado = super::paginacao::procurar_bloco_outras_paginas(
+            let localizado = super::busca_paginada::procurar_bloco_outras_paginas(
                 &ListaAberta {
                     tela: crate::transporte::envio_post::TelaDoControle {
                         url: tela.url.clone(),

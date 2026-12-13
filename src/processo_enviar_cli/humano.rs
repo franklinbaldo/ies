@@ -4,10 +4,10 @@ use crate::processo_enviar::{DesfechoDoEnvio, MetodoRemocao};
 
 /// Saída humana do sucesso.
 pub(crate) fn humano(feito: &ProcessoEnviado) -> String {
-    humano_com_grupo(feito, None)
+    humano_com_grupos(feito, &[])
 }
 
-pub(super) fn humano_com_grupo(feito: &ProcessoEnviado, grupo: Option<&str>) -> String {
+pub(super) fn humano_com_grupos(feito: &ProcessoEnviado, grupos: &[String]) -> String {
     let refs = |v: &[String]| lista_humana(&v.iter().map(String::as_str).collect::<Vec<_>>());
     let mut linhas = vec![
         format!("Processo {} na unidade {}", feito.nup, feito.unidade),
@@ -59,8 +59,10 @@ pub(super) fn humano_com_grupo(feito: &ProcessoEnviado, grupo: Option<&str>) -> 
         };
         linhas.push(format!("Reabertura programada: {texto}"));
     }
-    if let Some(id) = grupo {
-        linhas.push(format!("Grupo de envio: {id}"));
+    match grupos {
+        [] => {}
+        [id] => linhas.push(format!("Grupo de envio: {id}")),
+        varios => linhas.push(format!("Grupos de envio: {}", refs(varios))),
     }
     if let Some(remocao) = &feito.remocao {
         linhas.push(match remocao.metodo {

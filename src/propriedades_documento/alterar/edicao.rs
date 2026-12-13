@@ -14,6 +14,8 @@ pub(super) struct PedidoAlteracao<'a> {
     pub(super) descricao: Option<&'a str>,
     pub(super) observacao: Option<String>,
     pub(super) nome_arvore: Option<&'a str>,
+    pub(super) numero: Option<&'a str>,
+    pub(super) data: Option<String>,
     pub(super) nivel: Option<NivelDeCriacao>,
     pub(super) hipotese_legal: Option<&'a str>,
 }
@@ -45,6 +47,8 @@ pub(super) fn validar_pedido<'a>(
     descricao: Option<&'a str>,
     observacao: Option<&'a str>,
     nome_arvore: Option<&'a str>,
+    numero: Option<&'a str>,
+    data: Option<crate::unidade_retornos::DataCivil>,
     nivel: Option<NivelDeCriacao>,
     hipotese_legal: Option<&'a str>,
 ) -> anyhow::Result<PedidoAlteracao<'a>> {
@@ -53,6 +57,9 @@ pub(super) fn validar_pedido<'a>(
     }
     if let Some(n) = nome_arvore {
         ensure!(!n.as_bytes().contains(&0), "NomeArvoreDeDocumentoInvalido");
+    }
+    if let Some(num) = numero {
+        ensure!(!num.as_bytes().contains(&0), "NumeroDeDocumentoInvalido");
     }
     let obs = if let Some(o) = observacao {
         ensure!(!o.as_bytes().contains(&0), "ObservacaoDeDocumentoInvalida");
@@ -69,6 +76,8 @@ pub(super) fn validar_pedido<'a>(
         descricao,
         observacao: obs,
         nome_arvore,
+        numero,
+        data: data.map(|d| d.to_string()),
         nivel,
         hipotese_legal,
     })
@@ -101,9 +110,16 @@ pub(super) fn precisa_alterar(
     let mudou_nome = pedido
         .nome_arvore
         .is_some_and(|n| n != antes.nome_na_arvore.as_str());
+    let mudou_numero = pedido
+        .numero
+        .is_some_and(|n| Some(n) != antes.numero.as_deref());
+    let mudou_data = pedido
+        .data
+        .as_deref()
+        .is_some_and(|d| Some(d) != antes.data.as_deref());
     let mudou_nivel = nivel_pedido.as_deref().is_some_and(|n| n != nivel_anterior);
     (
-        mudou_desc || mudou_obs || mudou_nome || mudou_nivel,
+        mudou_desc || mudou_obs || mudou_nome || mudou_numero || mudou_data || mudou_nivel,
         nivel_pedido,
     )
 }
@@ -198,6 +214,23 @@ pub(super) fn aplicar_campo_texto<'a>(
             }
             Ok(Some(no.atributo("value").unwrap_or_default().to_owned()))
         }
+        "txtNumero" => {
+            if let Some(num) = alvos.pedido.numero {
+                let limite: usize = no.atributo("maxlength").map_or(Ok(50usize), str::parse)?;
+                ensure!(
+                    !num.as_bytes().contains(&0) && num.encode_utf16().count() <= limite,
+                    "NumeroDeDocumentoInvalido"
+                );
+                return Ok(Some(num.to_owned()));
+            }
+            Ok(Some(no.atributo("value").unwrap_or_default().to_owned()))
+        }
+        "txtDataElaboracao" => {
+            if let Some(data) = &alvos.pedido.data {
+                return Ok(Some(data.clone()));
+            }
+            Ok(Some(no.atributo("value").unwrap_or_default().to_owned()))
+        }
         _ => Ok(None),
     }
 }
@@ -268,6 +301,12 @@ pub(super) fn conferir_releitura_estendida(
     if let Some(n) = alvos.pedido.nome_arvore {
         n.clone_into(&mut antes.nome_na_arvore);
     }
+    if let Some(num) = alvos.pedido.numero {
+        antes.numero = Some(num.to_owned());
+    }
+    if let Some(data) = &alvos.pedido.data {
+        antes.data = Some(data.clone());
+    }
     if let Some(nivel) = alvos.pedido.nivel {
         antes.nivel_de_acesso = nivel.como_acesso();
     }
@@ -316,6 +355,20 @@ pub(super) fn montar_json(
             Value::String(antes.nome_na_arvore.clone()),
         );
         mapa.insert("nome_arvore".into(), Value::String(n.to_owned()));
+    }
+    if let Some(num) = alvos.pedido.numero {
+        mapa.insert(
+            "numero_documento_anterior".into(),
+            Value::String(antes.numero.clone().unwrap_or_default()),
+        );
+        mapa.insert("numero_documento".into(), Value::String(num.to_owned()));
+    }
+    if let Some(data) = &alvos.pedido.data {
+        mapa.insert(
+            "data_anterior".into(),
+            Value::String(antes.data.clone().unwrap_or_default()),
+        );
+        mapa.insert("data".into(), Value::String(data.clone()));
     }
     if let Some(nivel_pedido) = &alvos.nivel_pedido_texto {
         mapa.insert(

@@ -5,7 +5,7 @@ use super::{
     banco_cassettes, blocos, certificado, iniciar_tunel, json, thread,
 };
 
-fn rodar_cli(
+pub(super) fn rodar_cli(
     args: &[&str],
     pasta: &Pasta,
     controle: &std::path::Path,
@@ -38,7 +38,7 @@ fn rodar_cli(
         .expect("binário ies")
 }
 
-fn registrar_paginas_multi_tipo(banco: &mut Connection, instalacao: &Instalacao) {
+pub(super) fn registrar_paginas_multi_tipo(banco: &mut Connection, instalacao: &Instalacao) {
     for (pagina, inicio, fim, nums) in [
         (1usize, 1usize, 2usize, ["2195", "2196"]),
         (2, 3, 4, ["2197", "2198"]),
@@ -236,109 +236,140 @@ fn cli_pagina_tres_assinatura_dois_reuniao_e_recusa_inexistente() {
 }
 
 #[test]
-fn cli_resolve_bloco_outra_pagina_e_pagina_detalhe() {
+fn listar_com_filtros_por_estado_grupo_palavras_e_restauracao() {
     let pasta = Pasta::nova();
-    let (cert, identidade) = certificado(&pasta.0);
+    let (cert, tls) = certificado(&pasta.0);
     let origem = pasta.privado("origem", ORIGEM);
-    let nome_hash = ["infra", "hash"].join("_");
     let controle = pasta.privado(
         "url",
-        &format!(
-            "{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_sistema=100000100&infra_unidade_atual=110000001&{nome_hash}={}",
-            "a".repeat(64)
-        ),
+        &format!("{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_sistema=100000100&infra_unidade_atual=110000001&infra_hash={}", "a".repeat(64)),
     );
     let cookie = pasta.privado("cookie", "PHPSESSID=FICTICIO");
 
-    let itens_2199: Vec<super::Item> = (1..=55)
-        .map(|i| super::Item {
-            processo: format!("00000.{i:06}/2026-01"),
-            documento: Some(format!("{i:07}")),
-            tipo: Some("Despacho".into()),
-            anotacoes: format!("Nota {i}"),
-        })
-        .collect();
+    let backend = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let backend_addr = backend.local_addr().unwrap();
+    let proxy = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let porta = proxy.local_addr().unwrap().port();
 
-    // Estimativa folgada: loop termina pelo encerramento limpo ou contagem exata.
-    // s1 (--tipo assinatura, pag 3 da lista + pag 1->2 detalhe):
-    //   1 GET controle + 1 GET lista + 2 POST p2/p3 + 1 POST restore p1 + 1 GET det + 1 POST det p2 = 7
-    // s2 (--tipo assinatura, --todas, com lista indexada):
-    //   1 GET lista + 2 POST p2/p3 + 1 POST restore p1 + 1 GET det + 1 POST det p2 + 1 POST det restore p1 = 7
-    // s3 (sem --tipo, bloco 4003 na pag 2 reuniao, todos os menus indexados):
-    //   1 GET assinatura + 2 POST + 1 POST restore + 1 GET reuniao + 1 POST p2 + 1 POST restore + 1 GET interno + 1 GET det 4003 = 9
-    // s4 (--pagina 9 fora do intervalo, com assinatura indexada e recusa em 0 POST no detalhe):
-    //   1 GET lista + 2 POST p2/p3 + 1 POST restore p1 + 1 GET det = 5
-    let pedidos_esperados = 7 + 7 + 9 + 5;
-    let servidor = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-    let endereco = servidor.local_addr().unwrap();
+    let mut banco = Connection::open_in_memory().unwrap();
+    banco_cassettes::iniciar(&banco).unwrap();
+    let instalacao = Instalacao::interpretar(ORIGEM).unwrap();
+    let vazio = TabelaObservada::nova(Some(0), None, Vec::new()).unwrap();
+    banco_cassettes::guardar(
+        &mut banco,
+        CENARIO,
+        &ControleResumido {
+            instalacao: instalacao.clone(),
+            unidade: UnidadeExibida::nova("TESTE").unwrap(),
+            recebidos: vazio.clone(),
+            gerados: vazio,
+        },
+    )
+    .unwrap();
+    blocos::guardar_na_pagina(
+        &mut banco,
+        &instalacao,
+        CENARIO,
+        1,
+        &Pagina {
+            tipo: Tipo::Assinatura,
+            total: 4,
+            faixa: Some((1, 2)),
+            linhas: vec![
+                LinhaBloco {
+                    numero: "3001".into(),
+                    estado: "Gerado".into(),
+                    descricao: "Urgente contrato 1".into(),
+                },
+                LinhaBloco {
+                    numero: "3002".into(),
+                    estado: "Disponibilizado".into(),
+                    descricao: "Folha mensal".into(),
+                },
+            ],
+        },
+    )
+    .unwrap();
+    blocos::guardar_na_pagina(
+        &mut banco,
+        &instalacao,
+        CENARIO,
+        2,
+        &Pagina {
+            tipo: Tipo::Assinatura,
+            total: 4,
+            faixa: Some((3, 4)),
+            linhas: vec![
+                LinhaBloco {
+                    numero: "3003".into(),
+                    estado: "Gerado".into(),
+                    descricao: "Urgente aditivo 2".into(),
+                },
+                LinhaBloco {
+                    numero: "3004".into(),
+                    estado: "Concluído".into(),
+                    descricao: "Urgente arquivado".into(),
+                },
+            ],
+        },
+    )
+    .unwrap();
+    iesei::grupos_bloco::semear(
+        &mut banco,
+        iesei::grupos_bloco::Escopo {
+            instalacao: &instalacao,
+            cenario: CENARIO,
+            unidade: "TESTE",
+        },
+        &[iesei::grupos_bloco::Grupo {
+            id: "41".into(),
+            nome: "Contratos".into(),
+        }],
+    )
+    .unwrap();
+    iesei::blocos_filtros::associar_grupo(
+        &banco,
+        &instalacao,
+        CENARIO,
+        Tipo::Assinatura,
+        "3001",
+        "41",
+    )
+    .unwrap();
+    iesei::blocos_filtros::associar_grupo(
+        &banco,
+        &instalacao,
+        CENARIO,
+        Tipo::Assinatura,
+        "3003",
+        "41",
+    )
+    .unwrap();
+
+    // 1) --estado concluido (1+1+1 = 3 com indice frio -> wait: 2 GET + 1 POST filtro + 1 POST restaurar = 4)
+    // 2) --grupo Contratos --palavras Urgente --todas (1 GET + 1 POST filtro + 1 POST pg2? (2/page => total 2 on 1 page!) + 1 POST restaurar = 3)
+    // 3) --palavras ZZZZ_INEXISTENTE (1 GET + 1 POST filtro + 1 POST restaurar = 3)
+    // 4) --grupo Inexistente (1 GET = 1)
+    // 5) unfiltered lista (1 GET = 1, comprova filtro restaurado!)
+    let total_esperado = 4 + 3 + 3 + 1 + 1;
+    let tunel = iniciar_tunel(proxy, tls, backend_addr, total_esperado);
     let simulador = thread::spawn(move || {
-        let mut banco = Connection::open_in_memory().unwrap();
-        banco_cassettes::iniciar(&banco).unwrap();
-        let instalacao = Instalacao::interpretar(ORIGEM).unwrap();
-        banco_cassettes::guardar(
-            &mut banco,
-            CENARIO,
-            &ControleResumido {
-                instalacao: instalacao.clone(),
-                unidade: UnidadeExibida::nova("TESTE").unwrap(),
-                recebidos: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
-                gerados: TabelaObservada::<Linha>::nova(Some(0), None, vec![]).unwrap(),
-            },
-        )
-        .unwrap();
-        registrar_paginas_multi_tipo(&mut banco, &instalacao);
-        super::bloco_detalhe::guardar(
-            &mut banco,
-            &instalacao,
-            CENARIO,
-            &super::Detalhe {
-                numero: "2199".into(),
-                tipo: Tipo::Assinatura,
-                total: 55,
-                faixa: Some((1, 55)),
-                itens: itens_2199,
-            },
-        )
-        .unwrap();
-        super::bloco_detalhe::guardar(
-            &mut banco,
-            &instalacao,
-            CENARIO,
-            &super::Detalhe {
-                numero: "4003".into(),
-                tipo: Tipo::Reuniao,
-                total: 1,
-                faixa: Some((1, 1)),
-                itens: vec![super::Item {
-                    processo: "00000.004003/2026-01".into(),
-                    documento: None,
-                    tipo: None,
-                    anotacoes: "Pauta".into(),
-                }],
-            },
-        )
-        .unwrap();
-        for _ in 0..pedidos_esperados {
-            let mut fluxo = aceitar(&servidor);
-            atender_http(&mut fluxo, Some((&banco, &instalacao, CENARIO))).unwrap();
+        for _ in 0..total_esperado {
+            let mut stream = aceitar(&backend);
+            atender_http(&mut stream, Some((&banco, &instalacao, CENARIO))).unwrap();
         }
     });
 
-    let proxy = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-    let porta = proxy.local_addr().unwrap().port();
-    let tunel = iniciar_tunel(proxy, identidade, endereco, pedidos_esperados);
-
-    let s1 = rodar_cli(
+    // 1. Filtrar por estado concluido
+    let out1 = rodar_cli(
         &[
             "--json",
             "--unidade",
             "TESTE",
             "bloco",
-            "2199",
-            "--tipo",
-            "assinatura",
-            "--pagina",
-            "2",
+            "listar",
+            "--estado",
+            "concluido",
         ],
         &pasta,
         &controle,
@@ -348,28 +379,27 @@ fn cli_resolve_bloco_outra_pagina_e_pagina_detalhe() {
         porta,
     );
     assert!(
-        s1.status.success(),
+        out1.status.success(),
         "{}",
-        String::from_utf8_lossy(&s1.stderr)
+        String::from_utf8_lossy(&out1.stderr)
     );
-    let v1 = json(&s1);
-    assert_eq!(v1["bloco"]["numero"], "2199");
-    assert_eq!(v1["bloco"]["pagina_atual"], 2);
-    assert_eq!(v1["bloco"]["total_declarado"], 55);
-    assert_eq!(v1["bloco"]["faixa_observada"]["inicio"], 51);
-    assert_eq!(v1["bloco"]["faixa_observada"]["fim"], 55);
-    assert_eq!(v1["bloco"]["itens"].as_array().unwrap().len(), 5);
-    assert_eq!(v1["bloco"]["itens"][0]["documento"], "0000051");
+    let j1 = json(&out1);
+    assert_eq!(j1["requisicoes"], 4);
+    assert_eq!(j1["lista"]["total_declarado"], 1);
+    assert_eq!(j1["lista"]["itens"][0]["numero"], "3004");
 
-    let s2 = rodar_cli(
+    // 2. Filtrar por grupo (nome) + palavras + --todas
+    let out2 = rodar_cli(
         &[
             "--json",
             "--unidade",
             "TESTE",
             "bloco",
-            "2199",
-            "--tipo",
-            "assinatura",
+            "listar",
+            "--grupo",
+            "Contratos",
+            "--palavras",
+            "Urgente",
             "--todas",
         ],
         &pasta,
@@ -380,46 +410,31 @@ fn cli_resolve_bloco_outra_pagina_e_pagina_detalhe() {
         porta,
     );
     assert!(
-        s2.status.success(),
+        out2.status.success(),
         "{}",
-        String::from_utf8_lossy(&s2.stderr)
+        String::from_utf8_lossy(&out2.stderr)
     );
-    let v2 = json(&s2);
-    assert!(v2["bloco"].get("pagina_atual").is_none());
-    assert_eq!(v2["bloco"]["faixa_observada"]["inicio"], 1);
-    assert_eq!(v2["bloco"]["faixa_observada"]["fim"], 55);
-    assert_eq!(v2["bloco"]["itens"].as_array().unwrap().len(), 55);
+    let j2 = json(&out2);
+    assert_eq!(j2["requisicoes"], 3);
+    assert_eq!(j2["lista"]["total_declarado"], 2);
+    let nums: Vec<_> = j2["lista"]["itens"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["numero"].as_str().unwrap())
+        .collect();
+    assert_eq!(nums, ["3001", "3003"]);
 
-    let s3 = rodar_cli(
-        &["--json", "--unidade", "TESTE", "bloco", "4003"],
-        &pasta,
-        &controle,
-        &cookie,
-        &origem,
-        &cert,
-        porta,
-    );
-    assert!(
-        s3.status.success(),
-        "{}",
-        String::from_utf8_lossy(&s3.stderr)
-    );
-    let v3 = json(&s3);
-    assert_eq!(v3["bloco"]["numero"], "4003");
-    assert_eq!(v3["bloco"]["tipo"], "reuniao");
-    assert_eq!(v3["bloco"]["itens"][0]["processo"], "00000.004003/2026-01");
-
-    let s4 = rodar_cli(
+    // 3. Filtro sem resultados -> Nenhum registro encontrado.
+    let out3 = rodar_cli(
         &[
             "--json",
             "--unidade",
             "TESTE",
             "bloco",
-            "2199",
-            "--tipo",
-            "assinatura",
-            "--pagina",
-            "9",
+            "listar",
+            "--palavras",
+            "ZZZZ_INEXISTENTE",
         ],
         &pasta,
         &controle,
@@ -428,11 +443,61 @@ fn cli_resolve_bloco_outra_pagina_e_pagina_detalhe() {
         &cert,
         porta,
     );
-    assert!(!s4.status.success());
-    let err = String::from_utf8_lossy(&s4.stderr);
-    assert!(err.contains("PaginaDeBlocosNaoOferecida"), "stderr: {err}");
+    assert!(
+        out3.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out3.stderr)
+    );
+    let j3 = json(&out3);
+    assert_eq!(j3["requisicoes"], 3);
+    assert_eq!(j3["lista"]["total_declarado"], 0);
+    assert_eq!(j3["lista"]["itens"], serde_json::json!([]));
+
+    // 4. Grupo desconhecido falha antes do POST
+    let out4 = rodar_cli(
+        &[
+            "--json",
+            "--unidade",
+            "TESTE",
+            "bloco",
+            "listar",
+            "--grupo",
+            "Inexistente",
+        ],
+        &pasta,
+        &controle,
+        &cookie,
+        &origem,
+        &cert,
+        porta,
+    );
+    assert!(!out4.status.success());
+    assert!(
+        String::from_utf8_lossy(&out4.stderr).contains("GrupoDeBlocoNaoEncontrado"),
+        "{}",
+        String::from_utf8_lossy(&out4.stderr)
+    );
+
+    // 5. Leitura normal após filtros confirma que a sessão foi restaurada
+    let out5 = rodar_cli(
+        &["--json", "--unidade", "TESTE", "bloco", "listar"],
+        &pasta,
+        &controle,
+        &cookie,
+        &origem,
+        &cert,
+        porta,
+    );
+    assert!(
+        out5.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out5.stderr)
+    );
+    let j5 = json(&out5);
+    assert_eq!(j5["requisicoes"], 1);
+    assert_eq!(j5["lista"]["total_declarado"], 4);
 
     let pedidos = tunel.join().expect("túnel");
     simulador.join().expect("simulador");
-    assert_eq!(pedidos.len(), pedidos_esperados);
+    assert_eq!(pedidos.len(), total_esperado);
 }

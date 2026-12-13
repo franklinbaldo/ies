@@ -35,7 +35,7 @@ pub(crate) const REGISTRAR_ANOTACAO: OperacaoDeFormulario = OperacaoDeFormulario
     envio: EnvioDoFormulario::BotaoDeEnvio("sbmRegistrarAnotacao"),
     campos_ocultos_exigidos: &["hdnIdProtocolo"],
     campos_ocultos_reescritos: &[],
-    campos_usuario: &["txaDescricao"],
+    campos_usuario: &["txaDescricao", "chkSinPrioridade"],
     resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
     unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
     efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
@@ -62,10 +62,16 @@ pub(crate) fn salvar_oferecido(
     Ok(false)
 }
 
-pub(crate) fn texto_anotacao(
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct AnotacaoLida {
+    pub(crate) texto: String,
+    pub(crate) prioridade: bool,
+}
+
+pub(crate) fn ler_anotacao(
     html: &crate::tela_html::HtmlServido,
     id: &str,
-) -> Result<String, ErroLeituraDaAnotacao> {
+) -> Result<AnotacaoLida, ErroLeituraDaAnotacao> {
     use crate::formulario_web::localizar_formulario;
 
     let dom = crate::tela_html::arvore(html);
@@ -73,10 +79,14 @@ pub(crate) fn texto_anotacao(
         .map_err(ErroLeituraDaAnotacao::FormularioDeAnotacoesAusente)?;
     let mut ids = Vec::new();
     let mut descricoes = Vec::new();
+    let mut prioridades = Vec::new();
     for tag in form.descendentes() {
         match tag.nome() {
             "input" if tag.atributo("name") == Some("hdnIdProtocolo") => {
                 ids.push(tag.atributo("value"));
+            }
+            "input" if tag.atributo("name") == Some("chkSinPrioridade") => {
+                prioridades.push(tag.presente("checked"));
             }
             "textarea" if tag.atributo("name") == Some("txaDescricao") => {
                 descricoes.push(tag.texto());
@@ -84,12 +94,27 @@ pub(crate) fn texto_anotacao(
             _ => {}
         }
     }
+    let prioridade = match prioridades.as_slice() {
+        [] => false,
+        [marcada] => *marcada,
+        _ => return Err(ErroLeituraDaAnotacao::CamposDeAnotacaoRepetidos),
+    };
     match (ids.as_slice(), descricoes.as_slice()) {
-        ([Some(publicado)], [texto]) if *publicado == id => Ok(texto.clone()),
+        ([Some(publicado)], [texto]) if *publicado == id => Ok(AnotacaoLida {
+            texto: texto.clone(),
+            prioridade,
+        }),
         ([Some(_)], [_]) => Err(ErroLeituraDaAnotacao::AnotacaoDeOutroProcesso),
         ([], _) | (_, []) => Err(ErroLeituraDaAnotacao::AnotacaoNaoPublicada),
         _ => Err(ErroLeituraDaAnotacao::CamposDeAnotacaoRepetidos),
     }
+}
+
+pub(crate) fn texto_anotacao(
+    html: &crate::tela_html::HtmlServido,
+    id: &str,
+) -> Result<String, ErroLeituraDaAnotacao> {
+    ler_anotacao(html, id).map(|anotacao| anotacao.texto)
 }
 
 /// Ausência só é comprovada se a tela do mesmo processo publicar o texto vazio.

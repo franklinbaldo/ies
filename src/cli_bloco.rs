@@ -43,12 +43,12 @@ pub(crate) enum BlocoAcao {
         /// Tipo de bloco (assinatura, interno ou reuniao)
         #[arg(long, value_enum, default_value = "assinatura")]
         tipo: bloco::TipoBloco,
-        /// Sigla, nome ou rótulo completo exato da unidade a acrescentar; exige correspondência única
+        /// Sigla, nome ou rótulo completo exato da unidade a acrescentar (repetível); exige correspondência única
         #[arg(long, group = "alteracao", value_parser = crate::processo_enviar_cli::sigla_de_destino)]
-        para: Option<String>,
-        /// Sigla, nome ou rótulo completo exato da unidade a retirar; exige correspondência única
+        para: Vec<String>,
+        /// Sigla, nome ou rótulo completo exato da unidade a retirar (repetível); exige correspondência única
         #[arg(long, group = "alteracao", value_parser = crate::processo_enviar_cli::sigla_de_destino)]
-        retirar_para: Option<String>,
+        retirar_para: Vec<String>,
         /// Nova descrição do bloco
         #[arg(long, group = "alteracao", value_parser = clap::builder::NonEmptyStringValueParser::new())]
         descricao: Option<String>,
@@ -202,6 +202,15 @@ pub(crate) enum BlocoAcao {
         /// Tipo de bloco oferecido pelo menu Web
         #[arg(long, value_enum, default_value = "assinatura")]
         tipo: bloco::TipoBloco,
+        /// Filtra por estado em `frmBlocoLista` (pode repetir `--estado`)
+        #[arg(long = "estado", value_enum)]
+        estados: Vec<crate::bloco_estado::EstadoDoBloco>,
+        /// Filtra pelo nome ou ID do grupo de blocos (`selGrupoBloco`)
+        #[arg(long)]
+        grupo: Option<String>,
+        /// Filtra por palavras-chave (`txtPalavrasPesquisaBloco`)
+        #[arg(long)]
+        palavras: Option<String>,
         /// Página (1-based) da listagem de blocos a consultar
         #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
         pagina: Option<u32>,
