@@ -220,6 +220,15 @@ pub(crate) enum DocumentoAcao {
         tipo: String,
         #[arg(long)]
         descricao: Option<String>,
+        /// Número ou código de identificação do documento (`txtNumero`).
+        #[arg(long, value_name = "TEXTO", value_parser = crate::documento_criar_cli::texto_campo_livre)]
+        numero: Option<String>,
+        /// Complemento de exibição na árvore do processo (`txtNomeArvore`).
+        #[arg(long, value_name = "TEXTO", value_parser = crate::documento_criar_cli::texto_campo_livre)]
+        nome_arvore: Option<String>,
+        /// Observações internas da unidade no cadastro (`txaObservacoes`).
+        #[arg(long, value_name = "TEXTO", value_parser = crate::documento_criar_cli::texto_observacao)]
+        observacao: Option<String>,
         #[arg(long, value_enum)]
         nivel: Option<crate::dominio::NivelDeAcesso>,
         /// Hipótese legal exatamente como publicada pelo SEI (`ID#NOME`), apenas com `--nivel restrito`.

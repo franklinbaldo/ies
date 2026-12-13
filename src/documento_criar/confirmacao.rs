@@ -132,6 +132,34 @@ where
     P: FnOnce(&mut T, SubmissaoDerivada, &str) -> Result<RespostaDoPost<R>, FalhaTransporte>,
     L: FnOnce(&mut T) -> Result<FotoDaCriacao, ErroProcessoObter>,
 {
+    postar_e_verificar_com(
+        transporte,
+        submissao,
+        cookie,
+        antes,
+        tipo,
+        super::campos_extras::CamposExtrasCriacao::default(),
+        enviar,
+        reler,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn postar_e_verificar_com<T, R, P, L>(
+    transporte: &mut T,
+    submissao: SubmissaoDerivada,
+    cookie: &CookieDaSessao,
+    antes: &FotoDaCriacao,
+    tipo: &str,
+    extras: super::campos_extras::CamposExtrasCriacao<'_>,
+    enviar: P,
+    reler: L,
+) -> Result<String, ErroConfirmacaoDaCriacao>
+where
+    R: Read,
+    P: FnOnce(&mut T, SubmissaoDerivada, &str) -> Result<RespostaDoPost<R>, FalhaTransporte>,
+    L: FnOnce(&mut T) -> Result<FotoDaCriacao, ErroProcessoObter>,
+{
     // Nunca emitir uma escrita quando a própria foto inicial já impede
     // demonstrar seu efeito. Validação anterior à primeira requisição.
     if antes.pastas_nao_carregadas {
@@ -161,8 +189,16 @@ where
     if depois.pastas_nao_carregadas || antes.id != depois.id {
         return Err(ErroConfirmacaoDaCriacao::NaoConfirmado);
     }
-    let numero = conferir_criacao(&antes.documentos, &depois.documentos, tipo)
-        .map_err(ErroConfirmacaoDaCriacao::NaoDemonstradoNaArvore)?;
+    let numero = if extras.numero.is_some() || extras.nome_arvore.is_some() {
+        crate::documento_criar::conferir_criacao_com_rotulo(
+            &antes.documentos,
+            &depois.documentos,
+            |rotulo, num| super::campos_extras::rotulo_interno_confere(rotulo, tipo, extras, num),
+        )
+    } else {
+        conferir_criacao(&antes.documentos, &depois.documentos, tipo)
+    }
+    .map_err(ErroConfirmacaoDaCriacao::NaoDemonstradoNaArvore)?;
     let id_novo = depois
         .documentos
         .iter()

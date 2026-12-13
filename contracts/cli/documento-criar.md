@@ -2,7 +2,7 @@
 type: CommandContract
 title: Criar documento interno no processo pelo cadastro Web
 operation: documento.criar
-command: ies documento criar --processo NUP --tipo TIPO [--descricao TEXTO] [--nivel NIVEL] [--hipotese-legal ID#NOME] [--texto-padrao NOME | --modelo NUMERO] [--confirmar]
+command: ies documento criar --processo NUP --tipo TIPO [--descricao TEXTO] [--numero TEXTO] [--nome-arvore TEXTO] [--observacao TEXTO] [--nivel NIVEL] [--hipotese-legal ID#NOME] [--texto-padrao NOME | --modelo NUMERO] [--confirmar]
 effect: write
 implementation: partial
 source_commit: 323eb01
@@ -13,27 +13,14 @@ source_commit: 323eb01
 ## Limite
 
 Sintaxe: `ies documento criar --processo NUP --tipo TIPO
-[--descricao TEXTO] [--nivel publico|restrito|sigiloso] [--hipotese-legal ID#NOME] [--confirmar]`.
-O valor `--nivel` e eventuais hipóteses legais são conferidos
-contra o cadastro servido e o AJAX `hipotese_legal_select_nome_base_legal`.
-Não grava texto nem assina.
+[--descricao TEXTO] [--numero TEXTO] [--nome-arvore TEXTO] [--observacao TEXTO] [--nivel publico|restrito|sigiloso] [--hipotese-legal ID#NOME] [--confirmar]`.
+Os campos `--numero` (`txtNumero`), `--nome-arvore` (`txtNomeArvore`) e `--observacao` (`txaObservacoes`) conferem presença/limites em `frmDocumentoCadastro` (validados ao vivo em 12/12/2026 em `pen1..pen4`, `ufrj`, `go`, [relatório](../../docs/validacao-live/2026-12-12-avanco-capacidades-treinamento.md)); tipos sem numeração manual (ex.: `Despacho`) recusam `--numero` no servidor sem criar documento. `--nivel` e hipóteses são conferidos no cadastro e AJAX. Não grava texto nem assina.
 
-Estado `partial`: prévia nas telas com link direto e assinado para o cadastro (`documento_gerar`) **e** nas telas com `escolher(ID)` quando a função servida comprova duas instruções literais: atribuir `hdnIdSerie` e submeter `frmDocumentoEscolherTipo`. Nessa segunda forma, faz um POST **de navegação sem criação** para `documento_escolher_tipo`, valida a Location 302 assinada do mesmo processo e faz um GET do cadastro; não executa JS, não segue redirecionamentos automaticamente e não repete requisições. A confirmação tem um único POST **de escrita** e reconciliação por releitura, com `--nivel publico` explícito ou `--nivel restrito --hipotese-legal ID#NOME`, controle Salvar e formulário observados. O nível `restrito` foi validado ao vivo em 12/12/2026 nas seis instalações alcançáveis de treinamento (`pen1..pen4`, `ufrj`, `go`; `unb` `NOT_RUN` por timeout externo) e liberado para uso em produção ([relatório](../../docs/validacao-live/2026-12-12-avanco-treinamento-capacidades.md)). Nível `sigiloso` segue recusado antes da escrita.
+Estado `partial`: prévia nas telas com link direto para `documento_gerar` **e** com `escolher(ID)` validado no HTML servido; confirmação com único POST e releitura, para `--nivel publico` ou `--nivel restrito --hipotese-legal ID#NOME` (validado em 12/12/2026 em `pen1..pen4`, `ufrj`, `go`, liberado em produção). Nível `sigiloso` segue recusado antes da escrita.
 
 ## Prévia
 
-Abrir o processo, confirmar identidade e unidade da sessão, constatar
-que o processo está aberto nessa unidade e seguir o link **publicado**
-"Incluir Documento" (`documento_escolher_tipo`). Ler a lista
-`tblSeries`, recusar nomes ausentes e ambíguos, ignorar "Externo",
-abrir o cadastro do tipo exato (GET direto ou POST de navegação seguido de GET) e conferir `lblSerieTitulo`, formulário,
-campos e nível solicitado. A prévia não envia POST de criação. Uma
-eventual leitura por POST (`hdnFiltroSerie=T`) exige declaração de
-efeito separada e contagem; `documento_gerar_multiplo` não é leitura.
-
-`--texto-padrao NOME` resolve o ID exato em `texto_padrao_auto_completar` (com fallback por trecho ASCII para termos acentuados mantendo igualdade exata) e confirma com `rdoTextoInicial=T`, `txtTextoPadrao` e `hdnIdTextoPadrao`.
-
-`--modelo NUMERO` confere os controles e o limite `maxlength` quando declarado e confirma com `rdoTextoInicial=D` e `txtProtocoloDocumentoTextoBase` (incompatível com `--texto-padrao`). Ambas as opções foram validadas em treinamento e promovidas para produção.
+Abrir o processo, conferir unidade ativa e seguir `documento_escolher_tipo`. Ler `tblSeries`, recusar ausentes/ambíguos, ignorar "Externo", abrir `documento_gerar` e conferir `lblSerieTitulo`, formulário, campos extras, descrição e nível. A prévia não envia POST de criação. `--texto-padrao NOME` resolve ID em `texto_padrao_auto_completar`; `--modelo NUMERO` confere `txtProtocoloDocumentoTextoBase` (ambos liberados em produção).
 
 ## Confirmação
 

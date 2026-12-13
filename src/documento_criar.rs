@@ -4,6 +4,8 @@ mod acervo;
 #[cfg(test)]
 mod acervo_relacionada;
 mod cadastro;
+pub(crate) mod campos_extras;
+pub(crate) use campos_extras::CamposExtrasCriacao;
 mod confirmacao;
 pub(crate) use confirmacao::redirecionamento_do_mesmo_controlador;
 mod fluxo;
@@ -17,7 +19,7 @@ mod texto_padrao;
 pub(crate) use cadastro::conferir_cadastro;
 mod link_do_tipo;
 pub(crate) use fluxo::{
-    ErroNivelDeConfirmacao, EstadoCriacao, PedidoCriacao, ResultadoCriacao, executar_criacao,
+    ErroNivelDeConfirmacao, EstadoCriacao, PedidoCriacao, ResultadoCriacao, executar_criacao_com,
     validar_nivel_de_confirmacao,
 };
 
