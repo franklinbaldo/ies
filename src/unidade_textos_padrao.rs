@@ -15,12 +15,14 @@ use serde::Serialize;
 use std::collections::HashSet;
 use std::io::Read;
 
+mod alteracao;
 mod cli;
 mod criacao;
 pub(crate) use cli::{TextoPadraoArgs, executar as executar_texto};
 mod detalhe;
 mod exclusao;
-use criacao::{AlterarArgs, CriarArgs};
+use alteracao::AlterarArgs;
+use criacao::CriarArgs;
 
 const ACAO: AcaoDoSei = AcaoDoSei::TextoPadraoInternoListar;
 const FORMULARIO: &str = "frmTextoPadraoInternoLista";
