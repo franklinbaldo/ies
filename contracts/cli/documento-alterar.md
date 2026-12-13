@@ -16,10 +16,15 @@ ies --json documento --processo NUP alterar NUMERO --observacao "Observação" -
 
 Exige ao menos uma entre `--descricao`, `--observacao`, `--nome-arvore`,
 `--numero`, `--data` ou `--nivel`. A prévia mostra os valores atuais e os
-pedidos. Para limpar texto (incluindo `--numero`), passe `""`. Para
-`--nivel restrito`, informe `--hipotese-legal ID#NOME` exata conforme o
-AJAX publicado no cadastro; `--nivel publico` limpa a hipótese. Quebras de
-linha em `--observacao` são normalizadas para LF na comparação e na
+pedidos. Funciona tanto para documentos internos (`documento_alterar`)
+quanto para documentos externos (`documento_alterar_recebido`). Quando
+`txtNumero` ou `txtDataElaboracao` estiverem ocultos pelo SEI no formulário
+(`display:none`, como em documentos internos numerados automaticamente),
+`--numero` e `--data` recusam com `NumeroSemEdicao` ou `DataSemEdicao`
+antes de enviar POST. Para limpar texto (incluindo `--numero`), passe `""`.
+Para `--nivel restrito`, informe `--hipotese-legal ID#NOME` exata conforme
+o AJAX publicado no cadastro; `--nivel publico` limpa a hipótese. Quebras
+de linha em `--observacao` são normalizadas para LF na comparação e na
 leitura, e enviadas em CRLF no formulário. Se todos os campos pedidos já
 corresponderem aos atuais, a CLI retorna `sem_alteracao` sem POST.
 

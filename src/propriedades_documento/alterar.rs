@@ -23,9 +23,18 @@ mod abertura;
 pub(crate) use abertura::guardar_oferta;
 mod edicao;
 
+#[cfg(test)]
 const ACAO: AcaoDoSei = AcaoDoSei::DocumentoAlterar;
 const FLAG: &str = "hdnFlagDocumentoCadastro";
 const INCERTO: &str = "AlteracaoDaDescricaoNaoConfirmada";
+
+pub(super) fn eh_acao_alterar(acao: AcaoDoSei) -> bool {
+    matches!(
+        acao,
+        AcaoDoSei::DocumentoAlterar | AcaoDoSei::DocumentoAlterarRecebido
+    )
+}
+
 const CAMPOS: &[&str] = &[
     "txtDataElaboracao",
     "rdoTextoInicial",
@@ -52,19 +61,22 @@ const CAMPOS: &[&str] = &[
     "selGrauSigilo",
     "selHipoteseLegal",
 ];
-const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
-    acao: ACAO,
-    formulario: "frmDocumentoCadastro",
-    envio: EnvioDoFormulario::SubmitPorScript,
-    campos_ocultos_exigidos: &[FLAG, "hdnIdDocumento", "hdnIdProcedimento"],
-    campos_ocultos_reescritos: &[FLAG],
-    campos_usuario: CAMPOS,
-    resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
-    unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
-    efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
-        o_que: EstadoDoProcesso::DocumentoEditado,
-    },
-};
+
+const fn operacao(acao: AcaoDoSei) -> OperacaoDeFormulario {
+    OperacaoDeFormulario {
+        acao,
+        formulario: "frmDocumentoCadastro",
+        envio: EnvioDoFormulario::SubmitPorScript,
+        campos_ocultos_exigidos: &[FLAG, "hdnIdDocumento", "hdnIdProcedimento"],
+        campos_ocultos_reescritos: &[FLAG],
+        campos_usuario: CAMPOS,
+        resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
+        unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
+        efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
+            o_que: EstadoDoProcesso::DocumentoEditado,
+        },
+    }
+}
 
 fn opcoes(select: Elemento<'_>) -> Vec<String> {
     let disponiveis: Vec<_> = select
@@ -186,13 +198,45 @@ fn campos(form: Elemento<'_>, alvos: &edicao::Alvos<'_>) -> anyhow::Result<Vec<(
     Ok(campos)
 }
 
+fn regra_css_oculta(html: &str, seletor: &str) -> bool {
+    let mut cursor = html;
+    while let Some(pos) = cursor.find(seletor) {
+        let resto = &cursor[pos + seletor.len()..];
+        let termina_seletor = resto
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_whitespace() || c == '{');
+        if termina_seletor
+            && let Some((_, corpo_e_resto)) = resto.split_once('{')
+            && let Some((regra, _)) = corpo_e_resto.split_once('}')
+        {
+            let compacta: String = regra.chars().filter(|c| !c.is_whitespace()).collect();
+            if compacta.to_ascii_lowercase().contains("display:none") {
+                return true;
+            }
+        }
+        cursor = resto;
+    }
+    false
+}
+
 fn derivar_alvos(
     instalacao: &Instalacao,
+    acao: AcaoDoSei,
     tela: &TelaServida<'_>,
     (processo, documento): (&str, &str),
     unidade: Option<&str>,
     alvos: &edicao::Alvos<'_>,
 ) -> anyhow::Result<SubmissaoDerivada> {
+    if alvos.pedido.numero.is_some() && regra_css_oculta(tela.html.as_str(), "#txtNumero") {
+        anyhow::bail!("NumeroSemEdicao");
+    }
+    if alvos.pedido.data.is_some()
+        && (regra_css_oculta(tela.html.as_str(), "#divSerieDataElaboracao")
+            || regra_css_oculta(tela.html.as_str(), "#txtDataElaboracao"))
+    {
+        anyhow::bail!("DataSemEdicao");
+    }
     ensure!(
         crate::documento_criar::cadastro_oferece_salvar(tela.html),
         "EnvioDeAlteracaoDesconhecido"
@@ -204,17 +248,19 @@ fn derivar_alvos(
         .iter()
         .map(|(nome, valor)| (nome.as_str(), valor.as_str()))
         .collect();
-    let envio = derivar_submissao(&OPERACAO, instalacao, tela, unidade, &pares)?;
+    let op = operacao(acao);
+    let envio = derivar_submissao(&op, instalacao, tela, unidade, &pares)?;
     let endereco = envio
         .url()
         .strip_prefix(&format!("{}/", instalacao.url_base()))
         .context("EnvioDeAlteracaoInvalido")?;
-    conferir_endereco_relativo_por(instalacao, endereco, ACAO, "id_procedimento", processo)?;
+    conferir_endereco_relativo_por(instalacao, endereco, acao, "id_procedimento", processo)?;
     Ok(envio)
 }
 
 fn retorno_confere(
     instalacao: &Instalacao,
+    acao: AcaoDoSei,
     (processo, documento): (&str, &str),
     url: &str,
     localizacao: Option<&str>,
@@ -223,15 +269,15 @@ fn retorno_confere(
         .and_then(|loc| consulta_do_controlador(loc, url))
         .context(INCERTO)?;
     let href = format!("controlador.php?{consulta}");
-    let acao = AcaoDoSei::ArvoreVisualizar;
-    conferir_endereco_relativo_por(instalacao, &href, acao, "id_procedimento", processo)
+    let acao_retorno = AcaoDoSei::ArvoreVisualizar;
+    conferir_endereco_relativo_por(instalacao, &href, acao_retorno, "id_procedimento", processo)
         .context(INCERTO)?;
-    conferir_endereco_relativo_por(instalacao, &href, acao, "id_documento", documento)
+    conferir_endereco_relativo_por(instalacao, &href, acao_retorno, "id_documento", documento)
         .context(INCERTO)?;
     let consulta = ConsultaDoControlador::ler(consulta).context(INCERTO)?;
     ensure!(
         consulta.sem_chaves_repetidas()
-            && consulta.acao_de_origem() == Ok(ACAO.como_na_url())
+            && consulta.acao_de_origem() == Ok(acao.como_na_url())
             && consulta.unico("atualizar_arvore") == Ok("1"),
         INCERTO
     );
@@ -313,7 +359,14 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 alvo.0,
                 &alvos.pedido,
             )?;
-            let post = derivar_alvos(&instalacao, &tela, alvo, aberto.unidade.as_deref(), &alvos)?;
+            let post = derivar_alvos(
+                &instalacao,
+                aberto.acao,
+                &tela,
+                alvo,
+                aberto.unidade.as_deref(),
+                &alvos,
+            )?;
             if *confirmar {
                 let resposta = enviar_submissao_via(post, sessao.cookie, |post, cookie| {
                     rede.post(post, cookie)
@@ -324,13 +377,15 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 };
                 retorno_confere(
                     &instalacao,
+                    aberto.acao,
                     alvo,
                     retorno.url_do_envio(),
                     retorno.localizacao(),
                 )?;
                 let (nova, _) =
                     obter_tela(&mut rede, &aberto.cookie, &aberto.url).context(INCERTO)?;
-                let depois = ler_formulario(&nova, alvo.1, alvo.0).context(INCERTO)?;
+                let mut depois = ler_formulario(&nova, alvo.1, alvo.0).context(INCERTO)?;
+                depois.fonte = aberto.acao;
                 ensure!(
                     aberto.releitura_confere_unidade(&instalacao, &nova),
                     INCERTO
@@ -392,7 +447,7 @@ fn derivar(
         id_hipotese_resolvida: None,
         nivel_pedido_texto: None,
     };
-    derivar_alvos(instalacao, tela, alvo, unidade, &alvos)
+    derivar_alvos(instalacao, ACAO, tela, alvo, unidade, &alvos)
 }
 
 #[cfg(test)]
@@ -404,6 +459,22 @@ fn conferir_releitura(
     descricao.clone_into(&mut antes.descricao);
     ensure!(antes == depois, INCERTO);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::regra_css_oculta;
+
+    #[test]
+    fn css_oculta_detecta_display_none_sem_falso_positivo() {
+        let interno = "#divSerieDataElaboracao {display:none;}\n#txtNumero {position:absolute;display: none;}";
+        assert!(regra_css_oculta(interno, "#divSerieDataElaboracao"));
+        assert!(regra_css_oculta(interno, "#txtNumero"));
+        assert!(!regra_css_oculta(interno, "#txtDescricao"));
+        let externo = "#divSerieDataElaboracao {display:block;}\n#txtNumero {width:14%;}";
+        assert!(!regra_css_oculta(externo, "#divSerieDataElaboracao"));
+        assert!(!regra_css_oculta(externo, "#txtNumero"));
+    }
 }
 
 #[cfg(test)]
