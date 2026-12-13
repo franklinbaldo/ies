@@ -84,7 +84,7 @@ fn despachar_processo(cli: &Cli, processo: &Processo) -> anyhow::Result<()> {
         ProcessoAcao::Comentar { .. } => processo_comentar_cli::tentar_comentar(cli),
         ProcessoAcao::Anotar { .. } => processo_anotar_cli::tentar_anotar(cli),
         ProcessoAcao::Andamento { .. } => processo_andamento_registrar_cli::tentar_registrar(cli),
-        ProcessoAcao::Criar { .. } => processo_criar_cli::tentar_criar(cli),
+        ProcessoAcao::Criar(_) => processo_criar_cli::tentar_criar(cli),
         ProcessoAcao::Buscar { .. } => unreachable!("tratado antes da verificação de leitura"),
         ProcessoAcao::Enviar { .. } => processo_enviar_cli::tentar_enviar(cli),
         ProcessoAcao::Acompanhar { .. } => processo_acompanhar_cli::tentar_acompanhar(cli),

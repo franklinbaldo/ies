@@ -498,6 +498,8 @@ mod ciclo_reuso;
 mod excluir_cadeia;
 #[path = "reabrir_cadeia.rs"]
 mod reabrir_cadeia;
+#[path = "reabrir_tipos.rs"]
+mod reabrir_tipos;
 
 #[path = "retorno_conclusao_cadeia.rs"]
 mod retorno_conclusao_cadeia;

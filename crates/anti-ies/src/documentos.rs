@@ -250,6 +250,9 @@ pub(crate) fn cadastro(
          <input type='hidden' id='hdnFlagDocumentoCadastro' name='hdnFlagDocumentoCadastro' value='1'>\
          <input type='radio' id='optPublico' name='rdoNivelAcesso' value='0'{nivel_padrao}>\
          <input type='text' id='txtDescricao' name='txtDescricao'>\
+         <input type='text' id='txtNumero' name='txtNumero' maxlength='50'>\
+         <input type='text' id='txtNomeArvore' name='txtNomeArvore' maxlength='50'>\
+         <textarea id='txaObservacoes' name='txaObservacoes'></textarea>\
          {campos}</form><button type='button' id='btnSalvar' name='btnSalvar' onclick='confirmarDados()'>Salvar</button></body></html>",
         escapar(&tipo.nome),
         escapar(&action),

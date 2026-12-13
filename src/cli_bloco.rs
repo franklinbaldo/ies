@@ -11,8 +11,11 @@ pub(crate) struct Bloco {
 }
 #[derive(Debug, Subcommand)]
 pub(crate) enum BlocoAcao {
-    /// Cria bloco de assinatura; sem --confirmar, só prévia
+    /// Cria bloco; sem --confirmar, só prévia
     Criar {
+        /// Tipo de bloco (assinatura, interno ou reuniao)
+        #[arg(long, value_enum, default_value = "assinatura")]
+        tipo: bloco::TipoBloco,
         #[arg(long, value_parser = clap::builder::NonEmptyStringValueParser::new())]
         descricao: String,
         #[arg(long)]
@@ -53,10 +56,13 @@ pub(crate) enum BlocoAcao {
         #[arg(long)]
         confirmar: bool,
     },
-    /// Conclui bloco de assinatura; sem --confirmar, só prévia
+    /// Conclui bloco; sem --confirmar, só prévia
     Concluir {
         /// Identidade lexical do bloco gerado ou retornado
         bloco: String,
+        /// Tipo de bloco (assinatura, interno ou reuniao)
+        #[arg(long, value_enum, default_value = "assinatura")]
+        tipo: bloco::TipoBloco,
         /// Executa a conclusão após conferir a oferta na linha
         #[arg(long)]
         confirmar: bool,
@@ -65,15 +71,21 @@ pub(crate) enum BlocoAcao {
     Reabrir {
         /// Identidade lexical do bloco concluído
         bloco: String,
+        /// Tipo de bloco (assinatura, interno ou reuniao)
+        #[arg(long, value_enum, default_value = "assinatura")]
+        tipo: bloco::TipoBloco,
         /// Executa a reabertura após conferir a oferta na linha
         #[arg(long)]
         confirmar: bool,
     },
-    /// Exclui bloco de assinatura vazio; sem --confirmar, só prévia
+    /// Exclui bloco vazio; sem --confirmar, só prévia
     Excluir {
         /// Identidade lexical do bloco vazio
         bloco: String,
-        /// Executa a exclusão após confirmar ausência de documentos
+        /// Tipo de bloco (assinatura, interno ou reuniao)
+        #[arg(long, value_enum, default_value = "assinatura")]
+        tipo: bloco::TipoBloco,
+        /// Executa a exclusão após confirmar ausência de documentos ou processos
         #[arg(long)]
         confirmar: bool,
     },

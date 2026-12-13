@@ -1,16 +1,16 @@
 ---
 type: CommandContract
-title: Concluir bloco de assinatura
+title: Concluir bloco
 description: Prévia e confirmação da conclusão individual de bloco gerado ou retornado
 operation: bloco.concluir
-command: ies bloco concluir BLOCO [--confirmar]
+command: ies bloco concluir BLOCO [--tipo assinatura|interno|reuniao] [--confirmar]
 effect: write
 implementation: implemented
 ---
 
-# ies bloco concluir BLOCO [--confirmar]
+# ies bloco concluir BLOCO [--tipo assinatura|interno|reuniao] [--confirmar]
 
-Suportado no SEI real (ação inline `acaoConcluir` para `bloco_concluir` em `frmBlocoLista`) e na bancada sintética `https://sei.test/sei`. Identidade lexical. Lê a lista de assinatura; exige estado Gerado ou Retornado, link de detalhe concordante e oferta individual única na mesma linha. No SEI real preserva o filtro ativo e, quando o filtro é ampliado para incluir `Concluído` na releitura, restaura o filtro padrão de quatro estados em seguida.
+Suportado no SEI real (ação inline `acaoConcluir` para `bloco_concluir` em `frmBlocoLista` para blocos de `assinatura`, `interno` ou `reuniao`, com padrão `assinatura`) e na bancada sintética `https://sei.test/sei`. Identidade lexical. Lê a lista do tipo informado; exige estado Gerado ou Retornado, link de detalhe concordante e oferta individual única na mesma linha. No SEI real preserva o filtro ativo e, quando o filtro é ampliado para incluir `Concluído` na releitura, restaura o filtro padrão de quatro estados em seguida.
 
 A CLI usa a oferta da lista quando a página recém-lida confirma a sessão e a
 unidade. Se precisar reencontrar a oferta, consulta o Controle. Com o link no

@@ -1,6 +1,13 @@
 //! Prévia Web e confirmação de documento interno (#246).
 //! O formulário é derivado da tela servida, sem executar JS nem repetir escrita.
-use super::confirmacao::{ErroConfirmacaoDaCriacao, FotoDaCriacao, postar_e_verificar};
+pub(super) use super::campos_extras::CADASTRAR;
+use super::campos_extras::{
+    CADASTRAR_MODELO, CADASTRAR_TEXTO_PADRAO, CamposExtrasCriacao, ErroCamposExtrasCriacao,
+    derivar_submissao_criacao, validar_campos_extras,
+};
+#[cfg(test)]
+use super::confirmacao::postar_e_verificar;
+use super::confirmacao::{ErroConfirmacaoDaCriacao, FotoDaCriacao, postar_e_verificar_com};
 use super::guarda_script::cadastro_oferece_salvar;
 use super::{
     EscolhaDoDocumento, cadastro_redirecionado, conferir_cadastro, conferir_tipo, escolha_do_tipo,
@@ -10,8 +17,8 @@ use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::{ErroLinkIncluirDocumento, MotivoAbertoEm};
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, ErroSubmissaoFormulario,
-    EstadoDeSessao, EstadoDoProcesso, OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio,
-    TelaServida, derivar_submissao, enviar_submissao_via,
+    EstadoDeSessao, OperacaoDeFormulario, RespostaDoEnvio, ResultadoDoEnvio, TelaServida,
+    derivar_submissao, enviar_submissao_via,
 };
 use crate::indice_local::IndiceLocal;
 use crate::instalacao::Instalacao;
@@ -26,13 +33,6 @@ use crate::processo_obter::{
 use crate::transporte::FalhaTransporte;
 use crate::visao_do_controle::EnvioDoControle as _;
 
-// A forma de documento_gerar observada no Todos 323eb01 e em
-// docs/como-o-sei-funciona/inclusao-documento-interno.md: submit() reescreve
-// hdnFlagDocumentoCadastro para "2". Nenhum JavaScript é executado.
-// Na UFRJ (SEI 4.1.5), escolher(id) só abre o cadastro do tipo:
-// POST de navegação observado, sem inclusão de documento.
-// Exibir todos somente quando a lista curta não mostrou o tipo. POST de
-// leitura da lista, nunca de criação; exige o script observado da tela.
 pub(super) const FILTRAR_TIPOS: OperacaoDeFormulario = OperacaoDeFormulario {
     acao: AcaoDoSei::DocumentoEscolherTipo,
     formulario: "frmDocumentoEscolherTipo",
@@ -58,60 +58,6 @@ pub(super) const ESCOLHER_TIPO: OperacaoDeFormulario = OperacaoDeFormulario {
     unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
     efeito: EfeitoAvaliado::ConsultaSemEfeitoObservado {
         evidencia: "docs/como-o-sei-funciona/inclusao-documento-interno.md: escolher(id) abre cadastro",
-    },
-};
-
-pub(super) const CADASTRAR: OperacaoDeFormulario = OperacaoDeFormulario {
-    acao: AcaoDoSei::DocumentoGerar,
-    formulario: "frmDocumentoCadastro",
-    envio: EnvioDoFormulario::SubmitPorScript,
-    campos_ocultos_exigidos: &["hdnFlagDocumentoCadastro", "hdnIdSerie"],
-    campos_ocultos_reescritos: &["hdnFlagDocumentoCadastro"],
-    campos_usuario: &["txtDescricao", "rdoNivelAcesso", "selHipoteseLegal"],
-    resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
-    unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
-    efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
-        o_que: EstadoDoProcesso::DocumentoCriadoNoProcesso,
-    },
-};
-
-pub(super) const CADASTRAR_TEXTO_PADRAO: OperacaoDeFormulario = OperacaoDeFormulario {
-    acao: AcaoDoSei::DocumentoGerar,
-    formulario: "frmDocumentoCadastro",
-    envio: EnvioDoFormulario::SubmitPorScript,
-    campos_ocultos_exigidos: &["hdnFlagDocumentoCadastro", "hdnIdSerie", "hdnIdTextoPadrao"],
-    campos_ocultos_reescritos: &["hdnFlagDocumentoCadastro", "hdnIdTextoPadrao"],
-    campos_usuario: &[
-        "txtDescricao",
-        "rdoNivelAcesso",
-        "selHipoteseLegal",
-        "rdoTextoInicial",
-        "txtTextoPadrao",
-    ],
-    resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
-    unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
-    efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
-        o_que: EstadoDoProcesso::DocumentoCriadoNoProcesso,
-    },
-};
-
-pub(super) const CADASTRAR_MODELO: OperacaoDeFormulario = OperacaoDeFormulario {
-    acao: AcaoDoSei::DocumentoGerar,
-    formulario: "frmDocumentoCadastro",
-    envio: EnvioDoFormulario::SubmitPorScript,
-    campos_ocultos_exigidos: &["hdnFlagDocumentoCadastro", "hdnIdSerie"],
-    campos_ocultos_reescritos: &["hdnFlagDocumentoCadastro"],
-    campos_usuario: &[
-        "txtDescricao",
-        "rdoNivelAcesso",
-        "selHipoteseLegal",
-        "rdoTextoInicial",
-        "txtProtocoloDocumentoTextoBase",
-    ],
-    resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
-    unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
-    efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
-        o_que: EstadoDoProcesso::DocumentoCriadoNoProcesso,
     },
 };
 
@@ -167,6 +113,7 @@ pub(crate) enum ErroDocumentoCriar {
     Formulario(#[from] ErroSubmissaoFormulario),
     Nivel(#[from] ErroNivelDeConfirmacao),
     Hipotese(#[from] crate::processo_criar_hipotese::ErroHipotese),
+    CamposExtras(#[from] ErroCamposExtrasCriacao),
     SubmissaoNaoComprovada,
     ArvoreIncompleta,
     Confirmacao(#[from] ErroConfirmacaoDaCriacao),
@@ -220,10 +167,29 @@ pub(crate) enum ErroNivelDeConfirmacao {
 
 /// Abertura do processo, seleção e cadastro; na confirmação, um único POST
 /// seguido de leitura fresca. A prévia nunca envia POST criador.
-#[allow(clippy::too_many_lines)] // Fluxo sequencial com uma única fronteira de escrita.
+#[cfg(test)]
 pub(crate) fn executar_criacao<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
     pedido: &PedidoCriacao<'_>,
+    indice: &IndiceLocal,
+    envio: &mut V,
+    confirmar: bool,
+) -> Result<ResultadoCriacao, ErroDocumentoCriar> {
+    executar_criacao_com(
+        sessao,
+        pedido,
+        CamposExtrasCriacao::default(),
+        indice,
+        envio,
+        confirmar,
+    )
+}
+
+#[allow(clippy::too_many_lines)] // Fluxo sequencial com uma única fronteira de escrita.
+pub(crate) fn executar_criacao_com<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    pedido: &PedidoCriacao<'_>,
+    extras: CamposExtrasCriacao<'_>,
     indice: &IndiceLocal,
     envio: &mut V,
     confirmar: bool,
@@ -349,6 +315,7 @@ pub(crate) fn executar_criacao<V: EnvioDoProcesso>(
     let (html_cadastro, mime_cadastro) =
         obter_tela(&mut rede, &cookie, &url_do_cadastro).map_err(erro_da_tela)?;
     conferir_cadastro(&html_cadastro, pedido.tipo, pedido.descricao, pedido.nivel)?;
+    validar_campos_extras(&html_cadastro, extras)?;
     let texto_padrao = if let Some(nome) = pedido.texto_padrao {
         let codificacao = codificacao_da_tela(&mime_cadastro)
             .ok_or(ErroDocumentoCriar::SubmissaoNaoComprovada)?;
@@ -447,23 +414,25 @@ pub(crate) fn executar_criacao<V: EnvioDoProcesso>(
     } else {
         &CADASTRAR
     };
-    let submissao = derivar_submissao(
+    let submissao = derivar_submissao_criacao(
         operacao,
         &instalacao,
         &servida,
         Some(previa.unidade.as_str()),
         &campos,
+        extras,
     )?;
     // O POST é consumido exatamente uma vez. Independentemente da resposta,
     // a conferência seguinte é uma nova leitura do processo, jamais retry.
     let foto_antes = FotoDaCriacao::da_arvore(&aberto.arvore);
     let mut arvore = None;
-    let numero = postar_e_verificar(
+    let numero = postar_e_verificar_com(
         &mut rede,
         submissao,
         sessao.cookie,
         &foto_antes,
         pedido.tipo,
+        extras,
         crate::visao_do_controle::EnvioDoControle::post,
         |rede| {
             let (depois, acoes) = abrir_para_escrever(

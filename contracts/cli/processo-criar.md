@@ -3,7 +3,7 @@ type: CommandContract
 title: Iniciar processo pelo cadastro Web do SEI
 operation: processo.criar
 status: proposed
-command: ies processo criar --tipo TIPO --especificacao TEXTO [--confirmar]
+command: ies processo criar --tipo TIPO --especificacao TEXTO [--interessado TEXTO ...] [--assunto CODIGO ...] [--observacao TEXTO] [--nivel NIVEL] [--hipotese-legal ID#NOME] [--confirmar]
 effect: write-process-state
 implementation: partial
 ---
@@ -12,7 +12,8 @@ implementation: partial
 
 ```text
 ies processo criar --tipo TIPO --especificacao TEXTO
-  [--interessado TEXTO ...] [--nivel publico|restrito]
+  [--interessado TEXTO ...] [--assunto CODIGO ...]
+  [--observacao TEXTO] [--nivel publico|restrito]
   [--hipotese-legal ID#NOME] [--confirmar]
 ```
 
@@ -32,8 +33,7 @@ opções válidas, a ausência do tipo pedido é conclusiva.
 Ler a escolha e o cadastro sem enviar o formulário de criação.
 Conferir os campos publicados, o assunto sugerido, o nível
 habilitado e, no restrito, a hipótese legal oferecida.
-Resolver interessados pedidos na própria tela; recusar
-ambiguidade. A especificação é o texto fornecido, nunca um
+Resolver interessados e códigos de `--assunto` (via `assunto_auto_completar_RI1223`, adicionados ao assunto sugerido sem duplicar IDs) na própria tela; recusar ambiguidade ou código não oferecido. Quando `--observacao` for informado, conferir `txaObservacoes` ativo e o limite publicado (padrão 1.000 UTF-16, normalizando para LF na CLI/JSON e CRLF no POST), sem enviar campo vazio duplicado nas telas com `cadastro_goias`. A especificação é o texto fornecido, nunca um
 valor construído por script executado. Exibir o que será
 enviado e a contagem de requisições reais.
 

@@ -4,7 +4,6 @@ use super::{
     ler_tipado,
 };
 use crate::Cli;
-use crate::acao_do_sei::AcaoDoSei;
 use crate::bloco::{self, TipoBloco};
 use crate::bloco_estado::EstadoDoBloco;
 use crate::colheita_do_controle::Colheita;
@@ -87,21 +86,24 @@ pub(crate) fn grupo_padrao(html: &HtmlServido) -> Result<Option<String>, FalhaLe
     }))
 }
 
-const CRIAR_BLOCO: OperacaoDeFormulario = OperacaoDeFormulario {
-    acao: AcaoDoSei::BlocoAssinaturaCadastrar,
-    formulario: "frmBlocoCadastro",
-    envio: EnvioDoFormulario::BotaoDeEnvio("sbmCadastrarBloco"),
-    campos_ocultos_exigidos: &[],
-    campos_ocultos_reescritos: &[],
-    campos_usuario: &["txtDescricao", "txaDescricao", "selGrupoBloco"],
-    resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
-    unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
-    efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
-        o_que: EstadoDoProcesso::BlocoCriadoNaUnidade,
-    },
-};
+const fn operacao_criar(tipo: TipoBloco) -> OperacaoDeFormulario {
+    OperacaoDeFormulario {
+        acao: tipo.acao_cadastrar(),
+        formulario: "frmBlocoCadastro",
+        envio: EnvioDoFormulario::BotaoDeEnvio("sbmCadastrarBloco"),
+        campos_ocultos_exigidos: &[],
+        campos_ocultos_reescritos: &[],
+        campos_usuario: &["txtDescricao", "txaDescricao", "selGrupoBloco"],
+        resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
+        unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
+        efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
+            o_que: EstadoDoProcesso::BlocoCriadoNaUnidade,
+        },
+    }
+}
 
 /// Projeta os campos observados pelo construtor comum, sem tocar na rede.
+#[cfg(test)]
 pub(crate) fn derivar_cadastro(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
@@ -109,9 +111,28 @@ pub(crate) fn derivar_cadastro(
     descricao: &str,
     grupo: &str,
 ) -> Result<SubmissaoDerivada, FalhaLeitura> {
+    derivar_cadastro_tipado(
+        instalacao,
+        tela,
+        unidade,
+        descricao,
+        grupo,
+        TipoBloco::Assinatura,
+    )
+}
+
+pub(crate) fn derivar_cadastro_tipado(
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    unidade: &str,
+    descricao: &str,
+    grupo: &str,
+    tipo: TipoBloco,
+) -> Result<SubmissaoDerivada, FalhaLeitura> {
     let campo = campo_descricao(tela.html)?;
+    let operacao = operacao_criar(tipo);
     Ok(derivar_submissao(
-        &CRIAR_BLOCO,
+        &operacao,
         instalacao,
         tela,
         Some(unidade),
@@ -119,9 +140,18 @@ pub(crate) fn derivar_cadastro(
     )?)
 }
 
+#[cfg(test)]
 pub(crate) fn id_do_aceite<'a>(local: &'a str, url: &str) -> Option<&'a str> {
+    id_do_aceite_tipado(local, url, TipoBloco::Assinatura)
+}
+
+pub(crate) fn id_do_aceite_tipado<'a>(
+    local: &'a str,
+    url: &str,
+    tipo: TipoBloco,
+) -> Option<&'a str> {
     let consulta = ConsultaDoControlador::ler(consulta_do_controlador(local, url)?).ok()?;
-    if consulta.acao().ok()? != AcaoDoSei::BlocoAssinaturaListar.como_na_url() {
+    if consulta.acao().ok()? != tipo.acao().como_na_url() {
         return None;
     }
     let id = consulta.unico("id_bloco").ok()?;
@@ -153,6 +183,7 @@ pub(super) struct ResultadoCriacao {
     pub(super) bloco: Option<bloco::BlocoLido>,
 }
 
+#[cfg(test)]
 pub(super) fn criar_via<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     unidade_esperada: Option<&str>,
@@ -161,8 +192,27 @@ pub(super) fn criar_via<V: EnvioDoControle>(
     colheita: &Colheita<'_>,
     envio: &mut V,
 ) -> Result<ResultadoCriacao, FalhaLeitura> {
+    criar_via_tipado(
+        sessao,
+        unidade_esperada,
+        TipoBloco::Assinatura,
+        descricao,
+        confirmar,
+        colheita,
+        envio,
+    )
+}
+
+pub(super) fn criar_via_tipado<V: EnvioDoControle>(
+    sessao: &ReferenciasDaSessao,
+    unidade_esperada: Option<&str>,
+    tipo: TipoBloco,
+    descricao: &str,
+    confirmar: bool,
+    colheita: &Colheita<'_>,
+    envio: &mut V,
+) -> Result<ResultadoCriacao, FalhaLeitura> {
     let esperada = unidade_esperada.map(|v| v.split_whitespace().collect::<Vec<_>>().join(" "));
-    let tipo = TipoBloco::Assinatura;
     let mut abertura = Abertura::nova(sessao, colheita, envio);
     let (unidade, instalacao, url_lista, lista, lista_reutilizavel) =
         if let Some((unidade, guardada)) = abertura.guardada(tipo, esperada.as_deref())? {
@@ -197,7 +247,7 @@ pub(super) fn criar_via<V: EnvioDoControle>(
         &instalacao,
         &url_lista,
         &link_novo(&lista)?,
-        AcaoDoSei::BlocoAssinaturaCadastrar,
+        tipo.acao_cadastrar(),
         None,
     )?;
     let resposta = envio.get(&url, cookie)?;
@@ -210,9 +260,9 @@ pub(super) fn criar_via<V: EnvioDoControle>(
         html: &cadastro,
         codificacao,
     };
-    let submissao = derivar_cadastro(&instalacao, &tela, &unidade, descricao, &grupo)?;
+    let submissao = derivar_cadastro_tipado(&instalacao, &tela, &unidade, descricao, &grupo, tipo)?;
     if confirmar {
-        let antes = bloco::ler_lista(&lista, TipoBloco::Assinatura)?.lista;
+        let antes = bloco::ler_lista(&lista, tipo)?.lista;
         // Ausência numa página parcial não prova novidade. Não gravar nesse caso.
         if antes.itens.len() != antes.total_declarado || !bloco::escopo_criacao(&lista) {
             return Err(FalhaLeitura::NaoConfirmado);
@@ -225,9 +275,9 @@ pub(super) fn criar_via<V: EnvioDoControle>(
         };
         let id = r
             .localizacao()
-            .and_then(|l| id_do_aceite(l, r.url_do_envio()));
+            .and_then(|l| id_do_aceite_tipado(l, r.url_do_envio(), tipo));
         let (depois, escopo) = if let Some(url) = lista_reutilizavel.as_deref() {
-            match reler_lista_publicada(sessao, colheita, envio, &instalacao, url, &unidade) {
+            match reler_lista_publicada(sessao, colheita, envio, &instalacao, url, &unidade, tipo) {
                 Ok(relido) => relido,
                 Err(erro) if pode_recuperar_oferta(&erro) => {
                     colheita.esquecer_link_lido(tipo.acao(), &unidade, url);
@@ -275,6 +325,7 @@ fn reler_lista_publicada<V: EnvioDoControle>(
     instalacao: &Instalacao,
     url: &str,
     unidade: &str,
+    tipo: TipoBloco,
 ) -> Result<(bloco::ListaDeBlocos, bool), FalhaLeitura> {
     let mut abertura = Abertura::nova(sessao, colheita, envio);
     let (html, mime) = abertura.get(instalacao, url)?;
@@ -284,19 +335,13 @@ fn reler_lista_publicada<V: EnvioDoControle>(
         mime,
         instalacao: instalacao.clone(),
     };
-    if super::conferir_escopo_da_lista(
-        &tela,
-        &tela.html,
-        "frmBlocoLista",
-        TipoBloco::Assinatura.acao(),
-        unidade,
-    )
-    .is_none()
+    if super::conferir_escopo_da_lista(&tela, &tela.html, "frmBlocoLista", tipo.acao(), unidade)
+        .is_none()
     {
         return Err(FalhaLeitura::UnidadeInesperada);
     }
     let escopo = bloco::escopo_criacao(&tela.html);
-    let lista = bloco::ler_lista(&tela.html, TipoBloco::Assinatura)?.lista;
+    let lista = bloco::ler_lista(&tela.html, tipo)?.lista;
     Ok((lista, escopo))
 }
 
@@ -321,7 +366,20 @@ fn reler_lista_com_navegacao<V: EnvioDoControle>(
     Ok((lista, escopo))
 }
 
-pub(super) fn executar(cli: &Cli, descricao: &str, confirmar: bool) -> anyhow::Result<()> {
+fn nome_tipo_bloco(tipo: TipoBloco) -> &'static str {
+    match tipo {
+        TipoBloco::Assinatura => "de assinatura",
+        TipoBloco::Interno => "interno",
+        TipoBloco::Reuniao => "de reunião",
+    }
+}
+
+pub(super) fn executar(
+    cli: &Cli,
+    tipo: TipoBloco,
+    descricao: &str,
+    confirmar: bool,
+) -> anyhow::Result<()> {
     anyhow::ensure!(!descricao.trim().is_empty(), "descrição do bloco vazia");
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
     let sessao =
@@ -334,9 +392,10 @@ pub(super) fn executar(cli: &Cli, descricao: &str, confirmar: bool) -> anyhow::R
     }
     let indice = IndiceLocal::da_configuracao(&arquivos);
     let colheita = Colheita::das_referencias(&indice, &sessao);
-    let resultado = criar_via(
+    let resultado = criar_via_tipado(
         &sessao,
         cli.unidade.as_deref(),
+        tipo,
         descricao,
         confirmar,
         &colheita,
@@ -346,7 +405,7 @@ pub(super) fn executar(cli: &Cli, descricao: &str, confirmar: bool) -> anyhow::R
         let valor = if let Some(bloco) = resultado.bloco {
             serde_json::json!({
                 "unidade": resultado.unidade,
-                "tipo_bloco": TipoBloco::Assinatura,
+                "tipo_bloco": tipo,
                 "descricao": descricao,
                 "grupo_padrao": resultado.grupo,
                 "bloco": bloco,
@@ -356,7 +415,7 @@ pub(super) fn executar(cli: &Cli, descricao: &str, confirmar: bool) -> anyhow::R
         } else {
             serde_json::json!({
                 "unidade": resultado.unidade,
-                "tipo_bloco": TipoBloco::Assinatura,
+                "tipo_bloco": tipo,
                 "descricao": descricao,
                 "grupo_padrao": resultado.grupo,
                 "confirmado": false,
@@ -366,11 +425,15 @@ pub(super) fn executar(cli: &Cli, descricao: &str, confirmar: bool) -> anyhow::R
         println!("{}", serde_json::to_string_pretty(&valor)?);
     } else if let Some(bloco) = resultado.bloco {
         println!(
-            "IES: bloco de assinatura {} criado e conferido: {descricao}.",
+            "IES: bloco {} {} criado e conferido: {descricao}.",
+            nome_tipo_bloco(tipo),
             bloco.numero
         );
     } else {
-        println!("IES: prévia de novo bloco de assinatura: {descricao}. Nada gravado.");
+        println!(
+            "IES: prévia de novo bloco {}: {descricao}. Nada gravado.",
+            nome_tipo_bloco(tipo)
+        );
     }
     Ok(())
 }

@@ -33,10 +33,11 @@ fn conferir_unidade(html: &crate::tela_html::HtmlServido, unidade: &str) -> anyh
 
 fn ausencia_integral(
     html: &crate::tela_html::HtmlServido,
+    tipo: TipoBloco,
     numero: &str,
     exigir_nao_paginada: bool,
 ) -> anyhow::Result<()> {
-    let lista = bloco::ler_lista(html, TipoBloco::Assinatura)?;
+    let lista = bloco::ler_lista(html, tipo)?;
     let pagina_unica =
         !exigir_nao_paginada || lista.lista.total_declarado == lista.lista.itens.len();
     anyhow::ensure!(
@@ -50,10 +51,11 @@ fn ausencia_integral(
 
 fn reler<V: EnvioDoControle>(
     abertura: &mut Abertura<'_, '_, V>,
+    tipo: TipoBloco,
     unidade: &str,
     numero: &str,
 ) -> anyhow::Result<()> {
-    let (_, aberta) = abertura.lista(TipoBloco::Assinatura, Some(unidade))?;
+    let (_, aberta) = abertura.lista(tipo, Some(unidade))?;
     let tela = aberta.tela;
     let sintetico = super::acao_inline::sintetico(&tela.instalacao);
     let codificacao = crate::pagina_do_controle::codificacao_da_tela(&tela.mime)
@@ -65,16 +67,17 @@ fn reler<V: EnvioDoControle>(
         FalhaLeitura::NaoConfirmado
     );
     if !sintetico && bloco::escopo_lista_assinatura(&tela.html, true) {
-        return ausencia_integral(&tela.html, numero, false);
+        return ausencia_integral(&tela.html, tipo, numero, false);
     }
     // O GET padrão omite Concluído: nunca certifica exclusão por si só.
-    let filtro = super::concluir::filtro::derivar_filtro(
+    let filtro = super::concluir::filtro::derivar_filtro_tipado(
         &tela.instalacao,
         &TelaServida {
             url: &tela.url,
             html: &tela.html,
             codificacao,
         },
+        tipo,
         unidade,
     )?;
     let url_filtro = filtro.url().to_owned();
@@ -85,15 +88,16 @@ fn reler<V: EnvioDoControle>(
         return Err(FalhaLeitura::NaoConfirmado.into());
     };
     conferir_unidade(&filtrada, unidade)?;
-    ausencia_integral(&filtrada, numero, sintetico)?;
+    ausencia_integral(&filtrada, tipo, numero, sintetico)?;
     if !sintetico
-        && let Ok(restaurar) = super::concluir::filtro::derivar_restauracao_padrao(
+        && let Ok(restaurar) = super::concluir::filtro::derivar_restauracao_padrao_tipada(
             &tela.instalacao,
             &TelaServida {
                 url: &url_filtro,
                 html: &filtrada,
                 codificacao,
             },
+            tipo,
             unidade,
         )
     {
@@ -107,6 +111,7 @@ fn reler<V: EnvioDoControle>(
 fn executar_via<V: EnvioDoControle>(
     mut abertura: Abertura<'_, '_, V>,
     esperada: Option<&str>,
+    tipo: TipoBloco,
     numero: &str,
     confirmar: bool,
 ) -> anyhow::Result<Recibo> {
@@ -117,7 +122,7 @@ fn executar_via<V: EnvioDoControle>(
             sessao.origem(),
         )?;
     }
-    let (unidade, aberta) = abertura.lista(TipoBloco::Assinatura, esperada)?;
+    let (unidade, aberta) = abertura.lista(tipo, esperada)?;
     let tela = aberta.tela;
     let sintetico = super::acao_inline::sintetico(&tela.instalacao);
     let cookie = sessao.cookie().valor()?;
@@ -136,6 +141,7 @@ fn executar_via<V: EnvioDoControle>(
         FalhaLeitura::NaoConfirmado
     );
     let submissao = if sintetico {
+        anyhow::ensure!(tipo == TipoBloco::Assinatura, FalhaLeitura::NaoConfirmado);
         let href = lista.href_do_bloco(numero)?;
         let dom = arvore(&tela.html);
         let tabela = dom
@@ -183,11 +189,12 @@ fn executar_via<V: EnvioDoControle>(
             AcaoDoSei::BlocoExcluir,
         )?
     };
-    let detalhe = super::destinos::confirmacao::ler_detalhe(
+    let detalhe = super::destinos::confirmacao::ler_detalhe_tipado(
         &tela.instalacao,
         &tela.url,
         &lista,
         numero,
+        tipo,
         cookie,
         abertura.envio,
     )?;
@@ -203,17 +210,19 @@ fn executar_via<V: EnvioDoControle>(
             resposta,
             Ok(RespostaDoEnvio::Redirecionamento(r))
                 if if sintetico {
-                    r.localizacao() == Some("controlador.php?acao=bloco_assinatura_listar&acao_origem=bloco_assinatura_excluir_sintetico")
+                    tipo == TipoBloco::Assinatura
+                        && r.localizacao() == Some("controlador.php?acao=bloco_assinatura_listar&acao_origem=bloco_assinatura_excluir_sintetico")
                 } else {
-                    super::acao_inline::aceite_lista(
+                    super::acao_inline::aceite_lista_tipado(
                         r.localizacao(),
                         &url_envio,
                         &tela.instalacao,
                         AcaoDoSei::BlocoExcluir,
+                        tipo,
                     )
                 }
         );
-        reler(&mut abertura, &unidade, numero).map_err(|e| e.context(AVISO))?;
+        reler(&mut abertura, tipo, &unidade, numero).map_err(|e| e.context(AVISO))?;
         anyhow::ensure!(
             aceite,
             anyhow::Error::new(FalhaLeitura::NaoConfirmado).context(AVISO)
@@ -226,7 +235,12 @@ fn executar_via<V: EnvioDoControle>(
     })
 }
 
-pub(super) fn executar(cli: &Cli, numero: &str, confirmar: bool) -> anyhow::Result<()> {
+pub(super) fn executar(
+    cli: &Cli,
+    tipo: TipoBloco,
+    numero: &str,
+    confirmar: bool,
+) -> anyhow::Result<()> {
     let a = configuracao::arquivos_de_acesso()?;
     let sessao = ReferenciasDaSessao::ler(&a.url_controle, &a.origem, &a.cookie)?;
     let indice = IndiceLocal::da_configuracao(&a);
@@ -234,6 +248,7 @@ pub(super) fn executar(cli: &Cli, numero: &str, confirmar: bool) -> anyhow::Resu
     let recibo = executar_via(
         Abertura::nova(&sessao, &colheita, &mut EnvioHttps),
         cli.unidade.as_deref(),
+        tipo,
         numero,
         confirmar,
     )?;

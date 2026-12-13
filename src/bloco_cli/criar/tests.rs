@@ -88,6 +88,51 @@ fn aceite_publica_identidade_unica_na_lista_da_mesma_origem() {
     ] {
         assert!(id_do_aceite(local, url).is_none());
     }
+    assert_eq!(
+        id_do_aceite_tipado(
+            "controlador.php?acao=bloco_interno_listar&id_bloco=63",
+            "https://sei.exemplo.gov.br/sei/controlador.php?acao=bloco_interno_cadastrar",
+            TipoBloco::Interno,
+        ),
+        Some("63")
+    );
+    assert_eq!(
+        id_do_aceite_tipado(
+            "controlador.php?acao=bloco_reuniao_listar&id_bloco=65",
+            "https://sei.exemplo.gov.br/sei/controlador.php?acao=bloco_reuniao_cadastrar",
+            TipoBloco::Reuniao,
+        ),
+        Some("65")
+    );
+}
+
+#[test]
+fn derivacao_tipada_aceita_bloco_interno_e_reuniao() {
+    use crate::formulario_web::CodificacaoDaTela;
+    let origem = "https://sei.exemplo.gov.br/sei";
+    let instalacao = Instalacao::interpretar(origem).unwrap();
+    let hash = "a".repeat(64);
+    for (tipo, acao) in [
+        (TipoBloco::Interno, "bloco_interno_cadastrar"),
+        (TipoBloco::Reuniao, "bloco_reuniao_cadastrar"),
+    ] {
+        let action = format!("controlador.php?acao={acao}&infra_hash={hash}");
+        let url = format!("{origem}/{action}");
+        let html = HtmlServido::de_teste(&format!(
+            "<form id='frmBlocoCadastro' method='post' action='{action}'>\
+            <textarea name='txtDescricao'></textarea>\
+            <select name='selGrupoBloco'><option value='null'>Nenhum</option></select>\
+            <button type='submit' name='sbmCadastrarBloco' value='Salvar'>Salvar</button></form>"
+        ));
+        let tela = TelaServida {
+            url: &url,
+            html: &html,
+            codificacao: CodificacaoDaTela::Utf8,
+        };
+        let submissao =
+            derivar_cadastro_tipado(&instalacao, &tela, "TESTE", "Interno", "null", tipo).unwrap();
+        assert_eq!(submissao.url(), url);
+    }
 }
 
 #[test]

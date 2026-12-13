@@ -2,7 +2,8 @@
 //! A confirmação deriva um único POST do cadastro e só reconhece o efeito
 //! depois de releitura da árvore. Não há retry.
 use crate::documento_criar::{
-    EstadoCriacao, PedidoCriacao, ResultadoCriacao, executar_criacao, validar_nivel_de_confirmacao,
+    CamposExtrasCriacao, EstadoCriacao, PedidoCriacao, ResultadoCriacao, executar_criacao_com,
+    validar_nivel_de_confirmacao,
 };
 use crate::processo_concluir::escrita::Contador;
 use crate::processo_concluir_cli::com_sessao;
@@ -23,6 +24,9 @@ pub(crate) fn tentar_criar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 processo,
                 tipo,
                 descricao,
+                numero,
+                nome_arvore,
+                observacao,
                 nivel,
                 hipotese_legal,
                 texto_padrao,
@@ -73,10 +77,16 @@ pub(crate) fn tentar_criar(cli: &Cli) -> Option<anyhow::Result<()>> {
             texto_padrao: texto_padrao.as_deref(),
             modelo: modelo.as_ref(),
         };
+        let extras = CamposExtrasCriacao {
+            numero: numero.as_deref(),
+            nome_arvore: nome_arvore.as_deref(),
+            observacao: observacao.as_deref(),
+        };
         // A contagem externa sobrevive ao erro, inclusive depois do POST.
         let mut envio = EnvioHttps;
         let mut contagem = Contador::novo(&mut envio);
-        let resultado = executar_criacao(sessao, &pedido, indice, &mut contagem, *confirmar);
+        let resultado =
+            executar_criacao_com(sessao, &pedido, extras, indice, &mut contagem, *confirmar);
         let requisicoes = contagem.feitas();
         let mut resultado = resultado.map_err(|erro| {
             anyhow::Error::from(erro).context(TentativaDeCriacao { requisicoes })
@@ -105,6 +115,7 @@ pub(crate) fn tentar_criar(cli: &Cli) -> Option<anyhow::Result<()>> {
         publicar_resultado(
             cli.json,
             &resultado,
+            extras,
             indice,
             copia.as_ref().ok().and_then(Option::as_ref),
         );
@@ -151,7 +162,15 @@ pub(crate) fn tipo_de_documento(valor: &str) -> Result<String, TipoDeDocumentoVa
 #[error("{self:?}")]
 pub(crate) struct TipoDeDocumentoVazio;
 
+#[cfg(test)]
 fn resultado_json(resultado: &ResultadoCriacao) -> serde_json::Value {
+    resultado_json_com(resultado, CamposExtrasCriacao::default())
+}
+
+fn resultado_json_com(
+    resultado: &ResultadoCriacao,
+    extras: CamposExtrasCriacao<'_>,
+) -> serde_json::Value {
     let numero_sei = match &resultado.estado {
         EstadoCriacao::Previa => None,
         EstadoCriacao::Criado { numero_sei, .. } => Some(numero_sei.as_str()),
@@ -169,6 +188,15 @@ fn resultado_json(resultado: &ResultadoCriacao) -> serde_json::Value {
         "numero_sei": numero_sei,
         "requisicoes": resultado.requisicoes
     });
+    if let (Some(numero), Some(objeto)) = (extras.numero, saida.as_object_mut()) {
+        objeto.insert("numero".to_owned(), json!(numero));
+    }
+    if let (Some(nome_arvore), Some(objeto)) = (extras.nome_arvore, saida.as_object_mut()) {
+        objeto.insert("nome_arvore".to_owned(), json!(nome_arvore));
+    }
+    if let (Some(observacao), Some(objeto)) = (extras.observacao, saida.as_object_mut()) {
+        objeto.insert("observacao".to_owned(), json!(observacao));
+    }
     if let (Some(texto), Some(objeto)) = (&resultado.texto_padrao, saida.as_object_mut()) {
         objeto.insert("texto_padrao".to_owned(), json!(texto));
     }
@@ -181,6 +209,7 @@ fn resultado_json(resultado: &ResultadoCriacao) -> serde_json::Value {
 fn publicar_resultado(
     json_mode: bool,
     resultado: &ResultadoCriacao,
+    extras: CamposExtrasCriacao<'_>,
     indice: &crate::indice_local::IndiceLocal,
     copia: Option<&CopiaEditavel>,
 ) {
@@ -189,7 +218,7 @@ fn publicar_resultado(
         EstadoCriacao::Criado { numero_sei, .. } => Some(numero_sei.as_str()),
     };
     if json_mode {
-        let mut valor = resultado_json(resultado);
+        let mut valor = resultado_json_com(resultado, extras);
         if let (Some(copia), Some(objeto)) = (copia, valor.as_object_mut()) {
             objeto.insert("copia_editavel".to_owned(), json!(copia));
         }
@@ -212,6 +241,15 @@ fn publicar_resultado(
     if let Some(descricao) = &resultado.descricao {
         println!("Descrição: {descricao}");
     }
+    if let Some(numero) = extras.numero {
+        println!("Número: {numero}");
+    }
+    if let Some(nome_arvore) = extras.nome_arvore {
+        println!("Nome na árvore: {nome_arvore}");
+    }
+    if let Some(observacao) = extras.observacao {
+        println!("Observação: {observacao}");
+    }
     if let Some(nivel) = resultado.nivel {
         println!("Nível: {}", nivel.como_texto());
     }
@@ -231,6 +269,41 @@ fn publicar_resultado(
         }
     }
     println!("Requisições: {}", resultado.requisicoes);
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("{self:?}")]
+pub(crate) enum FalhaTextoCriacao {
+    Vazio,
+    Controle,
+}
+
+pub(crate) fn texto_campo_livre(valor: &str) -> Result<String, FalhaTextoCriacao> {
+    if crate::documento_externo_incluir::contem_controle_de_apresentacao(valor)
+        || valor.chars().any(char::is_control)
+    {
+        return Err(FalhaTextoCriacao::Controle);
+    }
+    if valor.trim().is_empty() {
+        return Err(FalhaTextoCriacao::Vazio);
+    }
+    Ok(valor.to_owned())
+}
+
+pub(crate) fn texto_observacao(valor: &str) -> Result<String, FalhaTextoCriacao> {
+    if valor
+        .chars()
+        .any(|c| (c.is_control() && c != '\n' && c != '\r' && c != '\t') || c == '\0')
+        || crate::documento_externo_incluir::contem_controle_de_apresentacao(
+            &valor.replace(['\n', '\r', '\t'], " "),
+        )
+    {
+        return Err(FalhaTextoCriacao::Controle);
+    }
+    if valor.trim().is_empty() {
+        return Err(FalhaTextoCriacao::Vazio);
+    }
+    Ok(valor.to_owned())
 }
 
 #[cfg(test)]

@@ -20,6 +20,26 @@ pub(in crate::bloco_cli) fn ler_detalhe<V: EnvioDoControle>(
     cookie: &str,
     envio: &mut V,
 ) -> Result<BlocoDetalhado, FalhaLeitura> {
+    ler_detalhe_tipado(
+        instalacao,
+        url_lista,
+        lista,
+        numero,
+        TipoBloco::Assinatura,
+        cookie,
+        envio,
+    )
+}
+
+pub(in crate::bloco_cli) fn ler_detalhe_tipado<V: EnvioDoControle>(
+    instalacao: &Instalacao,
+    url_lista: &str,
+    lista: &ListaComLinks,
+    numero: &str,
+    tipo: TipoBloco,
+    cookie: &str,
+    envio: &mut V,
+) -> Result<BlocoDetalhado, FalhaLeitura> {
     let url = bloco::resolver_link(
         instalacao,
         url_lista,
@@ -35,7 +55,7 @@ pub(in crate::bloco_cli) fn ler_detalhe<V: EnvioDoControle>(
         .ok_or(ErroBloco::BlocoNaoEncontradoNaPagina)?
         .estado;
     let html = transporte::decodificar_resposta(envio.get(&url, cookie)?)?;
-    let detalhe = ler_detalhe_anotacoes_literais(&html, numero, TipoBloco::Assinatura, estado)
+    let detalhe = ler_detalhe_anotacoes_literais(&html, numero, tipo, estado)
         .map_err(FalhaLeitura::Detalhe)?;
     if detalhe.itens.len() != detalhe.total_declarado {
         return Err(FalhaLeitura::NaoConfirmado);

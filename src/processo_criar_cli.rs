@@ -53,25 +53,41 @@ pub(crate) struct FalhaNaCriacao {
     requisicoes: u32,
 }
 
+/// Argumentos de `ies processo criar`.
+#[derive(Debug, clap::Args)]
+pub(crate) struct CriarArgs {
+    #[arg(long, value_parser = argumento_de_criacao)]
+    pub(crate) tipo: String,
+    #[arg(long, value_parser = argumento_de_criacao)]
+    pub(crate) especificacao: String,
+    #[arg(long, value_parser = argumento_de_criacao)]
+    pub(crate) interessado: Vec<String>,
+    /// Código de assunto adicional a associar no cadastro (repetível).
+    #[arg(long, value_name = "CODIGO", value_parser = argumento_de_criacao)]
+    pub(crate) assunto: Vec<String>,
+    /// Observações iniciais gravadas em `txaObservacoes` (quebras normalizadas).
+    #[arg(long, value_name = "TEXTO", value_parser = crate::documento_criar_cli::texto_observacao)]
+    pub(crate) observacao: Option<String>,
+    #[arg(long, value_enum, default_value_t)]
+    pub(crate) nivel: crate::dominio::NivelDeCriacao,
+    /// ID#NOME exatos da hipótese observada no AJAX de acesso restrito.
+    #[arg(long, value_name = "ID#NOME", value_parser = hipotese_legal)]
+    pub(crate) hipotese_legal: Option<String>,
+    #[arg(long)]
+    pub(crate) confirmar: bool,
+}
+
 /// Valida os argumentos antes de acessar os arquivos privados da sessão.
 /// Nenhum retry: o fluxo remoto consome cada resposta exatamente uma vez.
 pub(crate) fn tentar_criar(cli: &Cli) -> Option<anyhow::Result<()>> {
     let Domain::Processo(Processo {
-        acao:
-            Some(ProcessoAcao::Criar {
-                tipo,
-                especificacao,
-                interessado,
-                nivel,
-                hipotese_legal,
-                confirmar,
-            }),
+        acao: Some(ProcessoAcao::Criar(args)),
         ..
     }) = &cli.command
     else {
         return None;
     };
-    if hipotese_legal.is_some() && *nivel != crate::dominio::NivelDeCriacao::Restrito {
+    if args.hipotese_legal.is_some() && args.nivel != crate::dominio::NivelDeCriacao::Restrito {
         // Regra entre dois argumentos: erro de uso do clap (saída 2).
         use clap::CommandFactory as _;
         Cli::command()
@@ -83,20 +99,25 @@ pub(crate) fn tentar_criar(cli: &Cli) -> Option<anyhow::Result<()>> {
     }
     Some(criar(
         cli,
-        tipo,
-        especificacao,
-        interessado,
-        *nivel,
-        hipotese_legal.as_deref(),
-        *confirmar,
+        &args.tipo,
+        &args.especificacao,
+        &args.interessado,
+        &args.assunto,
+        args.observacao.as_deref(),
+        args.nivel,
+        args.hipotese_legal.as_deref(),
+        args.confirmar,
     ))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn criar(
     cli: &Cli,
     tipo: &str,
     especificacao: &str,
     interessados: &[String],
+    assuntos: &[String],
+    observacao: Option<&str>,
     nivel: crate::dominio::NivelDeCriacao,
     hipotese_legal: Option<&str>,
     confirmar: bool,
@@ -111,6 +132,8 @@ fn criar(
         tipo,
         especificacao,
         interessados,
+        assuntos,
+        observacao,
         nivel,
         unidade: cli.unidade.as_deref(),
         hipotese_legal,

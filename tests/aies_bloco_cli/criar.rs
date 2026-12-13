@@ -175,3 +175,130 @@ fn criar_bloco_saida_humana_recusa_sem_anunciar_sucesso() {
     assert_eq!(saida.stdout, [] as [u8; 0]);
     assert!(pedidos.iter().all(|p| p.starts_with("GET ")));
 }
+
+#[test]
+fn criar_bloco_interno_e_reuniao_confirmado_via_anti_ies() {
+    for (tipo_ies, tipo_str, acao_cad, acao_list, numero_esperado, desc) in [
+        (
+            super::Tipo::Interno,
+            "interno",
+            "bloco_interno_cadastrar",
+            "bloco_interno_listar",
+            "3002",
+            "Interno teste",
+        ),
+        (
+            super::Tipo::Reuniao,
+            "reuniao",
+            "bloco_reuniao_cadastrar",
+            "bloco_reuniao_listar",
+            "4002",
+            "Reuniao teste",
+        ),
+    ] {
+        let pasta = super::Pasta::nova();
+        let (cert, identidade) = super::certificado(&pasta.0);
+        let origem = pasta.privado("origem", ORIGEM);
+        let controle = pasta.privado(
+            "url",
+            &format!(
+                "{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_sistema=100000100&infra_unidade_atual=110000001&infra_hash={}",
+                "a".repeat(64)
+            ),
+        );
+        let cookie = pasta.privado("cookie", "PHPSESSID=FICTICIO");
+        let servidor = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let endereco = servidor.local_addr().unwrap();
+        let proxy = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let porta = proxy.local_addr().unwrap().port();
+        let num_inicial = if tipo_ies == super::Tipo::Interno {
+            "3001"
+        } else {
+            "4001"
+        };
+        let sim = std::thread::spawn(move || {
+            let mut banco = Connection::open_in_memory().unwrap();
+            super::banco_cassettes::iniciar(&banco).unwrap();
+            let instalacao = super::Instalacao::interpretar(ORIGEM).unwrap();
+            super::banco_cassettes::guardar(
+                &mut banco,
+                CENARIO,
+                &super::ControleResumido {
+                    instalacao: instalacao.clone(),
+                    unidade: super::UnidadeExibida::nova("TESTE").unwrap(),
+                    recebidos: super::TabelaObservada::<super::Linha>::nova(Some(0), None, vec![])
+                        .unwrap(),
+                    gerados: super::TabelaObservada::<super::Linha>::nova(Some(0), None, vec![])
+                        .unwrap(),
+                },
+            )
+            .unwrap();
+            super::blocos::guardar_na_pagina(
+                &mut banco,
+                &instalacao,
+                CENARIO,
+                1,
+                &super::Pagina {
+                    tipo: tipo_ies,
+                    total: 1,
+                    faixa: Some((1, 1)),
+                    linhas: vec![super::LinhaBloco {
+                        numero: num_inicial.into(),
+                        estado: "Gerado".into(),
+                        descricao: "Inicial".into(),
+                    }],
+                },
+            )
+            .unwrap();
+            for _ in 0..5 {
+                let mut fluxo = super::aceitar(&servidor);
+                super::atender_http(&mut fluxo, Some((&banco, &instalacao, CENARIO))).unwrap();
+            }
+        });
+        let tunel = super::iniciar_tunel(proxy, identidade, endereco, 5);
+        let saida = Command::new(env!("CARGO_BIN_EXE_ies"))
+            .args([
+                "--json",
+                "bloco",
+                "criar",
+                "--tipo",
+                tipo_str,
+                "--descricao",
+                desc,
+                "--confirmar",
+            ])
+            .env("IES_URL_CONTROLE_FILE", &controle)
+            .env("IES_COOKIE_FILE", &cookie)
+            .env("IES_ORIGEM_FILE", &origem)
+            .env("SSL_CERT_FILE", &cert)
+            .env("https_proxy", format!("http://127.0.0.1:{porta}"))
+            .env("HOME", &pasta.0)
+            .env("IES_SEM_INDICE", "1")
+            .env_remove("HTTPS_PROXY")
+            .env_remove("all_proxy")
+            .env_remove("ALL_PROXY")
+            .env_remove("NO_PROXY")
+            .env_remove("no_proxy")
+            .env_remove("IES_CONFIG_FILE")
+            .env_remove("IES_CREDENCIAIS_FILE")
+            .env_remove("IES_INDICE_FILE")
+            .output()
+            .unwrap();
+        assert!(
+            saida.status.success(),
+            "stderr={}\nstdout={}",
+            String::from_utf8_lossy(&saida.stderr),
+            String::from_utf8_lossy(&saida.stdout)
+        );
+        let pedidos = tunel.join().unwrap();
+        sim.join().unwrap();
+        let valor = json(&saida);
+        assert_eq!(valor["tipo_bloco"], tipo_str);
+        assert_eq!(valor["confirmado"], true);
+        assert_eq!(valor["bloco"]["numero"], numero_esperado);
+        assert_eq!(valor["bloco"]["tipo"], tipo_str);
+        assert!(pedidos[3].starts_with("POST "));
+        assert!(pedidos[3].contains(acao_cad));
+        assert!(pedidos[4].contains(acao_list));
+    }
+}
