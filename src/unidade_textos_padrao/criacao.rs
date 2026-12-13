@@ -31,14 +31,6 @@ const ALTERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
 };
 
 #[derive(Debug, clap::Args)]
-pub(crate) struct AlterarArgs {
-    #[arg(value_parser = super::id_do_texto)]
-    id: String,
-    #[command(flatten)]
-    dados: CriarArgs,
-}
-
-#[derive(Debug, clap::Args)]
 pub(crate) struct CriarArgs {
     #[arg(long)]
     nome: String,
@@ -367,10 +359,6 @@ fn cadastrar_via<'a, V: EnvioDoControle>(
 
 pub(crate) fn executar(unidade: Option<&str>, json: bool, args: &CriarArgs) -> anyhow::Result<()> {
     executar_operacao(unidade, json, args, None)
-}
-
-pub(crate) fn alterar(unidade: Option<&str>, json: bool, args: &AlterarArgs) -> anyhow::Result<()> {
-    executar_operacao(unidade, json, &args.dados, Some(&args.id))
 }
 
 fn executar_operacao(

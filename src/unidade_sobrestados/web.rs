@@ -93,7 +93,6 @@ pub(crate) fn link_para_indice(
     link_do_menu(instalacao, url_controle, controle).ok()
 }
 
-#[cfg(test)]
 pub(super) fn ler_com(
     instalacao: &Instalacao,
     url_controle: &str,

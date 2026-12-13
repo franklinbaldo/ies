@@ -132,6 +132,9 @@ pub(crate) enum UnidadeAcao {
             value_parser = clap::value_parser!(u32).range(1..)
         )]
         pagina: Option<u32>,
+        /// Lê todas as páginas em ordem e confere a cobertura da lista
+        #[arg(long, conflicts_with = "pagina")]
+        todas: bool,
     },
     /// Lista os grupos de contatos publicados para a unidade ativa
     #[command(visible_alias = "grupos-contatos")]
@@ -170,4 +173,7 @@ pub(crate) struct ListaDaUnidade {
         value_parser = clap::value_parser!(u32).range(1..)
     )]
     pub(crate) pagina: Option<u32>,
+    /// Lê todas as páginas em ordem e confere a cobertura da lista
+    #[arg(long, conflicts_with = "pagina")]
+    pub(crate) todas: bool,
 }

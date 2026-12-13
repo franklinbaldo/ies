@@ -2,36 +2,33 @@
 type: CommandContract
 title: Alterar um texto padrão da unidade
 operation: texto_padrao.alterar
-command: ies texto-padrao alterar ID --nome NOME --conteudo-arquivo ARQUIVO [--descricao TEXTO] [--confirmar]
+command: ies texto-padrao alterar ID [--nome NOME] [--descricao TEXTO] [--conteudo-arquivo ARQUIVO] [--confirmar]
 effect: write
 implementation: partial
 ---
 
 # Alterar um texto padrão da unidade
 
-Encontre o ID textual com `ies unidade listar-textos-padrao`. Informe
-o nome e o arquivo UTF-8 com todo o fragmento HTML desejado. Informe
-`--descricao` para definir a descrição ou mantenha a descrição vazia
-ao omitir a opção.
+Informe o ID do texto padrão obtido em `ies unidade listar-textos-padrao` e ao
+menos uma alteração (`--nome`, `--descricao` ou `--conteudo-arquivo`). Os
+campos omitidos preservam os valores atuais lidos no formulário de alteração.
+Se nenhuma diferença efetiva resultar em relação ao estado atual, a CLI recusa
+antes de enviar qualquer POST.
 
 ```sh
-ies texto-padrao alterar 007 --nome "Modelo de ofício" \
-  --descricao "Versão revisada" --conteudo-arquivo modelo.html
+ies texto-padrao alterar 123 --nome "Modelo revisado"
 ```
 
-A prévia confere se a linha oferece alteração e se o formulário repete o
-ID, o nome e a descrição da lista. Após revisar a prévia, repita com
-`--confirmar` em uma instalação de treinamento. A CLI envia um POST,
-confere o ID do redirecionamento e relê o catálogo e o detalhe. Ela confirma
-a alteração quando o mesmo ID contém o nome, a descrição e o HTML pedidos.
+A prévia confere a oferta na unidade ativa e lê nome, descrição e HTML atual
+do formulário. Em uma instalação de treinamento, repita com `--confirmar`: a
+CLI envia um POST, exige o redirecionamento esperado e relê a lista e o detalhe
+do mesmo ID para conferir o estado resultante.
 
-Use `--unidade SIGLA` para exigir uma unidade ativa específica. Use
-`--json` para obter o ID-alvo, os metadados e, após a releitura, o ID
-confirmado. Se a tentativa de envio falhar ou a resposta divergir, o erro
-registra a causa e o resultado da releitura do catálogo e do detalhe do
-alvo. Confira o texto padrão antes de repetir o comando.
+Use `--unidade SIGLA` para exigir a unidade ativa indicada. Em JSON, `alvo`
+identifica o texto pedido e `id` aparece após a releitura confirmar a
+alteração. Se a confirmação falhar ou o retorno divergir, o erro registra a
+causa e o resultado da releitura do ID antes de qualquer nova tentativa.
 
 O [ciclo gravado no PEN3](../../cassettes/pen3/texto-padrao-ciclo-pen3--b80d6dae654e.md)
-registra o formulário de alteração, o redirecionamento e o detalhe relido.
-O replay deriva os campos do formulário. A captura omite o corpo do POST
-original.
+registra o formulário, o envio e a releitura posterior da lista e do conteúdo
+alterado. O corpo do POST original fica fora da gravação.

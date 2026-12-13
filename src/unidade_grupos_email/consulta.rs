@@ -27,7 +27,7 @@ pub(crate) struct GrupoEmail {
 #[derive(Debug, Subcommand)]
 enum GrupoEmailAcao {
     /// Prévia da alteração. Com --confirmar, envia uma única vez
-    Alterar(super::criacao::AlterarArgs),
+    Alterar(super::alteracao::AlterarArgs),
     /// Prévia do cadastro. Com --confirmar, envia uma única vez
     Criar(super::criacao::CriarArgs),
     /// Prévia de exclusão. Com --confirmar, envia uma única vez
@@ -314,7 +314,7 @@ fn url_da_linha(instalacao: &Instalacao, grupo: &Grupo) -> anyhow::Result<String
 
 pub(crate) fn executar(cli: &crate::Cli, args: &GrupoEmail) -> anyhow::Result<()> {
     let grupo = match &args.acao {
-        GrupoEmailAcao::Alterar(args) => return super::criacao::alterar(cli, args),
+        GrupoEmailAcao::Alterar(args) => return super::alteracao::executar(cli, args),
         GrupoEmailAcao::Criar(args) => return super::criacao::executar(cli, args),
         GrupoEmailAcao::Excluir { id, confirmar } => {
             return super::exclusao::executar(cli, id, *confirmar);
