@@ -15,11 +15,12 @@ pub(crate) enum ErroCadastro {
         limite: usize,
         tamanho: usize,
     },
-    ObservacaoNaoOferecida,
+    ObservacaoNaoPublicadaNoCadastro,
     ObservacaoAcimaDoLimite {
         limite: usize,
         tamanho: usize,
     },
+    ObservacaoInvalida,
     AssuntoSugeridoNaoUnico,
     CadastroDeProcessoAusenteOuRepetido,
     EspecificacaoNaoPublicadaNoCadastro,
@@ -36,7 +37,6 @@ pub(crate) struct CadastroObservado {
     pub(crate) nivel: crate::dominio::NivelDeCriacao,
     pub(crate) hipotese_legal: Option<String>,
     pub(crate) limite_especificacao: usize,
-    pub(crate) observacao_disponivel: bool,
 }
 
 impl CadastroObservado {
@@ -49,21 +49,41 @@ impl CadastroObservado {
         }
         Ok(())
     }
+}
 
-    /// `txaObservacoes` no SEI limita a 1000 caracteres UTF-16.
-    pub(crate) fn validar_observacao(&self, observacao_lf: &str) -> Result<(), ErroCadastro> {
-        if !self.observacao_disponivel {
-            return Err(ErroCadastro::ObservacaoNaoOferecida);
-        }
-        let tamanho = observacao_lf.encode_utf16().count();
-        if tamanho > 1000 {
-            return Err(ErroCadastro::ObservacaoAcimaDoLimite {
-                limite: 1000,
-                tamanho,
-            });
-        }
-        Ok(())
+/// Verifica que `frmProcedimentoCadastro` oferece `textarea[name="txaObservacoes"]`
+/// habilitado e dentro do limite publicado (padrão 1000 UTF-16).
+pub(crate) fn validar_observacao(
+    html: &crate::tela_html::HtmlServido,
+    observacao: &str,
+) -> Result<(), ErroCadastro> {
+    if observacao.as_bytes().contains(&0) {
+        return Err(ErroCadastro::ObservacaoInvalida);
     }
+    let dom = crate::tela_html::arvore(html);
+    let formularios = dom.com_id("frmProcedimentoCadastro").collect::<Vec<_>>();
+    let [form] = formularios.as_slice() else {
+        return Err(ErroCadastro::CadastroDeProcessoAusenteOuRepetido);
+    };
+    let controles: Vec<_> = form
+        .elementos("textarea")
+        .filter(|c| c.atributo("name") == Some("txaObservacoes"))
+        .collect();
+    let [controle] = controles.as_slice() else {
+        return Err(ErroCadastro::ObservacaoNaoPublicadaNoCadastro);
+    };
+    if controle.presente("disabled") {
+        return Err(ErroCadastro::ObservacaoNaoPublicadaNoCadastro);
+    }
+    let limite = controle
+        .atributo("maxlength")
+        .and_then(|s| s.parse::<usize>().ok())
+        .unwrap_or(1000);
+    let tamanho = observacao.encode_utf16().count();
+    if tamanho > limite {
+        return Err(ErroCadastro::ObservacaoAcimaDoLimite { limite, tamanho });
+    }
+    Ok(())
 }
 
 /// Valida que o cadastro efetivamente ofereceu tipo, descrição, um assunto
@@ -155,15 +175,6 @@ fn conferir_cadastro_interno(
         _ => return Err(ErroCadastro::NivelNaoOferecido),
     }
 
-    let textareas_obs: Vec<_> = form
-        .descendentes()
-        .filter(|n| n.nome() == "textarea" && n.atributo("name") == Some("txaObservacoes"))
-        .collect();
-    let observacao_disponivel = match textareas_obs.as_slice() {
-        [unica] => !unica.presente("disabled") && !unica.presente("readonly"),
-        _ => false,
-    };
-
     let (id_assunto, assunto, hipotese_legal) =
         conferir_listas(form, nivel, permite_ajax_pendente)?;
     let limite_especificacao =
@@ -175,7 +186,6 @@ fn conferir_cadastro_interno(
         nivel,
         hipotese_legal,
         limite_especificacao,
-        observacao_disponivel,
     })
 }
 

@@ -40,14 +40,23 @@ pub(super) fn verificar<V: EnvioDoControle>(
     let propriedades =
         crate::propriedades_processo::ler_propriedades(&pagina.html, &nup, id, endereco.fonte)
             .map_err(ErroCriar::Propriedades)?;
-    let obs_esperada = feito.observacao.as_deref();
-    let obs_lida = propriedades.observacoes.replace("\r\n", "\n").replace('\r', "\n");
+    let assuntos_conferem = pedido.assuntos.is_empty()
+        || feito.ids_assuntos.iter().all(|id_esperado| {
+            propriedades
+                .assuntos
+                .iter()
+                .any(|assunto| assunto.id == *id_esperado)
+        });
+    let observacao_confere = feito.observacao.as_ref().is_none_or(|esperada| {
+        crate::propriedades_processo::normalizar_quebras(&propriedades.observacoes) == *esperada
+    });
     if propriedades.id_tipo != feito.id_tipo
         || propriedades.id_hipotese_legal.as_deref() != feito.hipotese_legal.as_deref()
         || propriedades.tipo != feito.tipo
         || propriedades.especificacao != pedido.especificacao
-        || obs_esperada.is_some_and(|esperada| obs_lida != esperada)
         || propriedades.nivel_de_acesso != pedido.nivel.como_acesso()
+        || !assuntos_conferem
+        || !observacao_confere
         || !super::reconciliacao::desfechos::interessados_conferem(
             &feito.interessados,
             &propriedades

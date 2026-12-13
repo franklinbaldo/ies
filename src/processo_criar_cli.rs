@@ -53,24 +53,28 @@ pub(crate) struct FalhaNaCriacao {
     requisicoes: u32,
 }
 
-/// Parâmetros de `ies processo criar`.
+/// Argumentos de `ies processo criar`.
 #[derive(Debug, clap::Args)]
-pub(crate) struct ArgsCriar {
+pub(crate) struct CriarArgs {
     #[arg(long, value_parser = argumento_de_criacao)]
-    tipo: String,
+    pub(crate) tipo: String,
     #[arg(long, value_parser = argumento_de_criacao)]
-    especificacao: String,
-    #[arg(long, value_parser = crate::documento_criar_cli::texto_observacao)]
-    observacao: Option<String>,
+    pub(crate) especificacao: String,
     #[arg(long, value_parser = argumento_de_criacao)]
-    interessado: Vec<String>,
+    pub(crate) interessado: Vec<String>,
+    /// Código de assunto adicional a associar no cadastro (repetível).
+    #[arg(long, value_name = "CODIGO", value_parser = argumento_de_criacao)]
+    pub(crate) assunto: Vec<String>,
+    /// Observações iniciais gravadas em `txaObservacoes` (quebras normalizadas).
+    #[arg(long, value_name = "TEXTO", value_parser = crate::documento_criar_cli::texto_observacao)]
+    pub(crate) observacao: Option<String>,
     #[arg(long, value_enum, default_value_t)]
-    nivel: crate::dominio::NivelDeCriacao,
+    pub(crate) nivel: crate::dominio::NivelDeCriacao,
     /// ID#NOME exatos da hipótese observada no AJAX de acesso restrito.
     #[arg(long, value_name = "ID#NOME", value_parser = hipotese_legal)]
-    hipotese_legal: Option<String>,
+    pub(crate) hipotese_legal: Option<String>,
     #[arg(long)]
-    confirmar: bool,
+    pub(crate) confirmar: bool,
 }
 
 /// Valida os argumentos antes de acessar os arquivos privados da sessão.
@@ -93,10 +97,31 @@ pub(crate) fn tentar_criar(cli: &Cli) -> Option<anyhow::Result<()>> {
             )
             .exit();
     }
-    Some(criar(cli, args))
+    Some(criar(
+        cli,
+        &args.tipo,
+        &args.especificacao,
+        &args.interessado,
+        &args.assunto,
+        args.observacao.as_deref(),
+        args.nivel,
+        args.hipotese_legal.as_deref(),
+        args.confirmar,
+    ))
 }
 
-fn criar(cli: &Cli, args: &ArgsCriar) -> anyhow::Result<()> {
+#[allow(clippy::too_many_arguments)]
+fn criar(
+    cli: &Cli,
+    tipo: &str,
+    especificacao: &str,
+    interessados: &[String],
+    assuntos: &[String],
+    observacao: Option<&str>,
+    nivel: crate::dominio::NivelDeCriacao,
+    hipotese_legal: Option<&str>,
+    confirmar: bool,
+) -> anyhow::Result<()> {
     let arquivos = configuracao::arquivos_de_acesso()?;
     let referencias = transporte::sessao::ReferenciasDaSessao::ler(
         &arquivos.url_controle,
@@ -104,14 +129,15 @@ fn criar(cli: &Cli, args: &ArgsCriar) -> anyhow::Result<()> {
         &arquivos.cookie,
     )?;
     let pedido = PedidoCriar {
-        tipo: &args.tipo,
-        especificacao: &args.especificacao,
-        observacao: args.observacao.as_deref(),
-        interessados: &args.interessado,
-        nivel: args.nivel,
+        tipo,
+        especificacao,
+        interessados,
+        assuntos,
+        observacao,
+        nivel,
         unidade: cli.unidade.as_deref(),
-        hipotese_legal: args.hipotese_legal.as_deref(),
-        confirmar: args.confirmar,
+        hipotese_legal,
+        confirmar,
     };
     let mut requisicoes = 0;
     let indice = IndiceLocal::da_configuracao(&arquivos);
@@ -126,7 +152,7 @@ fn criar(cli: &Cli, args: &ArgsCriar) -> anyhow::Result<()> {
         &mut requisicoes,
     )
     .map_err(|causa| FalhaNaCriacao { causa, requisicoes })?;
-    informar_sucesso(cli.json, feito, &args.especificacao);
+    informar_sucesso(cli.json, feito, especificacao);
     Ok(())
 }
 

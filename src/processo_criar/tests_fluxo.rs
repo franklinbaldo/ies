@@ -47,8 +47,9 @@ pub(super) fn pedido(confirmar: bool) -> PedidoCriar<'static> {
     PedidoCriar {
         tipo: TIPO,
         especificacao: "Ensaio automatizado issue 245",
-        observacao: None,
         interessados: &[],
+        assuntos: &[],
+        observacao: None,
         nivel: crate::dominio::NivelDeCriacao::Publico,
         unidade: None,
         hipotese_legal: None,
@@ -233,8 +234,9 @@ fn interessado_nao_resolvido_nao_cria() {
     let pedido = PedidoCriar {
         tipo: TIPO,
         especificacao: "Ensaio automatizado issue 245",
-        observacao: None,
         interessados: &interessados,
+        assuntos: &[],
+        observacao: None,
         nivel: crate::dominio::NivelDeCriacao::Publico,
         unidade: None,
         hipotese_legal: None,
@@ -269,8 +271,9 @@ fn previa_com_interessado_unico_conferido_por_ajax() {
     let pedido = PedidoCriar {
         tipo: TIPO,
         especificacao: "Ensaio de interessado",
-        observacao: None,
         interessados: &interessados,
+        assuntos: &[],
+        observacao: None,
         nivel: crate::dominio::NivelDeCriacao::Publico,
         unidade: None,
         hipotese_legal: None,
@@ -401,7 +404,7 @@ fn observacao_recusa_cadastro_sem_textarea_antes_do_post() {
     });
     assert!(matches!(
         resultado,
-        Err(ErroCriar::Cadastro(ErroCadastro::ObservacaoNaoOferecida))
+        Err(ErroCriar::Cadastro(ErroCadastro::ObservacaoNaoPublicadaNoCadastro))
     ));
     assert_eq!(requests.len(), 3);
     assert!(requests.iter().all(|r| r.metodo == "GET"));

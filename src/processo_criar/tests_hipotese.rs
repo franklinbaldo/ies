@@ -83,8 +83,9 @@ fn restrito(confirmar: bool) -> PedidoCriar<'static> {
     PedidoCriar {
         tipo: TIPO,
         especificacao: "Ensaio restrito",
-        observacao: None,
         interessados: &[],
+        assuntos: &[],
+        observacao: None,
         nivel: crate::dominio::NivelDeCriacao::Restrito,
         unidade: None,
         hipotese_legal: None,

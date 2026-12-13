@@ -15,9 +15,9 @@ const AUTOCOMPLETAR: ConsultaAjax = ConsultaAjax {
     },
 };
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Clone, thiserror::Error)]
 #[error("{self:?}")]
-pub(super) enum ErroAssunto {
+pub(crate) enum ErroAssunto {
     AutocompletarNaoDeclarado,
     Derivacao(#[from] crate::formulario_web::ErroSubmissaoFormulario),
     Transporte(#[from] FalhaTransporte),
@@ -65,7 +65,7 @@ fn escolher(codigo: &str, xml: &str) -> Result<(String, String), ErroAssunto> {
     encontrado.ok_or(ErroAssunto::CodigoNaoOferecido)
 }
 
-pub(super) fn resolver(
+pub(crate) fn resolver(
     envio: &mut impl EnvioDoControle,
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,

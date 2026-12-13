@@ -200,7 +200,7 @@ pub(crate) enum ProcessoAcao {
         confirmar: bool,
     },
     /// Inicia novo processo Web: prévia, ou confirma após validação.
-    Criar(crate::processo_criar_cli::ArgsCriar),
+    Criar(crate::processo_criar_cli::CriarArgs),
     /// Pesquisa processo na Web (GET, GET e POST); com --pagina N, mais um POST
     Buscar {
         #[command(flatten)]

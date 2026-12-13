@@ -1,16 +1,16 @@
 ---
 type: CommandContract
-title: Reabrir bloco de assinatura
+title: Reabrir bloco
 description: Prévia e confirmação da reabertura individual de bloco concluído
 operation: bloco.reabrir
-command: ies bloco reabrir BLOCO [--confirmar]
+command: ies bloco reabrir BLOCO [--tipo assinatura|interno|reuniao] [--confirmar]
 effect: write
 implementation: implemented
 ---
 
-# ies bloco reabrir BLOCO [--confirmar]
+# ies bloco reabrir BLOCO [--tipo assinatura|interno|reuniao] [--confirmar]
 
-Suportado no SEI real (`GET controlador.php?acao=bloco_reabrir...`) e na bancada sintética `https://sei.test/sei`. Identidade lexical. Consulta a lista padrão; se o alvo estiver oculto, consulta o filtro inclusivo por POST de sessão (restaurando o filtro padrão após concluir no SEI real). Exige estado Concluído e oferta singular na própria linha.
+Suportado para `assinatura` (padrão), `interno` e `reuniao` no SEI real (`GET controlador.php?acao=bloco_reabrir...`) e na bancada sintética `https://sei.test/sei`. Identidade lexical. Consulta a lista padrão; se o alvo estiver oculto, consulta o filtro inclusivo por POST de sessão (restaurando o filtro padrão após concluir no SEI real). Exige estado Concluído e oferta singular na própria linha.
 
 Com --confirmar, um GET mutador da oferta observada, sem retry nem seguir
 Location. O 302 não é recibo: reler a lista padrão, mesma unidade,

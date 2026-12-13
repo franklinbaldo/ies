@@ -30,7 +30,7 @@ Parte do [contrato da CLI](../cli.md).
   (prévia e confirmação em produção e bancada; [contrato](bloco-devolver.md), #876).
 - `ies [--unidade GERADORA] bloco concluir BLOCO [--tipo assinatura|interno|reuniao] [--confirmar]`
   (prévia e confirmação em produção e bancada; [contrato](bloco-concluir.md), #876).
-- `ies [--unidade GERADORA] bloco reabrir BLOCO [--confirmar]`
+- `ies [--unidade GERADORA] bloco reabrir BLOCO [--tipo assinatura|interno|reuniao] [--confirmar]`
   (prévia e confirmação em produção e bancada com consulta ao filtro da sessão quando necessário; [contrato](bloco-reabrir.md), #876).
 - `ies [--unidade GERADORA] bloco excluir BLOCO [--tipo assinatura|interno|reuniao] [--confirmar]`
   (bloco vazio de assinatura, interno ou reunião; prévia e confirmação em produção e bancada; [contrato](bloco-excluir.md), #876).

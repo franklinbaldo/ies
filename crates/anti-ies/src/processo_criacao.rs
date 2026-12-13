@@ -92,7 +92,7 @@ fn cadastro(tipo: &TipoDeProcesso) -> Resposta {
          <input type='radio' name='rdoNivelAcesso' value='1'>\
          <select name='selAssuntos'><option value='{}'>{}</option></select>\
          <select name='selHipoteseLegal'><option value='31'>Base Legal Teste</option></select>\
-         </form></body></html>",
+         </form><script>\nobjAutoCompletarAssuntoRI1223 = new infraAjaxAutoCompletar('hdnIdAssunto','txtAssunto','controlador_ajax.php?acao_ajax=assunto_auto_completar_RI1223&infra_hash={HASH}');\n</script></body></html>",
         escapar(&tipo.id),
         escapar(&tipo.id_assunto),
         escapar(&tipo.assunto),
@@ -146,16 +146,6 @@ fn confirmar(corpo: &str, banco: &Connection, instalacao: &Instalacao, cenario: 
     ) else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
-    let observacoes = match campos
-        .iter()
-        .filter(|(chave, _)| chave == "txaObservacoes")
-        .collect::<Vec<_>>()
-        .as_slice()
-    {
-        [] => "",
-        [(_, valor)] => valor.as_str(),
-        _ => return Resposta::nova(Estado::RequisicaoInvalida),
-    };
     if goias && !cadastro_goias::confere_envio(&campos, id_tipo) {
         return Resposta::nova(Estado::RequisicaoInvalida);
     }
@@ -166,26 +156,39 @@ fn confirmar(corpo: &str, banco: &Connection, instalacao: &Instalacao, cenario: 
         // Resolucao de interessados nao faz parte desta fatia.
         return Resposta::nova(Estado::RequisicaoInvalida);
     }
+    let observacoes = if campos.iter().any(|(n, _)| n == "txaObservacoes") {
+        let Some(obs) = campo_unico(&campos, "txaObservacoes")
+            .filter(|o| !o.contains('\0') && o.encode_utf16().count() <= 1000)
+        else {
+            return Resposta::nova(Estado::RequisicaoInvalida);
+        };
+        obs.replace("\r\n", "\n").replace('\r', "\n")
+    } else {
+        String::new()
+    };
     let tipo = match criacao_processo::consultar(banco, instalacao, cenario, id_tipo) {
         Ok(Some(tipo)) => tipo,
         Ok(None) => return Resposta::nova(Estado::RequisicaoInvalida),
         Err(_) => return Resposta::nova(Estado::DadosInsuficientes),
     };
-    if assunto != format!("{}±{}", tipo.id_assunto, tipo.assunto) {
+    let Some(assuntos_extras) =
+        assuntos::validar_lupa(instalacao, &tipo.id_assunto, &tipo.assunto, assunto)
+    else {
         return Resposta::nova(Estado::RequisicaoInvalida);
-    }
+    };
     let unidade = match iesei::banco_cassettes::ler(banco, instalacao, cenario) {
         Ok(Some(controle)) => controle.unidade.as_str().to_owned(),
         Ok(None) | Err(_) => return Resposta::nova(Estado::DadosInsuficientes),
     };
-    match criacao_processo::criar_com_observacao(
+    match criacao_processo::criar_com_metadados(
         banco,
         instalacao,
         cenario,
         id_tipo,
         especificacao,
-        observacoes,
         &unidade,
+        &assuntos_extras,
+        &observacoes,
     ) {
         Ok(criado) => Resposta::redirecionar(format!(
             "controlador.php?acao=procedimento_trabalhar&id_procedimento={}&infra_hash={HASH}",

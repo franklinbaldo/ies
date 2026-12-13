@@ -21,6 +21,30 @@ fn catalogo(instalacao: &Instalacao) -> Option<&'static [(&'static str, &'static
     }
 }
 
+pub(super) fn validar_lupa(
+    instalacao: &Instalacao,
+    id_base: &str,
+    rotulo_base: &str,
+    hdn: &str,
+) -> Option<Vec<(String, String)>> {
+    let mut partes = hdn.split('¥');
+    let (id0, rot0) = partes.next()?.split_once('±')?;
+    if id0 != id_base || rot0 != rotulo_base {
+        return None;
+    }
+    let cat = catalogo(instalacao);
+    let mut extras = Vec::new();
+    for item in partes {
+        let (id, rot) = item.split_once('±')?;
+        let valido = cat.is_some_and(|c| c.iter().any(|(ci, cr)| *ci == id && *cr == rot));
+        if !valido {
+            return None;
+        }
+        extras.push((id.to_owned(), rot.to_owned()));
+    }
+    Some(extras)
+}
+
 fn redirecionar(instalacao: &Instalacao, criado: &Criado) -> Resposta {
     let acao = if assuntos_pen3::da_instalacao(instalacao) {
         "arvore_visualizar"

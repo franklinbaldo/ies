@@ -94,7 +94,7 @@ fn projetar(
     anyhow::ensure!(
         formato_valido
             && pares.sem_chaves_repetidas()
-            && pares.acao_de_origem()? == AcaoDoSei::BlocoAssinaturaListar.como_na_url(),
+            && pares.acao_de_origem()? == lista.lista.tipo.acao().como_na_url(),
         FalhaLeitura::NaoConfirmado
     );
     Ok((item.clone(), destino))
@@ -105,7 +105,7 @@ fn reler<V: EnvioDoControle>(
     unidade: &str,
     antes: &BlocoLido,
 ) -> anyhow::Result<()> {
-    let (_, aberta) = abertura.lista(TipoBloco::Assinatura, Some(unidade))?;
+    let (_, aberta) = abertura.lista(antes.tipo, Some(unidade))?;
     let tela = aberta.tela;
     conferir_unidade(&tela.html, unidade)?;
     let lista = aberta.lista;
@@ -134,6 +134,7 @@ fn reler<V: EnvioDoControle>(
 fn executar_via<V: EnvioDoControle>(
     mut abertura: Abertura<'_, '_, V>,
     unidade_esperada: Option<&str>,
+    tipo: TipoBloco,
     numero: &str,
     confirmar: bool,
 ) -> anyhow::Result<Previa> {
@@ -144,7 +145,7 @@ fn executar_via<V: EnvioDoControle>(
             sessao.origem(),
         )?;
     }
-    let (unidade, aberta) = abertura.lista(TipoBloco::Assinatura, unidade_esperada)?;
+    let (unidade, aberta) = abertura.lista(tipo, unidade_esperada)?;
     let tela = aberta.tela;
     let cookie = sessao.cookie().valor()?;
     conferir_unidade(&tela.html, &unidade)?;
@@ -153,13 +154,14 @@ fn executar_via<V: EnvioDoControle>(
     let (mut bloco, destino) = if filtro_consultado {
         let codificacao = crate::pagina_do_controle::codificacao_da_tela(&tela.mime)
             .ok_or(FalhaLeitura::NaoConfirmado)?;
-        let filtro = super::concluir::filtro::derivar_filtro(
+        let filtro = super::concluir::filtro::derivar_filtro_tipado(
             &tela.instalacao,
             &TelaServida {
                 url: &tela.url,
                 html: &tela.html,
                 codificacao,
             },
+            tipo,
             &unidade,
         )?;
         let url_filtro = filtro.url().to_owned();
@@ -169,7 +171,7 @@ fn executar_via<V: EnvioDoControle>(
             return Err(FalhaLeitura::NaoConfirmado.into());
         };
         conferir_unidade(&filtrada, &unidade)?;
-        let lista_filtrada = bloco::ler_lista(&filtrada, TipoBloco::Assinatura)?;
+        let lista_filtrada = bloco::ler_lista(&filtrada, tipo)?;
         let res = projetar(
             &filtrada,
             &lista_filtrada,
@@ -179,13 +181,14 @@ fn executar_via<V: EnvioDoControle>(
         )?;
         if !confirmar
             && !super::acao_inline::sintetico(&tela.instalacao)
-            && let Ok(restaurar) = super::concluir::filtro::derivar_restauracao_padrao(
+            && let Ok(restaurar) = super::concluir::filtro::derivar_restauracao_padrao_tipada(
                 &tela.instalacao,
                 &TelaServida {
                     url: &url_filtro,
                     html: &filtrada,
                     codificacao,
                 },
+                tipo,
                 &unidade,
             )
         {
@@ -204,18 +207,20 @@ fn executar_via<V: EnvioDoControle>(
             .map_err(|e| anyhow::Error::new(e).context(AVISO))?;
         let aceite = if super::acao_inline::sintetico(&tela.instalacao) {
             let esperado = format!(
-                "controlador.php?acao=bloco_assinatura_listar&acao_origem={}",
+                "controlador.php?acao={}&acao_origem={}",
+                tipo.acao().como_na_url(),
                 ACAO.como_na_url()
             );
             resposta.status_code == 302
                 && resposta.localizacao.as_deref() == Some(esperado.as_str())
         } else {
             resposta.status_code == 302
-                && super::acao_inline::aceite_lista(
+                && super::acao_inline::aceite_lista_tipado(
                     resposta.localizacao.as_deref(),
                     &destino,
                     &tela.instalacao,
                     AcaoDoSei::BlocoReabrir,
+                    tipo,
                 )
         };
         if !aceite {
@@ -225,16 +230,17 @@ fn executar_via<V: EnvioDoControle>(
         bloco.estado = EstadoDoBloco::Gerado;
         if filtro_consultado
             && !super::acao_inline::sintetico(&tela.instalacao)
-            && let Ok((_, atualizada)) = abertura.lista(TipoBloco::Assinatura, Some(&unidade))
+            && let Ok((_, atualizada)) = abertura.lista(tipo, Some(&unidade))
             && let Some(codificacao) =
                 crate::pagina_do_controle::codificacao_da_tela(&atualizada.tela.mime)
-            && let Ok(restaurar) = super::concluir::filtro::derivar_restauracao_padrao(
+            && let Ok(restaurar) = super::concluir::filtro::derivar_restauracao_padrao_tipada(
                 &atualizada.tela.instalacao,
                 &TelaServida {
                     url: &atualizada.tela.url,
                     html: &atualizada.tela.html,
                     codificacao,
                 },
+                tipo,
                 &unidade,
             )
         {
@@ -250,7 +256,12 @@ fn executar_via<V: EnvioDoControle>(
     })
 }
 
-pub(super) fn executar(cli: &Cli, numero: &str, confirmar: bool) -> anyhow::Result<()> {
+pub(super) fn executar(
+    cli: &Cli,
+    tipo: TipoBloco,
+    numero: &str,
+    confirmar: bool,
+) -> anyhow::Result<()> {
     let arquivos = configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
@@ -259,6 +270,7 @@ pub(super) fn executar(cli: &Cli, numero: &str, confirmar: bool) -> anyhow::Resu
     let previa = executar_via(
         Abertura::nova(&sessao, &colheita, &mut EnvioHttps),
         cli.unidade.as_deref(),
+        tipo,
         numero,
         confirmar,
     )?;

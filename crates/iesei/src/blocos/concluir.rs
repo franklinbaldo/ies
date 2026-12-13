@@ -14,7 +14,14 @@ pub fn concluir_gerado(
     cenario: &str,
     numero: &str,
 ) -> rusqlite::Result<bool> {
-    transicao(banco, instalacao, cenario, numero, "Concluído")
+    transicao(
+        banco,
+        instalacao,
+        cenario,
+        Tipo::Assinatura,
+        numero,
+        "Concluído",
+    )
 }
 
 /// Reabre um bloco Concluído da página integral sintética.
@@ -27,13 +34,27 @@ pub fn reabrir_concluido(
     cenario: &str,
     numero: &str,
 ) -> rusqlite::Result<bool> {
-    transicao(banco, instalacao, cenario, numero, "Gerado")
+    reabrir_concluido_tipo(banco, instalacao, cenario, Tipo::Assinatura, numero)
+}
+
+/// Reabre um bloco Concluído do tipo informado na página integral sintética.
+/// # Errors
+/// Propaga erros SQLite; false indica que nenhuma transição foi aplicada.
+pub fn reabrir_concluido_tipo(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    tipo: Tipo,
+    numero: &str,
+) -> rusqlite::Result<bool> {
+    transicao(banco, instalacao, cenario, tipo, numero, "Gerado")
 }
 
 fn transicao(
     banco: &Connection,
     instalacao: &Instalacao,
     cenario: &str,
+    tipo: Tipo,
     numero: &str,
     depois: &str,
 ) -> rusqlite::Result<bool> {
@@ -41,10 +62,10 @@ fn transicao(
         return Ok(false);
     }
     let tx = Transaction::new_unchecked(banco, TransactionBehavior::Immediate)?;
-    let Some(pagina) = ler(&tx, instalacao, cenario, Tipo::Assinatura)? else {
+    let Some(pagina) = ler(&tx, instalacao, cenario, tipo)? else {
         return Ok(false);
     };
-    if paginas_observadas(&tx, instalacao, cenario, Tipo::Assinatura)? != [1]
+    if paginas_observadas(&tx, instalacao, cenario, tipo)? != [1]
         || pagina.total == 0
         || pagina.total != pagina.linhas.len()
         || pagina.faixa != Some((1, pagina.total))
@@ -58,10 +79,10 @@ fn transicao(
     let (vinculos, retornados, destinos): (i64, i64, i64) = tx.query_row(
         "SELECT count(*), coalesce(sum(retornado),0),
           (SELECT count(*) FROM sim_bloco_destino_sintetico
-           WHERE (origem,cenario,tipo,numero)=(?1,?2,'assinatura',?3))
+           WHERE (origem,cenario,tipo,numero)=(?1,?2,?3,?4))
          FROM sim_bloco_vinculo_sintetico
-         WHERE (origem,gerador,tipo,numero)=(?1,?2,'assinatura',?3)",
-        params![instalacao.url_base(), cenario, numero],
+         WHERE (origem,gerador,tipo,numero)=(?1,?2,?3,?4)",
+        params![instalacao.url_base(), cenario, tipo.nome(), numero],
         |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
     )?;
     let retorno_integral = vinculos > 0 && retornados == vinculos && destinos == vinculos;
@@ -75,9 +96,16 @@ fn transicao(
         return Ok(false);
     }
     let afetadas = tx.execute(
-        "UPDATE sim_bloco_linha SET estado=?5
-             WHERE (origem,cenario,tipo,pagina,numero,estado)=(?1,?2,'assinatura',1,?3,?4)",
-        params![instalacao.url_base(), cenario, numero, antes, depois],
+        "UPDATE sim_bloco_linha SET estado=?6
+             WHERE (origem,cenario,tipo,pagina,numero,estado)=(?1,?2,?3,1,?4,?5)",
+        params![
+            instalacao.url_base(),
+            cenario,
+            tipo.nome(),
+            numero,
+            antes,
+            depois
+        ],
     )?;
     if afetadas != 1 {
         return Ok(false);
@@ -85,8 +113,8 @@ fn transicao(
     if depois == "Gerado" && retorno_integral {
         let resetados = tx.execute(
             "UPDATE sim_bloco_vinculo_sintetico SET retornado=0
-             WHERE (origem,gerador,tipo,numero,retornado)=(?1,?2,'assinatura',?3,1)",
-            params![instalacao.url_base(), cenario, numero],
+             WHERE (origem,gerador,tipo,numero,retornado)=(?1,?2,?3,?4,1)",
+            params![instalacao.url_base(), cenario, tipo.nome(), numero],
         )?;
         if i64::try_from(resetados).ok() != Some(vinculos) {
             return Ok(false);

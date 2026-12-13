@@ -42,14 +42,6 @@ const fn operacao_filtrar(tipo: TipoBloco) -> OperacaoDeFormulario {
     }
 }
 
-pub(in crate::bloco_cli) fn derivar_filtro(
-    instalacao: &Instalacao,
-    tela: &TelaServida<'_>,
-    unidade: &str,
-) -> anyhow::Result<SubmissaoDerivada> {
-    derivar_filtro_tipado(instalacao, tela, TipoBloco::Assinatura, unidade)
-}
-
 pub(in crate::bloco_cli) fn derivar_filtro_tipado(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
@@ -63,14 +55,6 @@ pub(in crate::bloco_cli) fn derivar_filtro_tipado(
         FalhaLeitura::NaoConfirmado
     );
     derivar_estados(instalacao, tela, tipo, unidade, true)
-}
-
-pub(in crate::bloco_cli) fn derivar_restauracao_padrao(
-    instalacao: &Instalacao,
-    tela: &TelaServida<'_>,
-    unidade: &str,
-) -> anyhow::Result<SubmissaoDerivada> {
-    derivar_restauracao_padrao_tipada(instalacao, tela, TipoBloco::Assinatura, unidade)
 }
 
 pub(in crate::bloco_cli) fn derivar_restauracao_padrao_tipada(
