@@ -71,3 +71,58 @@ pub(super) fn reler_catalogo_completo<V: crate::visao_do_controle::EnvioDoContro
     })?;
     completar_catalogo(catalogo, cookie, envio)
 }
+
+pub(super) fn abrir_catalogo_alcance<V: crate::visao_do_controle::EnvioDoControle>(
+    url_controle: &str,
+    origem: &str,
+    cookie: &CookieDaSessao,
+    unidade_pedida: Option<&str>,
+    colheita: &Colheita<'_>,
+    pagina: Option<u32>,
+    todas: bool,
+    envio: &mut V,
+) -> anyhow::Result<Catalogo> {
+    let mut catalogo = abrir_catalogo(
+        url_controle,
+        origem,
+        cookie,
+        unidade_pedida,
+        colheita,
+        |u, c| envio.get(u, c),
+    )?;
+    let Some(pagina) = pagina else {
+        return completar_catalogo(catalogo, cookie, envio);
+    };
+    let _ = todas;
+    let legenda = crate::legenda::Legenda {
+        total: catalogo.lista.total_declarado,
+        faixa: catalogo.lista.faixa_observada,
+    };
+    let primeira = crate::visao_do_controle::TelaAtual {
+        url: catalogo.url.clone(),
+        mime: catalogo.mime.clone(),
+        html: catalogo.html.clone(),
+    };
+    let primeiros = std::mem::take(&mut catalogo.lista.itens);
+    let alcance = crate::paginacao_infra_lista::ler_alcance(
+        crate::paginacao_infra_lista::PedidoPaginacao {
+            acao: LISTAR_GRUPOS,
+            formulario: FORMULARIO,
+        },
+        &catalogo.instalacao,
+        cookie,
+        &catalogo.lista.unidade,
+        primeira,
+        legenda,
+        primeiros,
+        Some(pagina),
+        false,
+        ler_pagina,
+        |g| &g.id,
+        envio,
+    )?;
+    catalogo.lista.faixa_observada = alcance.faixa_observada;
+    catalogo.lista.pagina_atual = alcance.pagina_atual;
+    catalogo.lista.itens = alcance.itens;
+    Ok(catalogo)
+}

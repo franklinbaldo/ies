@@ -31,6 +31,8 @@ struct Lista {
     total_declarado: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     faixa_observada: Option<crate::legenda::Faixa>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pagina_atual: Option<usize>,
     itens: Vec<Grupo>,
 }
 
@@ -287,6 +289,7 @@ fn ler_via<R: Read>(
         requisicoes,
         total_declarado: legenda.total,
         faixa_observada: legenda.faixa,
+        pagina_atual: None,
         itens,
     })
 }
@@ -303,12 +306,15 @@ fn mime_da_codificacao(codificacao: Option<crate::formulario_web::CodificacaoDaT
     }
 }
 
-fn ler_completo_via<V: crate::visao_do_controle::EnvioDoControle>(
+#[allow(clippy::too_many_arguments)]
+fn ler_alcance_via<V: crate::visao_do_controle::EnvioDoControle>(
     url_controle: &str,
     origem: &str,
     cookie: &CookieDaSessao,
     unidade_pedida: Option<&str>,
     colheita: &Colheita<'_>,
+    pagina_pedida: Option<u32>,
+    todas: bool,
     envio: &mut V,
 ) -> anyhow::Result<Lista> {
     let unidade_pedida = unidade_pedida.map(|u| u.split_whitespace().collect::<Vec<_>>().join(" "));
@@ -326,7 +332,7 @@ fn ler_completo_via<V: crate::visao_do_controle::EnvioDoControle>(
         },
     )?;
     let (legenda, itens) = ler_pagina(&pagina.html)?;
-    let completa = crate::paginacao_infra_lista::ler_todas(
+    let alcance = crate::paginacao_infra_lista::ler_alcance(
         crate::paginacao_infra_lista::PedidoPaginacao {
             acao: reuso::LISTAR_GRUPOS,
             formulario: "frmGrupoBlocoLista",
@@ -341,16 +347,19 @@ fn ler_completo_via<V: crate::visao_do_controle::EnvioDoControle>(
         },
         legenda,
         itens,
+        pagina_pedida,
+        todas,
         ler_pagina,
         |g| g.id.as_str(),
         envio,
     )?;
     Ok(Lista {
         unidade: pagina.unidade,
-        requisicoes: requisicoes + usize::from(completa.requisicoes),
+        requisicoes: requisicoes + usize::from(alcance.requisicoes),
         total_declarado: legenda.total,
-        faixa_observada: completa.faixa_observada,
-        itens: completa.itens,
+        faixa_observada: alcance.faixa_observada,
+        pagina_atual: alcance.pagina_atual,
+        itens: alcance.itens,
     })
 }
 
@@ -362,18 +371,25 @@ fn conferir_unidade(html: &HtmlServido, unidade: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-pub(crate) fn executar(unidade: Option<&str>, json: bool) -> anyhow::Result<()> {
+pub(crate) fn executar(
+    unidade: Option<&str>,
+    json: bool,
+    pagina: Option<u32>,
+    todas: bool,
+) -> anyhow::Result<()> {
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
     let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
     let colheita = Colheita::das_referencias(&indice, &sessao);
-    let lista = ler_completo_via(
+    let lista = ler_alcance_via(
         sessao.url_do_controle(),
         sessao.origem(),
         sessao.cookie(),
         unidade,
         &colheita,
+        pagina,
+        todas,
         &mut crate::visao_do_controle::EnvioHttps,
     )?;
     if json {

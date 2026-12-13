@@ -364,5 +364,73 @@ fn cli_pagina_e_opera_itens_da_segunda_pagina_nos_quatro_catalogos() {
             serde_json::json!({ "inicio": 1, "fim": 55 })
         );
         assert!(!gb_lista["itens"][52]["id"].as_str().unwrap().is_empty());
+
+        let tp_p2 = json(&cmd(&[
+            "--json",
+            "unidade",
+            "listar-textos-padrao",
+            "--pagina",
+            "2",
+        ]));
+        assert_eq!(tp_p2["pagina_atual"], 2);
+        assert_eq!(
+            tp_p2["faixa_observada"],
+            serde_json::json!({ "inicio": 51, "fim": 54 })
+        );
+        assert_eq!(tp_p2["itens"].as_array().unwrap().len(), 4);
+
+        let ga_p2 = json(&cmd(&[
+            "--json",
+            "unidade",
+            "listar-grupos-acompanhamento",
+            "--pagina",
+            "2",
+        ]));
+        assert_eq!(ga_p2["pagina_atual"], 2);
+        assert_eq!(
+            ga_p2["faixa_observada"],
+            serde_json::json!({ "inicio": 51, "fim": 54 })
+        );
+        assert_eq!(ga_p2["itens"].as_array().unwrap().len(), 4);
+
+        let gc_p2 = json(&cmd(&[
+            "--json",
+            "unidade",
+            "listar-grupos-contatos",
+            "--pagina",
+            "2",
+        ]));
+        assert_eq!(gc_p2["pagina_atual"], 2);
+        assert_eq!(
+            gc_p2["faixa_observada"],
+            serde_json::json!({ "inicio": 51, "fim": 54 })
+        );
+        assert_eq!(gc_p2["grupos"].as_array().unwrap().len(), 4);
+
+        let gb_p2 = json(&cmd(&[
+            "--json",
+            "unidade",
+            "listar-grupos-bloco",
+            "--pagina",
+            "2",
+        ]));
+        assert_eq!(gb_p2["pagina_atual"], 2);
+        assert_eq!(
+            gb_p2["faixa_observada"],
+            serde_json::json!({ "inicio": 51, "fim": 55 })
+        );
+        assert_eq!(gb_p2["itens"].as_array().unwrap().len(), 5);
+
+        let gb_todas = json(&cmd(&[
+            "--json",
+            "unidade",
+            "listar-grupos-bloco",
+            "--todas",
+        ]));
+        assert!(gb_todas.get("pagina_atual").is_none());
+        assert_eq!(gb_todas["itens"].as_array().unwrap().len(), 55);
+
+        let fora = cmd(&["--json", "unidade", "listar-grupos-bloco", "--pagina", "9"]);
+        assert!(!fora.status.success());
     });
 }

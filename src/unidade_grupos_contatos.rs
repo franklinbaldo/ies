@@ -40,6 +40,8 @@ struct Lista {
     total_declarado: usize,
     total_observado: usize,
     faixa_observada: Option<Faixa>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pagina_atual: Option<usize>,
     grupos: Vec<Grupo>,
 }
 
@@ -116,6 +118,7 @@ fn ler(
             inicio: 1,
             fim: total,
         }),
+        pagina_atual: None,
         grupos,
     })
 }

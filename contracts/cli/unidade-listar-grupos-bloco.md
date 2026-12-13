@@ -6,8 +6,10 @@ description: Consulta da página publicada de grupos de blocos da unidade ativa
 
 # Listar grupos de blocos
 
-Execute `ies unidade listar-grupos-bloco` para consultar os grupos publicados
-para a unidade ativa. Com `--json`, a saída traz `unidade`,
+Execute `ies unidade listar-grupos-bloco [--pagina N | --todas]` para consultar os grupos publicados
+para a unidade ativa. Sem `--pagina`, percorre todas as páginas (como `--todas`)
+e restaura a página inicial; com `--pagina N` (1-based), devolve somente a página
+solicitada e inclui `pagina_atual`. Com `--json`, a saída traz `unidade`,
 `total_declarado`, `itens` com `id` e `nome` e `faixa_observada`
 quando a legenda a publica. O ID permanece texto.
 
