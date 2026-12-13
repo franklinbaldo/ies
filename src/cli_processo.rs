@@ -353,9 +353,12 @@ pub(crate) enum ProcessoAcao {
             value_parser = crate::processo_prazo::data_do_prazo
         )]
         ate: Option<crate::unidade_retornos::DataCivil>,
-        /// Dias corridos positivos (a contagem exata é do SEI)
+        /// Dias positivos (a contagem exata é do SEI)
         #[arg(long, conflicts_with = "excluir", value_parser = crate::processo_prazo::dias_do_prazo)]
         dias: Option<u16>,
+        /// Conta --dias em dias úteis
+        #[arg(long, requires = "dias", conflicts_with_all = ["ate", "excluir"])]
+        dias_uteis: bool,
         /// Remove o controle de prazo pela lista da unidade
         #[arg(long)]
         excluir: bool,

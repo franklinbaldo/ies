@@ -92,6 +92,7 @@ mod nivel_de_detalhe;
 mod origem_de_treinamento;
 mod pagina_do_controle;
 mod paginacao_controle;
+mod paginacao_infra;
 mod paginas;
 mod pesquisa_web;
 mod pesquisas_salvas;

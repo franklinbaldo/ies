@@ -9,6 +9,7 @@ use crate::formulario_web::derivar_submissao_com_action;
 use crate::url_observada::UrlHttps;
 
 mod oferta;
+mod paginacao;
 mod releitura;
 
 const EXCLUIR_PRAZO: OperacaoDeFormulario = OperacaoDeFormulario {
@@ -380,26 +381,45 @@ pub(super) fn executar(
     };
     let (link_lista, html_lista, mime, id_controle) = if let Some((url, html, mime, id)) = guardada
     {
-        (
-            url,
-            html,
-            mime,
-            id.ok_or(FalhaDoPrazo::ProcessoForaDaListaDePrazos)?,
-        )
+        let (html, mime, id) = match id {
+            Some(id) => (html, mime, id),
+            None => paginacao::buscar_nas_paginas(
+                sessao,
+                &mut rede,
+                &unidade,
+                nup.as_str(),
+                &url,
+                html,
+                mime,
+            )?,
+        };
+        (url, html, mime, id)
     } else if let Some(link) = link_da_abertura {
         let (html, mime) = obter_tela(&mut rede, &cookie, &link)?;
-        let id = id_na_lista(&html, nup.as_str())
-            .map_err(FalhaDoPrazo::ListaDePrazos)?
-            .ok_or(FalhaDoPrazo::ProcessoForaDaListaDePrazos)?;
+        let (html, mime, id) = paginacao::buscar_nas_paginas(
+            sessao,
+            &mut rede,
+            &unidade,
+            nup.as_str(),
+            &link,
+            html,
+            mime,
+        )?;
         (link, html, mime, id)
     } else {
         let (controle, _) = obter_tela(&mut rede, &cookie, sessao.url_do_controle)?;
         let link =
             link_da_lista(&controle, sessao.origem).map_err(FalhaDoPrazo::LinkDaListaDePrazos)?;
         let (html, mime) = obter_tela(&mut rede, &cookie, &link)?;
-        let id = id_na_lista(&html, nup.as_str())
-            .map_err(FalhaDoPrazo::ListaDePrazos)?
-            .ok_or(FalhaDoPrazo::ProcessoForaDaListaDePrazos)?;
+        let (html, mime, id) = paginacao::buscar_nas_paginas(
+            sessao,
+            &mut rede,
+            &unidade,
+            nup.as_str(),
+            &link,
+            html,
+            mime,
+        )?;
         (link, html, mime, id)
     };
     let preparada = ExclusaoPreparada {

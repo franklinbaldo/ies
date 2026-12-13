@@ -14,7 +14,18 @@ pub(crate) struct Unidade {
 #[derive(Debug, Subcommand)]
 pub(crate) enum UnidadeAcao {
     /// Lista os itens publicados na lixeira da unidade ativa.
-    ListarLixeira,
+    ListarLixeira {
+        /// Pede a página N da lixeira (um POST que altera a página lembrada)
+        #[arg(
+            long,
+            value_name = "N",
+            value_parser = clap::value_parser!(u32).range(1..)
+        )]
+        pagina: Option<u32>,
+        /// Lê todas as páginas em ordem e confere a cobertura da lixeira
+        #[arg(long, conflicts_with = "pagina")]
+        todas: bool,
+    },
     /// Consulta os quadros publicados no Painel de Controle.
     Painel,
     /// Lista as unidades já guardadas no índice local, sem rede
@@ -41,7 +52,18 @@ pub(crate) enum UnidadeAcao {
     /// Lista os grupos de e-mail publicados para a unidade ativa
     ListarGruposEmail,
     /// Lista os controles de prazo publicados para a unidade ativa
-    ListarPrazos,
+    ListarPrazos {
+        /// Pede a página N dos prazos (um POST que altera a página lembrada)
+        #[arg(
+            long,
+            value_name = "N",
+            value_parser = clap::value_parser!(u32).range(1..)
+        )]
+        pagina: Option<u32>,
+        /// Lê todas as páginas em ordem e confere a cobertura dos prazos
+        #[arg(long, conflicts_with = "pagina")]
+        todas: bool,
+    },
     /// Lista os processos da unidade na visão detalhada, com colunas
     ListarProcessos {
         /// Exporta a lista verificada para novo arquivo privado

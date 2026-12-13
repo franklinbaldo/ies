@@ -4,11 +4,31 @@ use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
 use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::{ConsultaDoControlador, menciona_acao};
 use crate::instalacao::Instalacao;
+use crate::legenda::{Legenda, ler_legenda};
+use crate::paginacao_infra::{AlcanceDaLista, PAGINA_ATUAL, TelaPaginavel, coletar_alcance};
 use crate::processo_concluir_cli::com_sessao_referencias;
 use crate::tela_html::{HtmlServido, arvore};
-use crate::transporte::{contagem::ContagemDeRequisicoes, envio_post::ler_tela_contada};
+use crate::transporte::{
+    contagem::ContagemDeRequisicoes,
+    envio_post::{enviar_post, ler_tela_contada},
+};
 use anyhow::{Context, ensure};
 use serde::Serialize;
+
+const PAGINAR: crate::formulario_web::OperacaoDeFormulario =
+    crate::formulario_web::OperacaoDeFormulario {
+        acao: AcaoDoSei::LixeiraListar,
+        formulario: "frmLixeiraLista",
+        envio: crate::formulario_web::EnvioDoFormulario::SubmitPorScript,
+        campos_ocultos_exigidos: &[PAGINA_ATUAL],
+        campos_ocultos_reescritos: &[PAGINA_ATUAL],
+        campos_usuario: &[],
+        resultado: crate::formulario_web::ResultadoDoEnvio::ConferidoPorLeituraPosterior,
+        unidade: crate::formulario_web::ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
+        efeito: crate::formulario_web::EfeitoAvaliado::AlteraEstadoDaSessao {
+            o_que: crate::formulario_web::EstadoDeSessao::PaginaOuFiltroLembrado,
+        },
+    };
 
 #[derive(Serialize)]
 struct Item {
@@ -56,12 +76,12 @@ pub(crate) fn link(
     conferir_url(instalacao, href, id)
 }
 
-fn ler(
+fn ler_pagina_lixeira(
     instalacao: &Instalacao,
     html: &HtmlServido,
     id: &str,
     unidade: &str,
-) -> anyhow::Result<Vec<Item>> {
+) -> anyhow::Result<(Legenda, Vec<Item>)> {
     let dom = arvore(html);
     ensure!(
         crate::controle_contexto::unidade_html(&dom)?.as_deref() == Some(unidade),
@@ -83,13 +103,13 @@ fn ler(
         .next()
         .filter(|no| no.nome() == "input")
         .context("TotalDaLixeiraAusente")?;
-    let total: usize = campo_total
+    let total_visivel: usize = campo_total
         .atributo("value")
         .context("TotalDaLixeiraAusente")?
         .parse()?;
     ensure!(totais.next().is_none(), "TotalDaLixeiraAmbiguo");
     let mut areas = form.com_id("divInfraAreaTabela");
-    if total == 0
+    if total_visivel == 0
         && campo_total.atributo("type") == Some("hidden")
         && areas.next().is_some_and(|area| {
             area.nome() == "div" && area.filhos().next().is_none() && area.texto().trim().is_empty()
@@ -97,16 +117,24 @@ fn ler(
         && areas.next().is_none()
         && form.elementos("table").next().is_none()
     {
-        return Ok(Vec::new());
+        return Ok((
+            Legenda {
+                total: 0,
+                faixa: None,
+            },
+            Vec::new(),
+        ));
     }
-    let palavra = if total == 1 { "registro" } else { "registros" };
-    let legenda = format!("Lista de Lixeira ({total} {palavra}):");
     let mut tabelas = form.elementos("table").filter(|t| {
         t.elementos("caption")
-            .any(|no| no.texto().trim() == legenda)
+            .any(|no| no.texto().trim().starts_with("Lista de Lixeira ("))
     });
     let tabela = tabelas.next().context("TabelaDaLixeiraAusenteOuParcial")?;
     ensure!(tabelas.next().is_none(), "TabelaDaLixeiraAmbigua");
+    let mut captions = tabela.elementos("caption");
+    let caption = captions.next().context("TabelaDaLixeiraAusenteOuParcial")?;
+    ensure!(captions.next().is_none(), "TabelaDaLixeiraAusenteOuParcial");
+    let legenda = ler_legenda(&caption.texto()).context("LegendaDaLixeiraInvalida")?;
     let mut linhas = tabela.elementos("tr");
     let cabecalho = linhas.next().context("CabecalhoDaLixeiraAusente")?;
     let colunas: Vec<_> = cabecalho
@@ -155,26 +183,50 @@ fn ler(
             unidade: unidade.clone(),
         });
     }
-    ensure!(itens.len() == total, "TotalDaLixeiraDivergente");
-    Ok(itens)
+    ensure!(itens.len() == total_visivel, "TotalDaLixeiraDivergente");
+    if let Some(faixa) = &legenda.faixa {
+        ensure!(
+            faixa.inicio > 0
+                && faixa.fim >= faixa.inicio
+                && faixa.fim <= legenda.total
+                && (faixa.fim - faixa.inicio + 1) == itens.len(),
+            "TotalDaLixeiraDivergente"
+        );
+    } else {
+        ensure!(itens.len() == legenda.total, "TotalDaLixeiraDivergente");
+    }
+    Ok((legenda, itens))
 }
 
-pub(crate) fn executar(cli: &Cli) -> anyhow::Result<()> {
+#[cfg(test)]
+fn ler(
+    instalacao: &Instalacao,
+    html: &HtmlServido,
+    id: &str,
+    unidade: &str,
+) -> anyhow::Result<Vec<Item>> {
+    ler_pagina_lixeira(instalacao, html, id, unidade).map(|(_, itens)| itens)
+}
+
+pub(crate) fn executar(cli: &Cli, pagina: Option<u32>, todas: bool) -> anyhow::Result<()> {
+    let alcance = AlcanceDaLista::de_opcoes(pagina, todas);
     com_sessao_referencias(cli, |_, indice, referencias| {
         let colheita = Colheita::das_referencias(indice, referencias);
         let mut contagem = ContagemDeRequisicoes::default();
         let guardada = colheita.tentar_lista(
             AcaoDoSei::LixeiraListar,
             cli.unidade.as_deref(),
-            |url| ler_tela_contada(referencias, url, &mut contagem).map(|tela| tela.html),
-            |html, unidade| {
+            |url| ler_tela_contada(referencias, url, &mut contagem),
+            |tela, unidade| {
                 let instalacao = Instalacao::interpretar(referencias.origem())?;
                 let id = id_da_unidade(referencias.url_do_controle()).ok()?;
-                ler(&instalacao, &html, id, unidade).ok()
+                let (legenda, itens) =
+                    ler_pagina_lixeira(&instalacao, &tela.html, id, unidade).ok()?;
+                Some((tela, id.to_owned(), legenda, itens))
             },
         )?;
-        let (unidade, itens) = match guardada {
-            Some(lida) => lida,
+        let (unidade, id_unidade, tela, legenda, itens) = match guardada {
+            Some((unidade, (tela, id, legenda, itens))) => (unidade, id, tela, legenda, itens),
             None => {
                 let controle =
                     ler_tela_contada(referencias, referencias.url_do_controle(), &mut contagem)?;
@@ -185,23 +237,75 @@ pub(crate) fn executar(cli: &Cli) -> anyhow::Result<()> {
                         .is_none_or(|esperada| esperada == unidade),
                     "UnidadeDoControleDivergente"
                 );
-                let id = id_da_unidade(&controle.url)?;
-                let url = link(&controle.instalacao, &controle.html, id)?;
+                let id = id_da_unidade(&controle.url)?.to_owned();
+                let url = link(&controle.instalacao, &controle.html, &id)?;
                 let tela = ler_tela_contada(referencias, &url, &mut contagem)?;
-                let itens = ler(&controle.instalacao, &tela.html, id, &unidade)?;
+                let (legenda, itens) =
+                    ler_pagina_lixeira(&controle.instalacao, &tela.html, &id, &unidade)?;
                 colheita.colher(&controle.html, Some(&controle.mime));
-                (unidade, itens)
+                (unidade, id, tela, legenda, itens)
             }
         };
+        let instalacao = tela.instalacao.clone();
+        let resultado = coletar_alcance(
+            &PAGINAR,
+            &instalacao,
+            referencias.cookie(),
+            &unidade,
+            alcance,
+            TelaPaginavel {
+                url: tela.url,
+                mime: tela.mime,
+                html: tela.html,
+            },
+            legenda,
+            itens,
+            |html| ler_pagina_lixeira(&instalacao, html, &id_unidade, &unidade),
+            |submissao, cookie| {
+                contagem.registrar();
+                enviar_post(submissao, cookie)
+            },
+            None,
+        )?;
         if cli.json {
             let mut valor = serde_json::json!({
-                "unidade": unidade, "itens": itens, "total": itens.len(), "origem": "web", "requisicoes": contagem.total(),
+                "unidade": unidade,
+                "itens": resultado.itens,
+                "total": resultado.itens.len(),
+                "total_declarado": resultado.total_declarado,
+                "origem": "web",
+                "requisicoes": contagem.total(),
             });
+            if let Some(objeto) = valor.as_object_mut() {
+                if let Some(faixa) = &resultado.faixa_observada {
+                    objeto.insert("faixa_observada".to_owned(), serde_json::json!(faixa));
+                }
+                if let Some(pagina_atual) = resultado.pagina_atual {
+                    objeto.insert("pagina_atual".to_owned(), serde_json::json!(pagina_atual));
+                }
+            }
             crate::indice_local::anexar_avisos(&mut valor, indice);
             println!("{valor}");
         } else {
-            println!("{} item(ns) na lixeira da unidade {unidade}", itens.len());
-            for item in itens {
+            if let Some(pagina_atual) = resultado.pagina_atual {
+                println!(
+                    "{} item(ns) na lixeira da unidade {unidade} (página {pagina_atual} de {} declarados)",
+                    resultado.itens.len(),
+                    resultado.total_declarado
+                );
+            } else if resultado.total_declarado != resultado.itens.len() {
+                println!(
+                    "{} item(ns) na lixeira da unidade {unidade} (de {} declarados)",
+                    resultado.itens.len(),
+                    resultado.total_declarado
+                );
+            } else {
+                println!(
+                    "{} item(ns) na lixeira da unidade {unidade}",
+                    resultado.itens.len()
+                );
+            }
+            for item in resultado.itens {
                 println!(
                     "{} | {} | {} | {} | {} | {}",
                     item.data,
