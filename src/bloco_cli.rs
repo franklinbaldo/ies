@@ -168,6 +168,20 @@ fn ler_tipado<V: EnvioDoControle>(
         escopo_criacao,
     })
 }
+fn ler_todas_via<V: EnvioDoControle>(
+    mut abertura: abertura::Abertura<'_, '_, V>,
+    unidade_esperada: Option<&str>,
+    tipo: TipoBloco,
+) -> Result<Value, FalhaLeitura> {
+    let (unidade, aberta) = abertura.lista(tipo, unidade_esperada)?;
+    let sessao = abertura.sessao;
+    let requisicoes = &mut abertura.requisicoes;
+    let lista =
+        paginacao::ler_todas_paginas(aberta, tipo, &unidade, sessao, abertura.envio, requisicoes)?;
+    let total_req = *requisicoes;
+    Ok(json!({"unidade":unidade,"origem":"web","requisicoes":total_req,"lista":lista}))
+}
+
 #[expect(
     clippy::indexing_slicing,
     reason = "serde_json::Value: leitura ausente dá Null e a escrita é em objeto json! local; projeção de saída a substituir em #733"
@@ -178,6 +192,7 @@ fn executar_leitura(
     filtro_tipo: Option<TipoBloco>,
     numero: Option<&str>,
     pagina: Option<u32>,
+    todas: bool,
 ) -> anyhow::Result<()> {
     let arquivos = configuracao::arquivos_de_acesso()?;
     let sessao =
@@ -211,6 +226,8 @@ fn executar_leitura(
             }
         }
         json!({"unidade":lido.unidade,"origem":"web","requisicoes":lido.requisicoes,"bloco":detalhe})
+    } else if todas {
+        ler_todas_via(abertura, cli.unidade.as_deref(), tipo)?
     } else {
         ler_via(abertura, cli.unidade.as_deref(), tipo, numero, pagina)?
     };
@@ -367,9 +384,14 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
                 confirmar,
             }),
         ) => assinar::executar(cli, bloco, documentos, cargo.as_deref(), *confirmar),
-        (None, Some(BlocoAcao::Listar { tipo, pagina })) => {
-            executar_leitura(cli, *tipo, None, None, *pagina)
-        }
+        (
+            None,
+            Some(BlocoAcao::Listar {
+                tipo,
+                pagina,
+                todas,
+            }),
+        ) => executar_leitura(cli, *tipo, None, None, *pagina, *todas),
         (
             None,
             Some(BlocoAcao::Incluir {
@@ -391,6 +413,7 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
             bloco.tipo,
             Some(&numero.to_string()),
             None,
+            false,
         ),
         (None, None) => {
             crate::esquema_cli::show_noun_help("bloco");

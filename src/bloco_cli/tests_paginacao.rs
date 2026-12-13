@@ -263,3 +263,77 @@ fn paginacao_assinatura_reuniao_pagina_tres_volta_a_um_e_preserva_filtros() {
     assert!(corpo.contains("hdnInfraPaginaAtual=1") && corpo.contains("chkSinEstadoGerado=on"));
     assert!(!corpo.contains("selInfraPaginacao"));
 }
+
+#[test]
+fn ler_todas_coleta_todas_as_paginas_e_preserva_total() {
+    struct MultiPost {
+        rede: EnvioFalso,
+        respostas_post: VecDeque<(String, String)>,
+        corpos_post: Vec<String>,
+    }
+    impl EnvioDoControle for MultiPost {
+        type Corpo = Cursor<Vec<u8>>;
+        fn get(
+            &mut self,
+            url: &str,
+            cookie: &str,
+        ) -> Result<RespostaWeb<Self::Corpo>, FalhaTransporte> {
+            self.rede.get(url, cookie)
+        }
+        fn post(
+            &mut self,
+            submissao: SubmissaoDerivada,
+            _: &str,
+        ) -> Result<RespostaDoPost<Self::Corpo>, FalhaTransporte> {
+            self.corpos_post
+                .push(std::str::from_utf8(submissao.corpo()).unwrap().to_owned());
+            let (_, html) = self.respostas_post.pop_front().expect("POST inesperado");
+            Ok(RespostaDoPost {
+                resposta: RespostaWeb {
+                    status_code: 200,
+                    mime: "text/html; charset=utf-8".to_owned(),
+                    content_length: None,
+                    localizacao: None,
+                    corpo: Cursor::new(html.into_bytes()),
+                },
+                localizacao: None,
+            })
+        }
+    }
+
+    let arquivos = Arquivos::criar_com_escopo(ESCOPO);
+    let indice = IndiceLocal::em(arquivos.pasta.join("indice").join("ies.sqlite3"));
+    let colheita = Colheita::das_referencias(&indice, &arquivos.sessao);
+    let mut rede = cenario(&arquivos);
+    let controle = rede.telas.pop_front().unwrap();
+    rede.telas = VecDeque::from([
+        controle,
+        tabela_paginada(TipoBloco::Interno, 0, 5, 1, 2, 101, true),
+    ]);
+    let mut envio = MultiPost {
+        rede,
+        respostas_post: VecDeque::from([
+            tabela_paginada(TipoBloco::Interno, 1, 5, 3, 4, 103, true),
+            tabela_paginada(TipoBloco::Interno, 2, 5, 5, 5, 105, true),
+            tabela_paginada(TipoBloco::Interno, 0, 5, 1, 2, 101, true),
+        ]),
+        corpos_post: Vec::new(),
+    };
+    let res = ler_todas_via(
+        abertura::Abertura::nova(&arquivos.sessao, &colheita, &mut envio),
+        Some("PPI"),
+        TipoBloco::Interno,
+    )
+    .unwrap();
+    assert_eq!(res["requisicoes"], 5);
+    assert_eq!(res["lista"]["total_declarado"], 5);
+    let nums: Vec<&str> = res["lista"]["itens"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["numero"].as_str().unwrap())
+        .collect();
+    assert_eq!(nums, ["101", "102", "103", "104", "105"]);
+    assert_eq!(envio.corpos_post.len(), 3);
+    assert!(envio.corpos_post[2].contains("hdnInfraPaginaAtual=0"));
+}

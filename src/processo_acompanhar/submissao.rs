@@ -85,3 +85,43 @@ pub(crate) fn derivar_exclusao(
     )
     .map_err(ErroAcompanhar::Formulario)
 }
+
+const ALTERAR: OperacaoDeFormulario = OperacaoDeFormulario {
+    acao: AcaoDoSei::AcompanhamentoAlterar,
+    formulario: "frmAcompanhamentoCadastro",
+    envio: EnvioDoFormulario::BotaoDeEnvio("sbmAlterarAcompanhamento"),
+    campos_ocultos_exigidos: &["hdnIdAcompanhamento", "hdnIdProtocolo"],
+    campos_ocultos_reescritos: &[],
+    campos_usuario: &["selGrupoAcompanhamento", "txaObservacao"],
+    resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
+    unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
+    efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
+        o_que: EstadoDoProcesso::AcompanhamentoEspecial,
+    },
+};
+
+/// Constrói exatamente UM POST de alteração mantendo `hdnIdAcompanhamento` e `hdnIdProtocolo`.
+pub(crate) fn derivar_alteracao(
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    id_procedimento: &str,
+    id_acompanhamento: &str,
+    unidade: &str,
+    grupo: Option<&str>,
+    observacao: CampoDeTexto<'_>,
+) -> Result<SubmissaoDerivada, ErroAcompanhar> {
+    let (grupos, _) =
+        super::dados_do_cadastro_alterar(tela.html, id_procedimento, id_acompanhamento)?;
+    let escolhido = escolher_grupo(&grupos, grupo)?;
+    derivar_submissao(
+        &ALTERAR,
+        instalacao,
+        tela,
+        Some(unidade),
+        &[
+            ("selGrupoAcompanhamento", &escolhido.valor),
+            ("txaObservacao", observacao.enviado()),
+        ],
+    )
+    .map_err(ErroAcompanhar::Formulario)
+}

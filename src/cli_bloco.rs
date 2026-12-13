@@ -186,7 +186,7 @@ pub(crate) enum BlocoAcao {
         #[arg(long, requires = "cargo")]
         confirmar: bool,
     },
-    /// Lista blocos da unidade na página atualmente observada
+    /// Lista blocos da unidade na página observada ou em todas as páginas
     Listar {
         /// Tipo de bloco oferecido pelo menu Web
         #[arg(long, value_enum, default_value = "assinatura")]
@@ -194,6 +194,9 @@ pub(crate) enum BlocoAcao {
         /// Página (1-based) da listagem de blocos a consultar
         #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
         pagina: Option<u32>,
+        /// Lê todas as páginas publicadas até o fim e restaura a página inicial
+        #[arg(long, conflicts_with = "pagina")]
+        todas: bool,
     },
     /// Inclui documento (bloco de assinatura) ou processo (interno/reunião) em bloco; sem --confirmar, só prévia
     #[command(group(clap::ArgGroup::new("alvo").required(true).args(["documento", "processo"])))]

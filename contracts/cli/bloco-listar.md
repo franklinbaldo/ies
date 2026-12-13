@@ -8,8 +8,10 @@ description: Contrato de ies bloco listar por tipo e página observada
 
 # ies bloco listar
 
-Comando: `ies bloco listar [--tipo assinatura|interno|reuniao] [--pagina N] [--json]`.
+Comando: `ies bloco listar [--tipo assinatura|interno|reuniao] [--pagina N | --todas] [--json]`.
 `--tipo` omitido usa `assinatura`. `--unidade` e `--json` são globais.
+Com `--todas`, percorre todas as páginas em ordem contínua, exige unicidade
+dos blocos e restaura a página inicial.
 
 O IES abre o link exato `bloco_assinatura_listar`, `bloco_interno_listar`
 ou `bloco_reuniao_listar` publicado pelo Controle. Quando a oferta está

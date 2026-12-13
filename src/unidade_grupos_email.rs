@@ -1,11 +1,17 @@
 //! Leitura da página de grupos de e-mail publicada para a unidade ativa.
 use crate::acao_do_sei::AcaoDoSei;
 use crate::colheita_do_controle::Colheita;
+use crate::formulario_web::{
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDeSessao, OperacaoDeFormulario,
+    RespostaDoPost, ResultadoDoEnvio, SubmissaoDerivada,
+};
 use crate::indice_local::{self, IndiceLocal};
+use crate::instalacao::Instalacao;
 use crate::legenda::{Faixa, Legenda, ler_legenda};
+use crate::paginacao_infra::{AlcanceDaLista, PAGINA_ATUAL, TelaPaginavel, coletar_alcance};
 use crate::tela_html::{Elemento, HtmlServido, arvore};
 use crate::transporte::contagem::ContagemDeRequisicoes;
-use crate::transporte::envio_post::{decodificar_tela_get, ler_tela_via};
+use crate::transporte::envio_post::{decodificar_tela_get, enviar_post, ler_tela_via};
 use crate::transporte::sessao::{CookieDaSessao, ReferenciasDaSessao};
 use crate::transporte::{self, FalhaTransporte, RespostaWeb};
 use anyhow::{Context, ensure};
@@ -44,10 +50,26 @@ struct Lista {
     total_declarado: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     faixa_observada: Option<Faixa>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pagina_atual: Option<usize>,
     itens: Vec<Grupo>,
     #[serde(skip)]
     paginada: bool,
 }
+
+const PAGINAR: OperacaoDeFormulario = OperacaoDeFormulario {
+    acao: AcaoDoSei::GrupoEmailListar,
+    formulario: "frmGrupoEmailLista",
+    envio: EnvioDoFormulario::SubmitPorScript,
+    campos_ocultos_exigidos: &[PAGINA_ATUAL],
+    campos_ocultos_reescritos: &[PAGINA_ATUAL],
+    campos_usuario: &[],
+    resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
+    unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
+    efeito: EfeitoAvaliado::AlteraEstadoDaSessao {
+        o_que: EstadoDeSessao::PaginaOuFiltroLembrado,
+    },
+};
 
 fn limpo(texto: &str) -> String {
     texto.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -275,6 +297,7 @@ fn lista_na_unidade(html: &HtmlServido, unidade: String) -> anyhow::Result<Lista
         requisicoes: 0,
         total_declarado: legenda.total,
         faixa_observada: legenda.faixa,
+        pagina_atual: None,
         itens,
         paginada: crate::paginacao_controle::controles_de_paginacao(html),
     })
@@ -332,18 +355,84 @@ fn ler_listagem_via<R: Read>(
     Ok(lista)
 }
 
-pub(super) fn executar(unidade: Option<&str>, json: bool) -> anyhow::Result<()> {
+#[allow(clippy::too_many_arguments)]
+fn ler_listagem_com_alcance<R: Read, P: Read>(
+    url_controle: &str,
+    origem: &str,
+    cookie: &CookieDaSessao,
+    unidade_pedida: Option<&str>,
+    alcance: AlcanceDaLista,
+    colheita: &Colheita<'_>,
+    mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
+    mut post: impl FnMut(SubmissaoDerivada, &str) -> Result<RespostaDoPost<P>, FalhaTransporte>,
+) -> anyhow::Result<Lista> {
+    let instalacao = Instalacao::interpretar(origem).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
+    let mut requisicoes = ContagemDeRequisicoes::default();
+    let cat = catalogo_via(
+        url_controle,
+        origem,
+        cookie,
+        unidade_pedida,
+        colheita,
+        |url, valor_cookie| {
+            requisicoes.registrar();
+            get(url, valor_cookie)
+        },
+    )?;
+    let resultado = coletar_alcance(
+        &PAGINAR,
+        &instalacao,
+        cookie,
+        &cat.lista.unidade,
+        alcance,
+        TelaPaginavel {
+            url: cat.url,
+            mime: cat.mime,
+            html: cat.html,
+        },
+        Legenda {
+            total: cat.lista.total_declarado,
+            faixa: cat.lista.faixa_observada,
+        },
+        cat.lista.itens,
+        ler_pagina,
+        |sub, c| {
+            requisicoes.registrar();
+            post(sub, c)
+        },
+        Some(|g: &Grupo| g.id.as_str()),
+    )?;
+    Ok(Lista {
+        unidade: cat.lista.unidade,
+        requisicoes: requisicoes.total_u8(),
+        total_declarado: resultado.total_declarado,
+        faixa_observada: resultado.faixa_observada,
+        pagina_atual: resultado.pagina_atual,
+        itens: resultado.itens,
+        paginada: false,
+    })
+}
+
+pub(super) fn executar(
+    unidade: Option<&str>,
+    json: bool,
+    pagina: Option<u32>,
+    todas: bool,
+) -> anyhow::Result<()> {
+    let alcance = AlcanceDaLista::de_opcoes(pagina, todas);
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
     let sessao = sessao(&arquivos)?;
     let indice = IndiceLocal::da_configuracao(&arquivos);
     let colheita = Colheita::das_referencias(&indice, &sessao);
-    let lista = ler_listagem_via(
+    let lista = ler_listagem_com_alcance(
         sessao.url_do_controle(),
         sessao.origem(),
         sessao.cookie(),
         unidade,
+        alcance,
         &colheita,
         transporte::get_https,
+        enviar_post,
     )?;
     if indice.ligado()
         && let Some(instalacao) = crate::instalacao::Instalacao::interpretar(sessao.origem())
@@ -361,13 +450,23 @@ pub(super) fn executar(unidade: Option<&str>, json: bool) -> anyhow::Result<()> 
         indice_local::anexar_avisos(&mut valor, &indice);
         println!("{valor}");
     } else {
-        println!(
-            "Grupos de e-mail em {}: {} na página de {} declarados. {} requisição(ões).",
-            lista.unidade,
-            lista.itens.len(),
-            lista.total_declarado,
-            lista.requisicoes
-        );
+        if let Some(pagina_atual) = lista.pagina_atual {
+            println!(
+                "Grupos de e-mail em {} (página {pagina_atual}): {} na página de {} declarados. {} requisição(ões).",
+                lista.unidade,
+                lista.itens.len(),
+                lista.total_declarado,
+                lista.requisicoes
+            );
+        } else {
+            println!(
+                "Grupos de e-mail em {}: {} na página de {} declarados. {} requisição(ões).",
+                lista.unidade,
+                lista.itens.len(),
+                lista.total_declarado,
+                lista.requisicoes
+            );
+        }
         for item in lista.itens {
             println!("{} {}", item.id, item.nome);
         }

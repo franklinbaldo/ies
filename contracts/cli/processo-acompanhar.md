@@ -3,7 +3,7 @@ type: CommandContract
 title: Acompanhamento Especial por prévia e confirmação observada
 description: Prévia de inclusão e retirada; confirmação causal com POST único e releitura verificada
 operation: processo.acompanhar
-command: ies processo acompanhar NUP [--grupo G] [--observacao T] [--deixar] [--confirmar]
+command: ies processo acompanhar NUP [--grupo G] [--observacao T] [--id ID] [--alterar] [--deixar] [--confirmar]
 effect: write-process-state
 implementation: partial
 ---
@@ -29,6 +29,16 @@ branco servida; não se inventa seu valor.
 a prévia informa ausência de efeito. `--observacao` não combina com
 `--deixar`. Uma inclusão de grupo já presente informa que nada deve
 ser enviado, independentemente da observação.
+
+`--alterar` exige `--grupo` ou `--observacao`, seleciona um único
+acompanhamento existente (opcionalmente por `--id` quando houver mais de
+uma linha na unidade), lê a oferta assinada `acompanhamento_alterar` na
+linha escolhida e deriva uma única submissão `acompanhamento_alterar`
+(`hdnIdAcompanhamento`, `selGrupoAcompanhamento`, `txaObservacao`,
+`sbmAlterarAcompanhamento`). Se grupo e observação já coincidirem com a
+linha selecionada, retorna `ja_estava: true` sem POST. Na releitura do
+gerenciador, comprova que o item alterado manteve o ID com grupo e
+observação esperados e que os demais acompanhamentos não mudaram.
 
 ## Estado desta fatia
 
@@ -108,6 +118,7 @@ A coluna é o que aparece no stderr: o erro tipado, com o tipo que o declara.
 
 | Erro (stderr) | Condição |
 | --- | --- |
+| `ErroAcompanhar::AlteracaoNaoOferecida` | A linha escolhida não publica o link assinado `acompanhamento_alterar` |
 | `ErroAcompanhar::AcompanhamentoNaoConfirmado` | A releitura não demonstrou a alteração exata; incerto |
 | `ErroAcompanhar::ReleituraFalhou(FalhaTransporte)` | Falha de transporte/decodificação na releitura após POST; escrita incerta |
 | `ErroAcompanhar::LinkNaoPublicado` | A barra do processo não oferece Acompanhamento Especial |

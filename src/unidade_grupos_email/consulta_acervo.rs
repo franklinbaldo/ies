@@ -115,6 +115,7 @@ fn id_tem_precedencia_e_nome_inteiro_ambiguo_exige_id() {
         total_declarado: 3,
         faixa_observada: None,
         paginada: false,
+        pagina_atual: None,
         itens: [("007", "Jurídico"), ("008", "JURÍDICO"), ("009", "007")]
             .map(|(id, nome)| Grupo {
                 id: id.into(),

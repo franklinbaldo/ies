@@ -1,7 +1,7 @@
 //! A lista e seu paginador compartilham a rota do menu de grupos.
 use super::{Estado, HASH, Resposta, escapar};
 use crate::processo_envio::{campo_unico, pares};
-use iesei::acompanhamentos::{self, AcompanhamentoNaUnidade};
+use iesei::acompanhamentos::{self, AcompanhamentoNaUnidade, GrupoDeAcompanhamento};
 use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
 use std::fmt::Write as _;
@@ -23,14 +23,14 @@ pub(super) fn publicada(banco: &Connection, instalacao: &Instalacao, cenario: &s
     })
 }
 
-fn indice_do_post(corpo: &str) -> Option<usize> {
+fn pedido_do_post(corpo: &str) -> Option<(usize, String)> {
     let campos = pares(corpo)?;
-    if campo_unico(&campos, "selGrupoAcompanhamento") != Some("")
-        || campo_unico(&campos, "txtPalavrasPesquisaAcompanhamento") != Some("")
-    {
+    if campo_unico(&campos, "txtPalavrasPesquisaAcompanhamento") != Some("") {
         return None;
     }
-    campo_unico(&campos, "hdnInfraPaginaAtual")?.parse().ok()
+    let grupo = campo_unico(&campos, "selGrupoAcompanhamento")?.to_owned();
+    let indice = campo_unico(&campos, "hdnInfraPaginaAtual")?.parse().ok()?;
+    Some((indice, grupo))
 }
 
 pub(super) fn responder(
@@ -40,10 +40,10 @@ pub(super) fn responder(
     instalacao: &Instalacao,
     cenario: &str,
 ) -> Resposta {
-    let indice = match metodo {
-        "GET" => 0,
-        "POST" => match indice_do_post(corpo) {
-            Some(indice) => indice,
+    let (indice, filtro) = match metodo {
+        "GET" => (0, String::new()),
+        "POST" => match pedido_do_post(corpo) {
+            Some(pedido) => pedido,
             None => return Resposta::nova(Estado::RequisicaoInvalida),
         },
         _ => return Resposta::nova(Estado::MetodoNaoPermitido),
@@ -55,17 +55,38 @@ pub(super) fn responder(
     else {
         return Resposta::nova(Estado::DadosInsuficientes);
     };
-    let tem_grupos = super::grupos(banco, instalacao, cenario).is_some();
+    let grupos_obs = super::grupos(banco, instalacao, cenario);
+    let tem_grupos = grupos_obs.is_some();
+    let grupos = grupos_obs.map(|(_, itens)| itens).unwrap_or_default();
     if !observada && (!tem_grupos || metodo != "GET") {
         return Resposta::nova(Estado::DadosInsuficientes);
     }
-    let Ok(linhas) = acompanhamentos::listar_unidade(banco, instalacao, cenario, &sigla) else {
+    let Ok(todas_linhas) = acompanhamentos::listar_unidade(banco, instalacao, cenario, &sigla)
+    else {
         return Resposta::nova(Estado::DadosInsuficientes);
+    };
+    let linhas: Vec<AcompanhamentoNaUnidade> = match filtro.as_str() {
+        "" => todas_linhas,
+        "null" => todas_linhas
+            .into_iter()
+            .filter(|linha| linha.item.grupo.is_empty())
+            .collect(),
+        id => {
+            let Some(grupo) = grupos.iter().find(|grupo| grupo.id == id) else {
+                return Resposta::nova(Estado::RequisicaoInvalida);
+            };
+            todas_linhas
+                .into_iter()
+                .filter(|linha| linha.item.grupo == grupo.nome)
+                .collect()
+        }
     };
     if indice >= linhas.len().div_ceil(TAMANHO_PAGINA).max(1) {
         return Resposta::nova(Estado::RequisicaoInvalida);
     }
-    Resposta::html(renderizar(&sigla, &linhas, indice, observada, tem_grupos))
+    Resposta::html(renderizar(
+        &sigla, &linhas, indice, observada, tem_grupos, &grupos, &filtro,
+    ))
 }
 
 fn renderizar(
@@ -74,6 +95,8 @@ fn renderizar(
     indice: usize,
     observada: bool,
     tem_grupos: bool,
+    grupos: &[GrupoDeAcompanhamento],
+    filtro: &str,
 ) -> String {
     let unidade = escapar(unidade);
     let mut html = format!(
@@ -86,7 +109,27 @@ fn renderizar(
             onclick="location.href='controlador.php?acao=grupo_acompanhamento_listar&amp;acao_origem=acompanhamento_listar&amp;acao_retorno=acompanhamento_listar&amp;infra_sistema=100000100&amp;infra_unidade_atual=110000001&amp;infra_hash={HASH}'">Listar Grupos</button>"#).expect("formatação String");
     }
     if observada {
-        html.push_str("<select name='selGrupoAcompanhamento'><option value='' selected>Todos</option></select><input type='text' name='txtPalavrasPesquisaAcompanhamento' value=''>");
+        html.push_str("<select name='selGrupoAcompanhamento'>");
+        write!(
+            html,
+            "<option value='' {}>Todos</option><option value='null' {}>Nenhum</option>",
+            if filtro.is_empty() { "selected" } else { "" },
+            if filtro == "null" { "selected" } else { "" },
+        )
+        .expect("formatação String");
+        for grupo in grupos {
+            let selecionado = if filtro == grupo.id { "selected" } else { "" };
+            write!(
+                html,
+                "<option value='{}' {selecionado}>{}</option>",
+                escapar(&grupo.id),
+                escapar(&grupo.nome)
+            )
+            .expect("formatação String");
+        }
+        html.push_str(
+            "</select><input type='text' name='txtPalavrasPesquisaAcompanhamento' value=''>",
+        );
         let total = linhas.len();
         let inicio = indice * TAMANHO_PAGINA;
         let fim = (inicio + TAMANHO_PAGINA).min(total);
@@ -99,6 +142,10 @@ fn renderizar(
                 _ => format!("{total} registros - {} a {fim}", inicio + 1),
             };
             tabela(&mut html, &linhas[inicio..fim], &contagem);
+        } else if !filtro.is_empty() {
+            html.push_str(
+                "<label class='infraLabelTabelaNenhumRegistro'>Nenhum registro encontrado.</label>",
+            );
         }
         write!(html, "</div><input type='hidden' id='hdnInfraNroItens' name='hdnInfraNroItens' value='{tamanho}'><input type='hidden' id='hdnInfraPaginaAtual' name='hdnInfraPaginaAtual' value='{indice}'>").expect("formatação String");
         if indice > 0 {
