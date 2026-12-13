@@ -141,6 +141,12 @@ pub(crate) fn somar(proprias: u8, nota: Option<&NotaDoRelogin>) -> u8 {
     u8::try_from(usize::from(proprias).saturating_add(antes)).unwrap_or(u8::MAX)
 }
 
+/// Versão integral para fluxos com `--todas` que publicam `usize`.
+pub(crate) fn somar_usize(proprias: usize, nota: Option<&NotaDoRelogin>) -> usize {
+    let antes = nota.map_or(0, |n| n.antes);
+    proprias.saturating_add(antes)
+}
+
 /// `relogin: true` só quando este processo logou (senão, ausente).
 pub(crate) fn anotar(valor: &mut Value, nota: Option<&NotaDoRelogin>) {
     if nota.is_some_and(|n| n.relogin) {

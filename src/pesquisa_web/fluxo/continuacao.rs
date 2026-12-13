@@ -39,8 +39,33 @@ fn buscar_com_oferta<A: AlvoDaPesquisa, V: EnvioDoControle>(
     colheita: &Colheita<'_>,
     envio: &mut V,
 ) -> Result<BuscaRealizada<A::Resposta>, (ErroBuscaDeProcesso, u8)> {
+    let mut requisicoes = ContagemDeRequisicoes::default();
+    avancar_oferta::<A, V>(
+        sessao,
+        pedido,
+        filtros,
+        oferta,
+        colheita,
+        envio,
+        &mut requisicoes,
+        false,
+    )
+    .map_err(|erro| (erro, requisicoes.total_u8()))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn avancar_oferta<A: AlvoDaPesquisa, V: EnvioDoControle>(
+    sessao: &SessaoDaBusca<'_>,
+    pedido: &PedidoDeBusca<'_>,
+    filtros: FiltrosDaPesquisa<'_>,
+    oferta: &OfertaDePaginacao,
+    colheita: &Colheita<'_>,
+    envio: &mut V,
+    requisicoes: &mut ContagemDeRequisicoes,
+    exigir_proxima_oferta: bool,
+) -> Result<BuscaRealizada<A::Resposta>, ErroBuscaDeProcesso> {
     let instalacao = Instalacao::interpretar(sessao.origem)
-        .ok_or((ErroBuscaDeProcesso::ContinuacaoDeOutraInstalacao, 0))?;
+        .ok_or(ErroBuscaDeProcesso::ContinuacaoDeOutraInstalacao)?;
     if !oferta.cursor_coerente()
         || oferta.pagina_seguinte != pedido.pagina.unwrap_or(1)
         || filtros.contato_pedido.is_some() != oferta.contato_resolvido.is_some()
@@ -48,11 +73,8 @@ fn buscar_com_oferta<A: AlvoDaPesquisa, V: EnvioDoControle>(
             .unidade
             .is_some_and(|u| u.split_whitespace().collect::<Vec<_>>().join(" ") != oferta.unidade)
     {
-        return Err((
-            ErroBuscaDeProcesso::Paginacao(
-                ErroPaginacaoDaPesquisa::FaixaDaPesquisaDiferenteDaPaginaSolicitada,
-            ),
-            0,
+        return Err(ErroBuscaDeProcesso::Paginacao(
+            ErroPaginacaoDaPesquisa::FaixaDaPesquisaDiferenteDaPaginaSolicitada,
         ));
     }
     let submissao = oferta
@@ -62,21 +84,15 @@ fn buscar_com_oferta<A: AlvoDaPesquisa, V: EnvioDoControle>(
             &instalacao,
             oferta.inicio,
         )
-        .map_err(|erro| {
-            (
-                ErroBuscaDeProcesso::Pesquisa(ErroPesquisaProtocolo::Submissao(erro)),
-                0,
-            )
-        })?;
+        .map_err(|erro| ErroBuscaDeProcesso::Pesquisa(ErroPesquisaProtocolo::Submissao(erro)))?;
     let selecoes: Vec<_> = oferta
         .selecoes
         .iter()
         .map(|selecao| {
-            selecao.restaurar().ok_or((
-                ErroBuscaDeProcesso::Pesquisa(ErroPesquisaProtocolo::Submissao(
+            selecao.restaurar().ok_or(ErroBuscaDeProcesso::Pesquisa(
+                ErroPesquisaProtocolo::Submissao(
                     crate::formulario_web::ErroSubmissaoFormulario::FormularioAusenteNaTela,
-                )),
-                0,
+                ),
             ))
         })
         .collect::<Result<_, _>>()?;
@@ -95,65 +111,74 @@ fn buscar_com_oferta<A: AlvoDaPesquisa, V: EnvioDoControle>(
         total: oferta.total,
         esperada: oferta.faixa,
     };
-    let mut requisicoes = ContagemDeRequisicoes::default();
-    let resultado = (|| {
-        let (enviada, resultado) = enviar(sessao.cookie, envio, &mut requisicoes, submissao)?;
-        let html = match enviada {
-            RespostaDoEnvio::Html(html) => html,
-            RespostaDoEnvio::Redirecionamento(_) => {
-                return Err(ErroBuscaDeProcesso::Paginacao(
-                    ErroPaginacaoDaPesquisa::RedirecionamentoAoPaginarAPesquisa,
-                ));
-            }
-        };
-        super::super::selecoes::conferir_eco(&html, filtros)?;
-        if let Some(contato) = filtros.contato {
-            super::super::contato::conferir_eco(&html, contato)?;
+    let (enviada, resultado) = enviar(sessao.cookie, envio, requisicoes, submissao)?;
+    let html = match enviada {
+        RespostaDoEnvio::Html(html) => html,
+        RespostaDoEnvio::Redirecionamento(_) => {
+            return Err(ErroBuscaDeProcesso::Paginacao(
+                ErroPaginacaoDaPesquisa::RedirecionamentoAoPaginarAPesquisa,
+            ));
         }
-        conferir_protocolo_servido(&html, pedido.termo).map_err(ErroBuscaDeProcesso::Paginacao)?;
-        if let Some(esperados) = filtros.orgaos_resolvidos {
-            super::super::formulario_pesquisa::conferir_orgaos(&html, esperados)?;
-        }
-        let resposta = A::ler_pagina(&html, (pagina.esperada, pagina.numero))
-            .map_err(|erro| ErroBuscaDeProcesso::Pesquisa(ErroPesquisaProtocolo::Resposta(erro)))?;
-        let contagem = A::contagem(&resposta);
-        conferir_contagem(&pagina, contagem)?;
-        let pagina_seguinte =
-            proxima_pagina_oferecida(contagem, Some(&html), oferta.pagina_seguinte);
-        let oferta_paginacao = pagina_seguinte.and_then(|seguinte| {
-            oferta_paginacao(
-                A::EM,
-                &instalacao,
-                &resultado.url,
-                &resultado.mime,
-                &html,
-                &oferta.unidade,
-                pedido.termo,
-                oferta.pagina_seguinte,
-                seguinte,
-                contagem,
-                filtros,
-            )
-        });
-        let contato_avancado =
-            super::super::selecoes::contato_selecionado(&selecoes, filtros.avancados);
-        A::colher(&resposta, colheita, &resultado.url, pedido.termo);
-        Ok(BuscaRealizada {
-            unidade: oferta.unidade.clone(),
-            resposta,
-            proxima_pagina: pagina_seguinte,
-            contato_resolvido: oferta.contato_resolvido.clone(),
-            contato_avancado,
-            requisicoes: requisicoes.total_u8(),
-            trabalho: None,
-            oferta_paginacao,
-        })
-    })();
-    resultado.map_err(|erro| (erro, requisicoes.total_u8()))
+    };
+    super::super::selecoes::conferir_eco(&html, filtros)?;
+    if let Some(contato) = filtros.contato {
+        super::super::contato::conferir_eco(&html, contato)?;
+    }
+    conferir_protocolo_servido(&html, pedido.termo).map_err(ErroBuscaDeProcesso::Paginacao)?;
+    if let Some(esperados) = filtros.orgaos_resolvidos {
+        super::super::formulario_pesquisa::conferir_orgaos(&html, esperados)?;
+    }
+    let resposta = A::ler_pagina(&html, (pagina.esperada, pagina.numero))
+        .map_err(|erro| ErroBuscaDeProcesso::Pesquisa(ErroPesquisaProtocolo::Resposta(erro)))?;
+    let contagem = A::contagem(&resposta);
+    conferir_contagem(&pagina, contagem)?;
+    let pagina_seguinte = proxima_pagina_oferecida(contagem, Some(&html), oferta.pagina_seguinte);
+    let oferta_paginacao = match pagina_seguinte {
+        Some(seguinte) if exigir_proxima_oferta => oferta_paginacao_result(
+            A::EM,
+            &instalacao,
+            &resultado.url,
+            &resultado.mime,
+            &html,
+            &oferta.unidade,
+            pedido.termo,
+            oferta.pagina_seguinte,
+            seguinte,
+            contagem,
+            filtros,
+        )?,
+        Some(seguinte) => oferta_paginacao(
+            A::EM,
+            &instalacao,
+            &resultado.url,
+            &resultado.mime,
+            &html,
+            &oferta.unidade,
+            pedido.termo,
+            oferta.pagina_seguinte,
+            seguinte,
+            contagem,
+            filtros,
+        ),
+        None => None,
+    };
+    let contato_avancado =
+        super::super::selecoes::contato_selecionado(&selecoes, filtros.avancados);
+    A::colher(&resposta, colheita, &resultado.url, pedido.termo);
+    Ok(BuscaRealizada {
+        unidade: oferta.unidade.clone(),
+        resposta,
+        proxima_pagina: pagina_seguinte,
+        contato_resolvido: oferta.contato_resolvido.clone(),
+        contato_avancado,
+        requisicoes: requisicoes.total_u8(),
+        trabalho: None,
+        oferta_paginacao,
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(super) fn oferta_paginacao(
+pub(super) fn oferta_paginacao_result(
     em: super::super::regras_formulario::PesquisarEm,
     instalacao: &Instalacao,
     url: &str,
@@ -165,10 +190,15 @@ pub(super) fn oferta_paginacao(
     pagina_seguinte: u32,
     contagem: super::super::paginacao::Contagem,
     filtros: FiltrosDaPesquisa<'_>,
-) -> Option<OfertaDePaginacao> {
-    let pedido =
-        planejar_pagina_seguinte(contagem, html, pagina_emitida, pagina_seguinte).ok()??;
-    let codificacao = codificacao_da_tela(mime)?;
+) -> Result<Option<OfertaDePaginacao>, ErroBuscaDeProcesso> {
+    let Some(pedido) = planejar_pagina_seguinte(contagem, html, pagina_emitida, pagina_seguinte)
+        .map_err(ErroBuscaDeProcesso::Paginacao)?
+    else {
+        return Ok(None);
+    };
+    let Some(codificacao) = codificacao_da_tela(mime) else {
+        return Ok(None);
+    };
     let tela = TelaServida {
         url,
         html,
@@ -181,10 +211,11 @@ pub(super) fn oferta_paginacao(
         (unidade, termo),
         pedido.inicio,
         filtros,
-    )
-    .ok()?;
-    let submissao = submissao.guardada().ok()?;
-    Some(OfertaDePaginacao {
+    )?;
+    let submissao = submissao
+        .guardada()
+        .map_err(|erro| ErroBuscaDeProcesso::Pesquisa(ErroPesquisaProtocolo::Submissao(erro)))?;
+    Ok(Some(OfertaDePaginacao {
         pagina_emitida,
         pagina_seguinte,
         inicio: pedido.inicio,
@@ -201,7 +232,38 @@ pub(super) fn oferta_paginacao(
         contato_resolvido: filtros
             .contato
             .map(|c| (c.id.to_owned(), c.rotulo.to_owned())),
-    })
+    }))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn oferta_paginacao(
+    em: super::super::regras_formulario::PesquisarEm,
+    instalacao: &Instalacao,
+    url: &str,
+    mime: &str,
+    html: &crate::tela_html::HtmlServido,
+    unidade: &str,
+    termo: &str,
+    pagina_emitida: u32,
+    pagina_seguinte: u32,
+    contagem: super::super::paginacao::Contagem,
+    filtros: FiltrosDaPesquisa<'_>,
+) -> Option<OfertaDePaginacao> {
+    oferta_paginacao_result(
+        em,
+        instalacao,
+        url,
+        mime,
+        html,
+        unidade,
+        termo,
+        pagina_emitida,
+        pagina_seguinte,
+        contagem,
+        filtros,
+    )
+    .ok()
+    .flatten()
 }
 
 #[cfg(test)]
