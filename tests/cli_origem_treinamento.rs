@@ -607,3 +607,34 @@ fn bloco_incluir_processo_nao_recusa_por_origem_fora_do_treinamento() {
         "{args:?}: {erro}"
     );
 }
+
+#[test]
+fn escritas_promovidas_acompanhar_alterar_e_cancelar_reabertura_nao_recusam() {
+    for args in [
+        &[
+            "--json",
+            "processo",
+            "acompanhar",
+            NUP,
+            "--alterar",
+            "--observacao",
+            "Nova",
+            "--confirmar",
+        ][..],
+        &[
+            "--json",
+            "processo",
+            "cancelar-reabertura",
+            NUP,
+            "--confirmar",
+        ][..],
+    ] {
+        let saida = executar(args);
+        assert_eq!(saida.status.code(), Some(1), "{args:?}");
+        let erro = String::from_utf8_lossy(&saida.stderr);
+        assert!(
+            !erro.contains("OrigemForaDoTreinamento"),
+            "{args:?}: {erro}"
+        );
+    }
+}
