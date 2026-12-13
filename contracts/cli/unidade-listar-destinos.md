@@ -2,9 +2,9 @@
 type: CommandContract
 title: Consultar unidades de destino na lupa do SEI
 operation: unidade.listar_destinos
-command: ies unidade listar-destinos [--para envio|bloco] [--orgao NOME] [--sigla TEXTO] [--descricao TEXTO] [--pagina N]
+command: ies unidade listar-destinos [--para envio|bloco] [--orgao NOME] [--sigla TEXTO] [--descricao TEXTO] [--pagina N | --todas]
 effect: read
-implementation: partial
+implementation: full
 ---
 
 # Consultar unidades de destino na lupa do SEI
@@ -16,8 +16,12 @@ a lupa pelo cadastro de blocos de assinatura.
 
 Use `--orgao NOME` com um nome publicado na lupa. Use `--descricao`
 e `--sigla` para filtrar os respectivos campos. A primeira página
-é 1. A resposta JSON inclui a página, o total declarado, os órgãos
-oferecidos e os IDs dos itens como texto. Uma busca vazia retorna
+é 1. Com `--todas` (incompatível com `--pagina`), a CLI inicia na
+página 1 e percorre todas as páginas em sequência via POST de navegação,
+conferindo estabilidade de `total`/`paginas`, unicidade de IDs e contagem
+final igual ao `total`, omitindo a chave `pagina` no JSON. A resposta JSON
+inclui `total`, `paginas`, `orgaos`, `itens` (IDs como texto), `requisicoes`
+e `origem` (além de `pagina` quando sem `--todas`). Uma busca vazia retorna
 zero quando o SEI publica a mensagem de ausência de resultados.
 
 Sem o link no índice, a CLI abre quatro telas por GET. Com a oferta
@@ -31,6 +35,8 @@ snapshot integral do envio usado por consultas locais, execute
 
 A [cassette da UnB](../../cassettes/unb/unidade-listar-destinos-unb--fc00b97f5488.md)
 registra a consulta sem filtro, o filtro por sigla, o zero explícito
-e a abertura pelo bloco. O corpo do POST original não está na captura.
-A bancada confirma os filtros e a segunda página da lupa com
-dados sintéticos. Ensaio da CLI em treinamento `NOT_RUN`.
+e a abertura pelo bloco. A bancada confirma os filtros, a segunda página
+e `--todas` com dados sintéticos ([`lupa_go.rs`](../../tests/aies_grupo_envio_criar_cli/lupa_go.rs)).
+Validado ao vivo com `--para envio` e `--para bloco` (`--todas`) em `pen1..pen4`,
+`ufrj` e `go` (4 páginas, 171/172 unidades em `--sigla GER`); `unb` `NOT_RUN`
+([relatório 13/12/2026](../../docs/validacao-live/2026-12-13-avanco-busca-destinos-duplicar-prod.md)).

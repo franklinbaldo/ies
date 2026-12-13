@@ -2,13 +2,15 @@
 type: CommandContract
 title: Buscar processo pela pesquisa Web do SEI
 operation: processo.buscar
-command: ies processo buscar [TERMO] [--pagina N] [--tipo TIPO] [--descricao TEXTO] [--observacao TEXTO] [--interessado TEXTO] [--assunto TEXTO] [--de DD/MM/AAAA] [--ate DD/MM/AAAA] [--json]
+command: ies processo buscar [TERMO] [--pagina N | --todas] [--tipo TIPO] [--descricao TEXTO] [--observacao TEXTO] [--interessado TEXTO] [--assunto TEXTO] [--de DD/MM/AAAA] [--ate DD/MM/AAAA] [--json]
 effect: read
 implementation: partial
 source_commit: fffbc5abd07d44ccef79b3c0e6872e0bdc39c18b
 ---
 
 # Busca de processo pela pesquisa Web (Refs #58, #56)
+
+Para percorrer todas as páginas em uma chamada, consulte [--todas](processo-buscar-todas.md).
 
 ## Continuar uma pesquisa
 

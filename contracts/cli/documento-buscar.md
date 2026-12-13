@@ -315,3 +315,13 @@ do eco; não há requisições adicionais para publicar esses metadados.
 - `AtributoDoFiltroIlegivel`: atributo HTML do filtro inválido.
 - `valor_do_filtro_diferente_do_solicitado`: incompatibilidade na página seguinte (reservado à verificação de consistência).
 - `data_da_pesquisa_invalida` e `periodo_da_pesquisa_invertido`: falhas de uso antes da configuração.
+
+## Leitura completa (`--todas`)
+
+`ies documento buscar ... --todas` (incompatível com `--pagina` e
+`--continuar`) percorre todas as páginas sequencialmente preservando os
+filtros solicitados, conferindo estabilidade de `total_declarado` e
+continuidade da faixa, e devolve a lista completa com `faixa_observada`
+de `1` até `total_declarado`, omitindo `continuacao` e `proxima_pagina`.
+Consulte o detalhamento em [processo-buscar-todas.md](processo-buscar-todas.md).
+
