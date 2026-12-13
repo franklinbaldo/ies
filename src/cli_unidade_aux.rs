@@ -124,7 +124,9 @@ pub(crate) fn executar(cli: &Cli, acao: &UnidadeAcao) -> anyhow::Result<()> {
         UnidadeAcao::Retornos { mes } => {
             crate::unidade_retornos_cli::listar(unidade, cli.json, *mes)
         }
-        UnidadeAcao::Sobrestados => crate::unidade_sobrestados::listar(unidade, cli.json),
+        UnidadeAcao::Sobrestados { pagina } => {
+            crate::unidade_sobrestados::listar(unidade, cli.json, *pagina)
+        }
         UnidadeAcao::ListarGruposContatos => {
             crate::unidade_grupos_contatos::listar(unidade, cli.json)
         }

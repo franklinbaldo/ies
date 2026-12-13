@@ -6,12 +6,12 @@ description: Contrato inicial de ies bloco N e tabela de documentos e processos
 
 # ies bloco N
 
-`ies bloco N [--json]`, N decimal positivo, consulta o bloco de
-**assinatura, interno ou reunião**. O comando visita as listas publicadas
-pelo Controle. Pode dispensar o GET do Controle quando as três ofertas
+`ies bloco N [--tipo assinatura|interno|reuniao] [--json]`, N decimal positivo, consulta o bloco de
+**assinatura, interno ou reunião**. Sem `--tipo`, o comando visita todas as listas publicadas
+pelo Controle; com `--tipo`, consulta apenas a lista do tipo solicitado (reduzindo a leitura para **1 GET da lista tipada + 1 GET do detalhe**, ou +1 GET de Controle quando a oferta ainda não está no índice). Pode dispensar o GET do Controle quando as ofertas necessárias
 estão no índice da mesma sessão e unidade e as telas confirmam esse escopo.
 Resolve o número somente quando uma linha o identifica e
-as demais listas permitem excluir colisões: se aparecer em mais de um
+as demais listas consultadas permitem excluir colisões: se aparecer em mais de um
 tipo, ou se uma lista sem a linha estiver incompleta, a identidade não
 está comprovada e a CLI recusa (saída 1). A ação
 `rel_bloco_protocolo_listar` e `id_bloco=N` devem aparecer uma única vez
@@ -20,7 +20,7 @@ hexadecimal único, sem outro host, fragmento ou JS.
 
 Orçamento de leitura com identidade inequívoca: **1 GET de Controle +
 1 GET por lista tipada oferecida + 1 GET de detalhe, zero POST**.
-Com as três ofertas reaproveitadas, são **4 GETs**. A ausência numa página parcial não prova
+Com as três ofertas reaproveitadas, são **4 GETs** (ou **2 GETs** com `--tipo` e lista já indexada). A ausência numa página parcial não prova
 ausência do bloco em todo o acervo.
 O estado em `bloco.estado` provém da linha exata da lista que ofereceu o link,
 não é inferido a partir dos itens do detalhe. O detalhe apresenta

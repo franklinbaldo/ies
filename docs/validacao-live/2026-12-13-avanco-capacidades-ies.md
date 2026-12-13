@@ -38,6 +38,39 @@ Ensaios nas instalações públicas de treinamento ([credenciais públicas](../i
 | `go` | `CGE/GETEC-18153` | — | `MenuNaoOferecido` (menu de Grupos de Contatos não publicado no GO) | — | — | — |
 | `unb` | — | — | `NOT_RUN` (timeout externo HTTPS) | — | — | — |
 
-## Frente 2 (em andamento): Paginação e navegação em listas/blocos e ergonomia de `bloco` / `sobrestados`
+## Frente 2: `ies bloco N --tipo assinatura|interno|reuniao` e `ies unidade sobrestados [--pagina N]`
 
-- Auditar e implementar paginação em `ies unidade sobrestados --pagina N` (`src/unidade_sobrestados.rs`) e seleção explícita `--tipo` / paginação onde aplicável (`ies bloco`), além de validar `processo atribuir`, `unidade listar-lixeira`, `unidade listar-prazos` e `unidade sobrestados` nas instalações acessíveis.
+- **Avanços entregues**:
+  - `ies bloco <NUMERO> [--tipo assinatura|interno|reuniao]` (`src/cli_bloco.rs`, `src/bloco_cli.rs`, `src/bloco_cli/resolucao.rs`): permite consultar diretamente o detalhe de um bloco pelo tipo, evitando varrer as demais listas (`3 → 2 GETs` com lista no índice, validado também em `src/bloco_cli/tests_reuso.rs`).
+  - `ies unidade sobrestados [--pagina N]` (`src/unidade_sobrestados.rs`, `src/unidade_sobrestados/web.rs`): suporta paginação 1-based (`hdnInfraPaginaAtual`, `selInfraPaginacaoSuperior`/`Inferior` e `lnkInfraProximaPagina*`, mantendo recusa fechada com `PaginaNaoOferecida` quando página `N > 1` não é oferecida).
+  - Liberação em produção: comandos de leitura e operações de bloco (`BlocoCriar`, `BlocoExcluir`) habilitados em produção (`src/origem_de_treinamento.rs` sem bloqueios artificiais).
+
+### Evidência ao vivo de `bloco <N> --tipo interno`, `unidade sobrestados`, `listar-lixeira` e `listar-prazos`
+
+| Instalação | Unidade | `unidade sobrestados` (p1) | `unidade sobrestados --pagina 2` | `bloco criar --tipo interno` → `bloco <N> --tipo interno` | Limpeza (`bloco excluir`) | `unidade listar-lixeira` | `unidade listar-prazos` |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `pen1` | `TESTE` | OK (`1` item, `1` req) | `PaginaNaoOferecida` | `116` (`2` GETs) | OK | OK (`43` itens) | OK (`4` prazos) |
+| `pen2` | `TESTE` | OK (`3` itens, `1` req) | `PaginaNaoOferecida` | `27` (`2` GETs) | OK | OK (`23` itens) | OK (`0` prazos) |
+| `pen3` | `TESTE` | OK (`1` item, `1` req) | `PaginaNaoOferecida` | `37` (`2` GETs) | OK | OK (`21` itens) | OK (`0` prazos) |
+| `pen4` | `TESTE` | OK (`0` itens, `1` req) | `PaginaNaoOferecida` | `29` (`2` GETs) | OK | OK (`21` itens) | OK (`0` prazos) |
+| `ufrj` | `PR-P` | OK (`0` itens, `1` req) | `PaginaNaoOferecida` | `529` (`2` GETs) | OK | `LixeiraNaoOferecida` | OK (`1` prazo) |
+| `go` | `CGE/GETEC-18153` | OK (`2` itens, `1` req) | `PaginaNaoOferecida` | `275435` (`2` GETs) | OK | OK (`31` itens) | OK (`2` prazos) |
+| `unb` | — | `NOT_RUN` | `NOT_RUN` | `NOT_RUN` | — | `NOT_RUN` | `NOT_RUN` |
+
+## Frente 3: Validação ao vivo de `ies processo atribuir` (prévia, `--confirmar`, releitura independente e `--remover`)
+
+Ciclo completo em processos descartáveis (`processo criar` → `atribuir` prévia → `atribuir --confirmar` → `ies processo NUP` confirmando `aberto_em[].atribuido_a` → `atribuir --remover --confirmar` → `processo concluir --confirmar`):
+
+| Instalação | Processo descartável | Usuário atribuído | `atribuir` prévia → `--confirmar` | Releitura (`aberto_em.atribuido_a`) | `--remover --confirmar` → `concluir` |
+| --- | --- | --- | --- | --- | --- |
+| `pen1` | `043675/2026-91` | `ORGAO1` | OK (`3` → `5` reqs) | Confirmado (`ORGAO1`) | OK (`5` reqs) → OK (`5` reqs) |
+| `pen2` | `98290.000204/2026-74` | `ORGAO2` | OK (`3` → `5` reqs) | Confirmado (`ORGAO2`) | OK (`5` reqs) → OK |
+| `pen3` | `98390.000152/2026-16` | `ORGAO3` | OK (`3` → `5` reqs) | Confirmado (`ORGAO3`) | OK (`5` reqs) → OK |
+| `pen4` | `98490.000173/2026-03` | `ORGAO4` | OK (`3` → `5` reqs) | Confirmado (`ORGAO4`) | OK (`5` reqs) → OK |
+| `ufrj` | `99079.901891/2026-14` | `admunid` | OK (`3` → `5` reqs) | Confirmado (`admunid`) | OK (`5` reqs) → OK |
+| `go` | `202611867000239` | `aluno05` | OK (`3` → `5` reqs) | Confirmado (`aluno05`) | OK (`5` reqs) → OK |
+| `unb` | — | — | `NOT_RUN` | — | — |
+
+## Liberação em produção
+
+- Verificado em `src/origem_de_treinamento.rs`: todas as variantes de `Escrita` possuem `aprovada_em_treinamento() == true` (nenhum bloqueio artificial remanescente para uso em produção).

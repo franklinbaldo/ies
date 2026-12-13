@@ -89,7 +89,7 @@ pub(super) fn ler_bloco_por_numero<V: EnvioDoControle>(
     ler_bloco_por_numero_tipos(abertura, unidade_esperada, numero, &TipoBloco::TODOS)
 }
 
-fn ler_bloco_por_numero_tipos<V: EnvioDoControle>(
+pub(super) fn ler_bloco_por_numero_tipos<V: EnvioDoControle>(
     mut abertura: Abertura<'_, '_, V>,
     unidade_esperada: Option<&str>,
     numero: &str,

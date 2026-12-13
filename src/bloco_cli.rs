@@ -175,6 +175,7 @@ fn ler_tipado<V: EnvioDoControle>(
 fn executar_leitura(
     cli: &Cli,
     tipo: TipoBloco,
+    filtro_tipo: Option<TipoBloco>,
     numero: Option<&str>,
     pagina: Option<u32>,
 ) -> anyhow::Result<()> {
@@ -186,7 +187,16 @@ fn executar_leitura(
     let mut envio = EnvioHttps;
     let abertura = abertura::Abertura::nova(&sessao, &colheita, &mut envio);
     let valor = if let Some(numero) = numero {
-        let lido = resolucao::ler_bloco_por_numero(abertura, cli.unidade.as_deref(), numero)?;
+        let lido = if let Some(especifico) = filtro_tipo {
+            resolucao::ler_bloco_por_numero_tipos(
+                abertura,
+                cli.unidade.as_deref(),
+                numero,
+                &[especifico],
+            )?
+        } else {
+            resolucao::ler_bloco_por_numero(abertura, cli.unidade.as_deref(), numero)?
+        };
         let Leitura::Detalhe(mut detalhe) = lido.leitura else {
             return Err(FalhaLeitura::HtmlDeBlocosInvalido.into());
         };
@@ -345,7 +355,7 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
             }),
         ) => assinar::executar(cli, bloco, documentos, cargo.as_deref(), *confirmar),
         (None, Some(BlocoAcao::Listar { tipo, pagina })) => {
-            executar_leitura(cli, *tipo, None, *pagina)
+            executar_leitura(cli, *tipo, None, None, *pagina)
         }
         (
             None,
@@ -362,9 +372,13 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
             processo.as_deref(),
             *confirmar,
         ),
-        (Some(numero), None) => {
-            executar_leitura(cli, TipoBloco::Assinatura, Some(&numero.to_string()), None)
-        }
+        (Some(numero), None) => executar_leitura(
+            cli,
+            bloco.tipo.unwrap_or(TipoBloco::Assinatura),
+            bloco.tipo,
+            Some(&numero.to_string()),
+            None,
+        ),
         (None, None) => {
             crate::esquema_cli::show_noun_help("bloco");
             Ok(())
@@ -392,6 +406,9 @@ mod tests {
             .is_ok()
         );
         assert!(Cli::try_parse_from(["ies", "bloco", "2195"]).is_ok());
+        assert!(Cli::try_parse_from(["ies", "bloco", "2195", "--tipo", "interno"]).is_ok());
+        assert!(Cli::try_parse_from(["ies", "bloco", "2195", "--tipo", "reuniao"]).is_ok());
+        assert!(Cli::try_parse_from(["ies", "bloco", "--tipo", "interno"]).is_err());
         assert!(Cli::try_parse_from(["ies", "bloco", "listar", "--tipo", "desconhecido"]).is_err());
         assert!(Cli::try_parse_from(["ies", "bloco", "listar", "--pagina", "0"]).is_err());
     }
@@ -418,6 +435,7 @@ mod tests {
                     para,
                     confirmar,
                 }),
+            ..
         }) = cli.command
         else {
             panic!("subcomando alterar esperado");
@@ -457,6 +475,7 @@ mod tests {
                     confirmar: true,
                     ..
                 }),
+                ..
             })
         ));
     }

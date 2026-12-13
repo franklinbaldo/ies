@@ -81,6 +81,43 @@ fn resolve_o_mesmo_bloco_com_quatro_gets_quando_as_tres_listas_foram_colhidas() 
 }
 
 #[test]
+fn resolve_bloco_por_tipo_unico_sem_consultar_os_demais() {
+    let arquivos = Arquivos::criar_com_escopo(ESCOPO);
+    let indice = IndiceLocal::em(arquivos.pasta.join("indice").join("ies.sqlite3"));
+    let colheita = Colheita::das_referencias(&indice, &arquivos.sessao);
+    let mut fria = cenario(&arquivos);
+    let detalhe = fria.telas.pop_back().unwrap();
+    fria.telas.pop_back(); // reuniao
+    fria.telas.pop_back(); // interno
+    fria.telas.push_back(detalhe);
+    let antes = resolucao::ler_bloco_por_numero_tipos(
+        abertura::Abertura::nova(&arquivos.sessao, &colheita, &mut fria),
+        Some("PPI"),
+        "2195",
+        &[TipoBloco::Assinatura],
+    )
+    .unwrap();
+    assert_eq!(antes.requisicoes, 3);
+    assert!(fria.telas.is_empty());
+
+    let mut aquecida = cenario(&arquivos);
+    aquecida.telas.pop_front(); // controle
+    let detalhe = aquecida.telas.pop_back().unwrap();
+    aquecida.telas.pop_back(); // reuniao
+    aquecida.telas.pop_back(); // interno
+    aquecida.telas.push_back(detalhe);
+    let depois = resolucao::ler_bloco_por_numero_tipos(
+        abertura::Abertura::nova(&arquivos.sessao, &colheita, &mut aquecida),
+        Some("PPI"),
+        "2195",
+        &[TipoBloco::Assinatura],
+    )
+    .unwrap();
+    assert_eq!(depois.requisicoes, 2);
+    assert!(aquecida.telas.is_empty());
+}
+
+#[test]
 fn bloco_obter_preserva_listas_ja_conferidas_quando_reconsulta_controle() {
     for renovar_assinatura in [false, true] {
         let arquivos = Arquivos::criar_com_escopo(ESCOPO);

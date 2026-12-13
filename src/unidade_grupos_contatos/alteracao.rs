@@ -1,5 +1,9 @@
 //! Altera nome, descrição e contatos de um grupo publicado na unidade.
+#[cfg(test)]
+use super::consulta::ler_detalhes;
 use super::consulta::{Contato, Detalhes, campo, ler_contatos, limpo};
+#[cfg(test)]
+use super::criacao::contato;
 use super::exclusao::{abrir, id_lexical, reler_publicada};
 use super::oculto;
 use super::{ACAO, FORM, Grupo, linha_por_id, web};

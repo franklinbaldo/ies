@@ -4,8 +4,11 @@ use clap::{Args, Subcommand};
 
 #[derive(Debug, Args)]
 pub(crate) struct Bloco {
-    /// Número de bloco de assinatura a detalhar; sem número, usar listar
+    /// Número de bloco a detalhar; sem número, usar listar
     pub(crate) numero: Option<u64>,
+    /// Tipo do bloco ao detalhar por número (assinatura, interno ou reuniao)
+    #[arg(long, value_enum, requires = "numero")]
+    pub(crate) tipo: Option<bloco::TipoBloco>,
     #[command(subcommand)]
     pub(crate) acao: Option<BlocoAcao>,
 }

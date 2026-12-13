@@ -8,7 +8,7 @@ description: Contratos da CLI para consultar e operar blocos de assinatura, inte
 
 Parte do [contrato da CLI](../cli.md).
 
-- `ies bloco listar [--tipo assinatura|interno|reuniao]` e `ies bloco N`
+- `ies bloco listar [--tipo assinatura|interno|reuniao]` e `ies bloco N [--tipo assinatura|interno|reuniao]`
   (leitura Web por menu observado; contratos
   [listar](bloco-listar.md) e [obter](bloco-obter.md); #256).
 - `ies bloco criar [--tipo assinatura|interno|reuniao] --descricao TEXTO [--confirmar]`

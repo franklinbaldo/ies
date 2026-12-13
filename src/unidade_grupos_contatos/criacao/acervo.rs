@@ -108,7 +108,7 @@ fn replay_grupo_contato_criar_original() {
         let cadastro = Cadastro {
             nome: "Revisão & Jurídico".into(),
             descricao: "Descrição de ensaio".into(),
-            contato: "Contato sintético".into(),
+            contatos: vec!["Contato sintético".into()],
             confirmar: false,
         };
         let s = derivar(
@@ -116,10 +116,10 @@ fn replay_grupo_contato_criar_original() {
             &tela,
             &unidade,
             &cadastro,
-            &Contato {
+            &[Contato {
                 id: "007".into(),
                 nome: "Contato sintético".into(),
-            },
+            }],
         )
         .expect("corpo candidato derivado dos controles");
         assert!(s.url() == url(post), "action do cadastro e POST gravado");
@@ -131,10 +131,10 @@ fn replay_grupo_contato_criar_original() {
             &Cadastro {
                 nome: observado.nome,
                 descricao: observado.descricao,
-                contato: membro.nome.clone(),
+                contatos: vec![membro.nome.clone()],
                 confirmar: false,
             },
-            &escolhido,
+            &[escolhido],
         )
         .expect("consulta confirma a descrição e o contato");
         assert!(ajax.interacao["request"].get("body_base64").is_none());
