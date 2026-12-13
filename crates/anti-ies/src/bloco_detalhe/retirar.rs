@@ -5,8 +5,8 @@ use super::escopo_documental::{
 use crate::processo_envio::{campo_unico, decodificar_formulario, pares};
 use crate::protocolo_sintetico::INFRA_HASH;
 use crate::{Estado, Resposta, escapar};
-use iesei::bloco_detalhe::{self, retirar_documento_na_transacao};
-use iesei::blocos::Tipo;
+use iesei::bloco_detalhe::{self, retirar_documento_na_transacao, retirar_processo_na_transacao};
+use iesei::blocos::{self, Tipo};
 use iesei::instalacao::Instalacao;
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 use std::fmt::Write as _;
@@ -92,6 +92,13 @@ pub(super) fn link(bloco: &str, id: &str, numero: &str) -> String {
     )
 }
 
+pub(super) fn link_processo(bloco: &str, id: &str, nup: &str) -> String {
+    let nup = escapar(nup);
+    format!(
+        r##"<a href="#ID-{id}-{bloco}" onclick="acaoExcluir('{id}-{bloco}','{nup}','P');"><img title="Retirar Processo/Documento do Bloco" alt="Retirar Processo/Documento do Bloco"></a>"##
+    )
+}
+
 pub(super) fn checkbox(bloco: &str, id: &str, posicao: usize) -> String {
     format!("<input type='checkbox' name='chkInfraItem{posicao}' value='{id}-{bloco}'>")
 }
@@ -149,42 +156,76 @@ pub(crate) fn responder(
     let Ok(tx) = Transaction::new_unchecked(banco, TransactionBehavior::Immediate) else {
         return Resposta::nova(dados);
     };
+    let mut tipo_encontrado = None;
+    for tipo in [Tipo::Assinatura, Tipo::Interno, Tipo::Reuniao] {
+        let Ok(Some(pagina)) = blocos::ler(&tx, instalacao, cenario, tipo) else {
+            continue;
+        };
+        if pagina.linhas.iter().any(|linha| linha.numero == bloco)
+            && tipo_encontrado.replace(tipo).is_some()
+        {
+            return Resposta::nova(dados);
+        }
+    }
+    let Some(tipo) = tipo_encontrado else {
+        return Resposta::nova(Estado::AcessoNegado);
+    };
     let escopo = Escopo {
         banco: &tx,
         instalacao,
         cenario,
         bloco,
     };
-    if escopo.gerado_na_geradora().is_none() {
+    let autorizado = if tipo == Tipo::Assinatura {
+        escopo.gerado_na_geradora().is_some()
+    } else {
+        escopo.processo_gerado_na_geradora(tipo).is_some()
+    };
+    if !autorizado {
         return Resposta::nova(Estado::AcessoNegado);
     }
-    let Ok(Some(detalhe)) = bloco_detalhe::ler(&tx, instalacao, cenario, Tipo::Assinatura, bloco)
-    else {
+    let Ok(Some(detalhe)) = bloco_detalhe::ler(&tx, instalacao, cenario, tipo, bloco) else {
         return Resposta::nova(dados);
     };
-    if !detalhe_integral(&detalhe) {
+    if detalhe.total != detalhe.itens.len() {
         return Resposta::nova(dados);
     }
-    let Some(ids) = escopo
-        .ids_das_linhas(&detalhe)
-        .into_iter()
-        .collect::<Option<Vec<_>>>()
-    else {
+    let ids = if tipo == Tipo::Assinatura {
+        if !detalhe_integral(&detalhe) {
+            return Resposta::nova(dados);
+        }
+        escopo.ids_das_linhas(&detalhe)
+    } else {
+        escopo.ids_dos_processos(&detalhe)
+    };
+    let Some(ids) = ids.into_iter().collect::<Option<Vec<_>>>() else {
         return Resposta::nova(dados);
     };
     let Some(id) = alvo_da_submissao(bloco, &ids, corpo) else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
-    let Some(numero_sei) = escopo
-        .alvo(&detalhe, id)
-        .and_then(|item| item.documento.as_deref())
-    else {
-        return Resposta::nova(dados);
-    };
-    if retirar_documento_na_transacao(&tx, instalacao, cenario, bloco, numero_sei).is_err()
-        || tx.commit().is_err()
-    {
-        return Resposta::nova(dados);
+    if tipo == Tipo::Assinatura {
+        let Some(numero_sei) = escopo
+            .alvo(&detalhe, id)
+            .and_then(|item| item.documento.as_deref())
+        else {
+            return Resposta::nova(dados);
+        };
+        if retirar_documento_na_transacao(&tx, instalacao, cenario, bloco, numero_sei).is_err()
+            || tx.commit().is_err()
+        {
+            return Resposta::nova(dados);
+        }
+    } else {
+        let Some(item) = escopo.alvo_processual(&detalhe, id) else {
+            return Resposta::nova(dados);
+        };
+        if retirar_processo_na_transacao(&tx, instalacao, cenario, tipo, bloco, &item.processo)
+            .is_err()
+            || tx.commit().is_err()
+        {
+            return Resposta::nova(dados);
+        }
     }
     Resposta::redirecionar(url(bloco, LISTA, ACAO))
 }

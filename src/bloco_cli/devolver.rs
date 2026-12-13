@@ -113,11 +113,16 @@ fn projetar(
 fn executar_via<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     unidade_esperada: Option<&str>,
+    tipo: TipoBloco,
     numero: &str,
     confirmar: bool,
     colheita: &Colheita<'_>,
     envio: &mut V,
 ) -> anyhow::Result<Previa> {
+    anyhow::ensure!(
+        matches!(tipo, TipoBloco::Assinatura | TipoBloco::Reuniao),
+        "TipoDeBlocoInadequado"
+    );
     if confirmar {
         crate::origem_de_treinamento::exigir(
             crate::origem_de_treinamento::Escrita::BlocoDevolver,
@@ -125,7 +130,6 @@ fn executar_via<V: EnvioDoControle>(
         )?;
     }
     let esperada = unidade_esperada.map(|v| v.split_whitespace().collect::<Vec<_>>().join(" "));
-    let tipo = TipoBloco::Assinatura;
     let mut abertura = Abertura::nova(sessao, colheita, envio);
     let (unidade, aberta) = if let Some(guardada) = abertura.guardada(tipo, esperada.as_deref())? {
         guardada
@@ -137,14 +141,18 @@ fn executar_via<V: EnvioDoControle>(
     };
     let super::abertura::ListaAberta { tela, lista, .. } = aberta;
     let sintetico = super::acao_inline::sintetico(&tela.instalacao);
+    if sintetico {
+        anyhow::ensure!(tipo == TipoBloco::Assinatura, "TipoDeBlocoInadequado");
+    }
     let (bloco, destino) = projetar(&tela.html, &lista, &tela.instalacao, &tela.url, numero)?;
     if confirmar {
         let cookie = sessao.cookie().valor()?;
-        super::destinos::confirmacao::ler_detalhe(
+        super::destinos::confirmacao::ler_detalhe_tipado(
             &tela.instalacao,
             &tela.url,
             &lista,
             numero,
+            tipo,
             cookie,
             envio,
         )?;
@@ -189,6 +197,7 @@ fn executar_via<V: EnvioDoControle>(
                 Abertura::nova(sessao, colheita, envio),
                 &tela.instalacao,
                 &unidade,
+                tipo,
                 lista.lista,
                 numero,
                 submissao,
@@ -202,7 +211,12 @@ fn executar_via<V: EnvioDoControle>(
     })
 }
 
-pub(super) fn executar(cli: &Cli, numero: &str, confirmar: bool) -> anyhow::Result<()> {
+pub(super) fn executar(
+    cli: &Cli,
+    tipo: TipoBloco,
+    numero: &str,
+    confirmar: bool,
+) -> anyhow::Result<()> {
     let arquivos = configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
@@ -211,6 +225,7 @@ pub(super) fn executar(cli: &Cli, numero: &str, confirmar: bool) -> anyhow::Resu
     let previa = executar_via(
         &sessao,
         cli.unidade.as_deref(),
+        tipo,
         numero,
         confirmar,
         &colheita,
@@ -312,3 +327,6 @@ mod testes {
         ));
     }
 }
+
+#[cfg(test)]
+mod tests;

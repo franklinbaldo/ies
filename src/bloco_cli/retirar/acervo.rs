@@ -57,8 +57,15 @@ fn replay_retirada_singular_de_documento_no_bloco_unb() {
         panic!("um documento antes da retirada")
     };
     let documento = alvo.documento.as_deref().expect("número do documento");
-    let oferta = ler_oferta(&instalacao, &tela, bloco, documento, 0, 1)
-        .expect("retirada publicada na linha");
+    let oferta = ler_oferta(
+        &instalacao,
+        &tela,
+        bloco,
+        super::documentos::AlvoDoBloco::Documento(documento),
+        0,
+        1,
+    )
+    .expect("retirada publicada na linha");
 
     let post = passo(139);
     assert_eq!(

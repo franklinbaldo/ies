@@ -6,6 +6,7 @@ use super::{
     cadastro::{CadastroConfirmacao, ErroCadastro, UnidadeAtual},
 };
 use crate::acao_do_sei::AcaoDoSei;
+use crate::bloco::TipoBloco;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
@@ -14,24 +15,26 @@ use crate::formulario_web::{
 };
 use crate::instalacao::Instalacao;
 
-const ALTERAR: OperacaoDeFormulario = OperacaoDeFormulario {
-    acao: AcaoDoSei::BlocoAssinaturaAlterar,
-    formulario: "frmBlocoCadastro",
-    envio: EnvioDoFormulario::BotaoDeEnvio("sbmAlterarBloco"),
-    campos_ocultos_exigidos: &["hdnIdBloco", "hdnIdUnidade", "hdnUnidades"],
-    campos_ocultos_reescritos: &["hdnIdUnidade", "hdnUnidades"],
-    campos_usuario: &[
-        "txtUnidade",
-        "txtDescricao",
-        "txaDescricao",
-        "selGrupoBloco",
-    ],
-    resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
-    unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
-    efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
-        o_que: EstadoDoProcesso::DestinoAcrescentadoAoBloco,
-    },
-};
+const fn operacao(acao: AcaoDoSei) -> OperacaoDeFormulario {
+    OperacaoDeFormulario {
+        acao,
+        formulario: "frmBlocoCadastro",
+        envio: EnvioDoFormulario::BotaoDeEnvio("sbmAlterarBloco"),
+        campos_ocultos_exigidos: &["hdnIdBloco", "hdnIdUnidade", "hdnUnidades"],
+        campos_ocultos_reescritos: &["hdnIdUnidade", "hdnUnidades"],
+        campos_usuario: &[
+            "txtUnidade",
+            "txtDescricao",
+            "txaDescricao",
+            "selGrupoBloco",
+        ],
+        resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
+        unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
+        efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
+            o_que: EstadoDoProcesso::DestinoAcrescentadoAoBloco,
+        },
+    }
+}
 
 fn crlf(texto: &str) -> String {
     texto
@@ -40,31 +43,41 @@ fn crlf(texto: &str) -> String {
         .replace('\n', "\r\n")
 }
 
-/// Apenas no ramo de confirmação, após o gate de origem sintética e
-/// leitura do detalhe completo. Estado e tela vêm da MESMA resposta GET.
-/// O no-op já associado não chama esta função nem realiza POST.
+/// Apenas no ramo de confirmação, após o gate e leitura do detalhe completo.
+/// Estado e tela vêm da MESMA resposta GET. No-op sem mudança não chama POST.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn derivar(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
     unidade: &str,
+    tipo: TipoBloco,
     numero: &str,
     estado: &CadastroConfirmacao,
-    novo: &UnidadeAtual,
+    novo: Option<&UnidadeAtual>,
+    nova_descricao: Option<&str>,
 ) -> Result<SubmissaoDerivada, ErroDestino> {
-    let destinos = estado.destinos.iter().chain(std::iter::once(novo));
+    let destino_ja_presente = novo
+        .as_ref()
+        .is_some_and(|item| estado.destinos.iter().any(|d| d.id == item.id));
+    if destino_ja_presente {
+        return Err(ErroCadastro::Opcao.into());
+    }
+    let extra = novo.filter(|_| !destino_ja_presente);
+    let destinos = estado.destinos.iter().chain(extra);
     if destinos.clone().any(|d| {
         d.id.is_empty()
             || d.nome.is_empty()
             || d.id.contains(['¥', '±'])
             || d.nome.contains(['¥', '±'])
-    }) || estado.destinos.iter().any(|d| d.id == novo.id)
-    {
+    }) {
         return Err(ErroCadastro::Opcao.into());
     }
     let unidades = valor_da_lupa(destinos.map(|d| (d.id.as_str(), d.nome.as_str())));
-    let descricao = crlf(&estado.descricao);
+    let descricao = crlf(nova_descricao.unwrap_or(&estado.descricao));
+    let acao = tipo.acao_alterar();
+    let op = operacao(acao);
     let submissao = derivar_submissao(
-        &ALTERAR,
+        &op,
         instalacao,
         tela,
         Some(unidade),
@@ -87,9 +100,7 @@ pub(super) fn derivar(
         Ok(id) => id == numero,
         Err(_) => consulta.valores("id_bloco").next().is_none(),
     };
-    if !id_no_action
-        || consulta.acao_de_origem() != Ok(AcaoDoSei::BlocoAssinaturaAlterar.como_na_url())
-    {
+    if !id_no_action || consulta.acao_de_origem() != Ok(acao.como_na_url()) {
         return Err(ErroCadastro::Identidade.into());
     }
     let campos_enviados: Vec<&str> = submissao

@@ -65,15 +65,41 @@ fn tabela(d: &Detalhe, ids: &[Option<String>], formulario_retirada: bool) -> Str
             saida.push_str("</tr>");
         }
     } else {
-        saida.push_str("<tr><th></th><th>Processo</th><th>Anotações</th></tr>");
-        for i in &d.itens {
+        saida.push_str("<tr><th></th><th>Processo</th><th>Anotações</th>");
+        if tem_oferta {
+            saida.push_str("<th>Ações</th>");
+        }
+        saida.push_str("</tr>");
+        for (posicao, i) in d.itens.iter().enumerate() {
+            let id = ids.get(posicao).and_then(Option::as_deref);
+            let checkbox = match (formulario_retirada, id) {
+                (true, Some(id)) => retirar::checkbox(&d.numero, id, posicao),
+                _ => "<input type='checkbox'>".into(),
+            };
+            let celula_processo = match id {
+                Some(id) => format!(
+                    "<a href='controlador.php?acao=procedimento_trabalhar&amp;id_procedimento={id}'>{}</a>",
+                    escapar(&i.processo)
+                ),
+                None => escapar(&i.processo),
+            };
             write!(
                 saida,
-                "<tr><td><input type='checkbox'></td><td>{}</td><td>{}</td></tr>",
-                escapar(&i.processo),
+                "<tr><td>{checkbox}</td><td>{celula_processo}</td><td>{}</td>",
                 escapar(&i.anotacoes),
             )
             .expect("escrever em String");
+            if tem_oferta {
+                saida.push_str("<td>");
+                if let Some(id) = id {
+                    saida.push_str(&anotar::link(&d.numero, id));
+                    if formulario_retirada {
+                        saida.push_str(&retirar::link_processo(&d.numero, id, &i.processo));
+                    }
+                }
+                saida.push_str("</td>");
+            }
+            saida.push_str("</tr>");
         }
     }
     saida.push_str("</table>");
@@ -149,14 +175,25 @@ pub(crate) fn responder(
                 cenario,
                 bloco: numero,
             };
-            let unidade = escopo_documental::detalhe_integral(&detalhe)
-                .then(|| escopo.gerado_na_geradora())
-                .flatten();
-            let Some(unidade) = unidade else {
-                return Resposta::html(html(&detalhe, None, &[]));
-            };
-            let ids = escopo.ids_das_linhas(&detalhe);
-            Resposta::html(html(&detalhe, Some(&unidade), &ids))
+            if detalhe.tipo == Tipo::Assinatura {
+                let unidade = escopo_documental::detalhe_integral(&detalhe)
+                    .then(|| escopo.gerado_na_geradora())
+                    .flatten();
+                let Some(unidade) = unidade else {
+                    return Resposta::html(html(&detalhe, None, &[]));
+                };
+                let ids = escopo.ids_das_linhas(&detalhe);
+                Resposta::html(html(&detalhe, Some(&unidade), &ids))
+            } else {
+                let unidade = (detalhe.total == detalhe.itens.len())
+                    .then(|| escopo.processo_gerado_na_geradora(tipo))
+                    .flatten();
+                let Some(unidade) = unidade else {
+                    return Resposta::html(html(&detalhe, None, &[]));
+                };
+                let ids = escopo.ids_dos_processos(&detalhe);
+                Resposta::html(html(&detalhe, Some(&unidade), &ids))
+            }
         }
         _ => Resposta::nova(Estado::DadosInsuficientes),
     }

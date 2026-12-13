@@ -112,6 +112,110 @@ pub fn retirar_documento_na_transacao(
     Ok(())
 }
 
+/// Retira a associação do processo em bloco interno ou de reunião.
+///
+/// # Errors
+/// Recusa tipo inadequado, alvo ausente/ambíguo, estado diferente, detalhe parcial ou falha SQLite.
+pub fn retirar_processo(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    tipo: Tipo,
+    numero: &str,
+    processo: &str,
+) -> rusqlite::Result<()> {
+    let tx = Transaction::new_unchecked(banco, TransactionBehavior::Immediate)?;
+    retirar_processo_na_transacao(&tx, instalacao, cenario, tipo, numero, processo)?;
+    tx.commit()
+}
+
+/// Retira a associação processual na transação do chamador.
+///
+/// # Errors
+/// Recusa tipo inadequado, alvo ausente/ambíguo, estado diferente, detalhe parcial ou falha SQLite.
+pub fn retirar_processo_na_transacao(
+    tx: &Transaction<'_>,
+    instalacao: &Instalacao,
+    cenario: &str,
+    tipo: Tipo,
+    numero: &str,
+    processo: &str,
+) -> rusqlite::Result<()> {
+    if !matches!(tipo, Tipo::Interno | Tipo::Reuniao) || processo.is_empty() {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    let origem = instalacao.url_base();
+    let (linhas, gerados): (i64, i64) = tx.query_row(
+        "SELECT count(*), count(CASE WHEN tipo=?4 AND estado='Gerado' THEN 1 END)
+         FROM sim_bloco_linha WHERE origem=?1 AND cenario=?2 AND numero=?3",
+        params![origem, cenario, numero, tipo.nome()],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    if (linhas, gerados) != (1, 1) {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    let detalhe =
+        ler(tx, instalacao, cenario, tipo, numero)?.ok_or(rusqlite::Error::InvalidQuery)?;
+    if detalhe.total != detalhe.itens.len() {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    let alvos: Vec<_> = detalhe
+        .itens
+        .iter()
+        .enumerate()
+        .filter(|(_, item)| item.processo == processo)
+        .map(|(pos, _)| pos)
+        .collect();
+    let [posicao] = alvos.as_slice() else {
+        return Err(rusqlite::Error::InvalidQuery);
+    };
+    let total = i64::try_from(detalhe.total).map_err(|_| rusqlite::Error::InvalidQuery)?;
+    let posicao = i64::try_from(*posicao).map_err(|_| rusqlite::Error::InvalidQuery)?;
+    let posicoes = {
+        let mut stmt = tx.prepare(
+            "SELECT posicao FROM sim_bloco_item
+             WHERE origem=?1 AND cenario=?2 AND tipo=?3 AND numero=?4 ORDER BY posicao",
+        )?;
+        let rows = stmt.query_map(params![origem, cenario, tipo.nome(), numero], |r| {
+            r.get::<_, i64>(0)
+        })?;
+        rows.collect::<rusqlite::Result<Vec<_>>>()?
+    };
+    if !posicoes.iter().copied().eq(0..total) {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    if tx.execute(
+        "DELETE FROM sim_bloco_item WHERE origem=?1 AND cenario=?2 AND tipo=?3
+         AND numero=?4 AND posicao=?5 AND processo=?6",
+        params![origem, cenario, tipo.nome(), numero, posicao, processo],
+    )? != 1
+    {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    for antiga in (posicao + 1)..total {
+        if tx.execute(
+            "UPDATE sim_bloco_item SET posicao=?6
+             WHERE origem=?1 AND cenario=?2 AND tipo=?3 AND numero=?4 AND posicao=?5",
+            params![origem, cenario, tipo.nome(), numero, antiga, antiga - 1],
+        )? != 1
+        {
+            return Err(rusqlite::Error::InvalidQuery);
+        }
+    }
+    let novo = total - 1;
+    let inicio = (novo > 0).then_some(1_i64);
+    let fim = (novo > 0).then_some(novo);
+    if tx.execute(
+        "UPDATE sim_bloco_detalhe SET total=?5,inicio=?6,fim=?7
+         WHERE origem=?1 AND cenario=?2 AND tipo=?3 AND numero=?4",
+        params![origem, cenario, tipo.nome(), numero, novo, inicio, fim],
+    )? != 1
+    {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -331,5 +435,54 @@ mod tests {
         esperado.total = 2;
         esperado.faixa = Some((1, 2));
         assert_eq!(detalhe(), esperado);
+    }
+
+    #[test]
+    fn retirar_processo_em_interno_e_reuniao() {
+        let (mut db, origem) = banco();
+        for (tipo, numero) in [(Tipo::Interno, "20"), (Tipo::Reuniao, "21")] {
+            blocos::guardar(
+                &mut db,
+                &origem,
+                "a",
+                &Pagina {
+                    tipo,
+                    total: 1,
+                    faixa: Some((1, 1)),
+                    linhas: vec![Linha {
+                        numero: numero.into(),
+                        estado: "Gerado".into(),
+                        descricao: String::new(),
+                    }],
+                },
+            )
+            .unwrap();
+            guardar(
+                &mut db,
+                &origem,
+                "a",
+                &Detalhe {
+                    numero: numero.into(),
+                    tipo,
+                    total: 2,
+                    faixa: Some((1, 2)),
+                    itens: ["99999.000001/2026-01", "99999.000002/2026-01"]
+                        .map(|processo| Item {
+                            processo: processo.into(),
+                            documento: None,
+                            tipo: None,
+                            anotacoes: String::new(),
+                        })
+                        .to_vec(),
+                },
+            )
+            .unwrap();
+            retirar_processo(&db, &origem, "a", tipo, numero, "99999.000001/2026-01").unwrap();
+            let lido = ler(&db, &origem, "a", tipo, numero).unwrap().unwrap();
+            assert_eq!(lido.total, 1);
+            assert_eq!(lido.itens.len(), 1);
+            assert_eq!(lido.itens[0].processo, "99999.000002/2026-01");
+        }
+        assert!(retirar_processo(&db, &origem, "a", Tipo::Assinatura, "1", "p").is_err());
     }
 }

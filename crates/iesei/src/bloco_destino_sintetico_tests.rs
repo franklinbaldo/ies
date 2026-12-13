@@ -266,3 +266,32 @@ fn formulario_anterior_a_mudanca_de_estado_nao_acrescenta_destino() {
         Some(anterior)
     );
 }
+
+#[test]
+fn alterar_descricao_com_ou_sem_novo_destino() {
+    let (db, origem) = banco();
+    let mut pedido = ler(&db, &origem, "teste", NUMERO).unwrap().unwrap();
+    pedido.descricao = "  Nova descrição\r\nLinha 2  ".into();
+    assert_eq!(
+        confirmar_alteracao(&db, &origem, "teste", NUMERO, &pedido, None).unwrap(),
+        Confirmacao::Acrescentado
+    );
+    let apos = ler(&db, &origem, "teste", NUMERO).unwrap().unwrap();
+    assert_eq!(apos.descricao, "  Nova descrição\nLinha 2  ");
+    assert_eq!(apos.destinos, pedido.destinos);
+    assert_eq!(
+        confirmar_alteracao(&db, &origem, "teste", NUMERO, &apos, None).unwrap(),
+        Confirmacao::FormularioObsoleto
+    );
+    let novo = destino("7", "Destino A");
+    let mut com_destino = apos.clone();
+    com_destino.descricao = "Final".into();
+    com_destino.destinos.push(novo.clone());
+    assert_eq!(
+        confirmar_alteracao(&db, &origem, "teste", NUMERO, &com_destino, Some(&novo)).unwrap(),
+        Confirmacao::Acrescentado
+    );
+    let final_lido = ler(&db, &origem, "teste", NUMERO).unwrap().unwrap();
+    assert_eq!(final_lido.descricao, "Final");
+    assert_eq!(final_lido.destinos.last(), Some(&novo));
+}

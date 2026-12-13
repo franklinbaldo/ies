@@ -140,45 +140,84 @@ pub(crate) fn responder(
     let Ok(tx) = Transaction::new_unchecked(banco, comportamento) else {
         return Resposta::nova(dados);
     };
+    let mut tipo_encontrado = None;
+    for tipo in [Tipo::Assinatura, Tipo::Interno, Tipo::Reuniao] {
+        let Ok(Some(pagina)) = iesei::blocos::ler(&tx, instalacao, cenario, tipo) else {
+            continue;
+        };
+        if pagina.linhas.iter().any(|linha| linha.numero == bloco)
+            && tipo_encontrado.replace(tipo).is_some()
+        {
+            return Resposta::nova(dados);
+        }
+    }
+    let Some(tipo) = tipo_encontrado else {
+        return Resposta::nova(Estado::AcessoNegado);
+    };
     let escopo = Escopo {
         banco: &tx,
         instalacao,
         cenario,
         bloco,
     };
-    if escopo.gerado_na_geradora().is_none() {
+    let autorizado = if tipo == Tipo::Assinatura {
+        escopo.gerado_na_geradora().is_some()
+    } else {
+        escopo.processo_gerado_na_geradora(tipo).is_some()
+    };
+    if !autorizado {
         return Resposta::nova(Estado::AcessoNegado);
     }
-    let Ok(Some(detalhe)) = bloco_detalhe::ler(&tx, instalacao, cenario, Tipo::Assinatura, bloco)
-    else {
+    let Ok(Some(detalhe)) = bloco_detalhe::ler(&tx, instalacao, cenario, tipo, bloco) else {
         return Resposta::nova(dados);
     };
-    if !detalhe_integral(&detalhe) {
+    if detalhe.total != detalhe.itens.len() {
         return Resposta::nova(dados);
     }
-    let Some(item) = escopo.alvo(&detalhe, documento) else {
-        return Resposta::nova(dados);
+    let anterior = if tipo == Tipo::Assinatura {
+        if !detalhe_integral(&detalhe) {
+            return Resposta::nova(dados);
+        }
+        let Some(item) = escopo.alvo(&detalhe, documento) else {
+            return Resposta::nova(dados);
+        };
+        let Some(numero_sei) = item.documento.as_deref() else {
+            return Resposta::nova(dados);
+        };
+        if let Some(novo) = &texto
+            && bloco_detalhe::anotar_documento_na_transacao(
+                &tx, instalacao, cenario, bloco, numero_sei, novo,
+            )
+            .is_err()
+        {
+            return Resposta::nova(dados);
+        }
+        item.anotacoes.as_str()
+    } else {
+        let Some(item) = escopo.alvo_processual(&detalhe, documento) else {
+            return Resposta::nova(dados);
+        };
+        if let Some(novo) = &texto
+            && bloco_detalhe::anotar_processo_na_transacao(
+                &tx,
+                instalacao,
+                cenario,
+                tipo,
+                bloco,
+                &item.processo,
+                novo,
+            )
+            .is_err()
+        {
+            return Resposta::nova(dados);
+        }
+        item.anotacoes.as_str()
     };
-    let Some(numero_sei) = item.documento.as_deref() else {
-        return Resposta::nova(dados);
-    };
-    if let Some(novo) = &texto
-        && bloco_detalhe::anotar_documento_na_transacao(
-            &tx, instalacao, cenario, bloco, numero_sei, novo,
-        )
-        .is_err()
-    {
-        return Resposta::nova(dados);
-    }
+    let anotacao = texto.as_deref().unwrap_or(anterior).to_owned();
     if tx.commit().is_err() {
         return Resposta::nova(dados);
     }
-    pagina(
-        bloco,
-        documento,
-        texto.as_deref().unwrap_or(&item.anotacoes),
-        post,
-    )
+    pagina(bloco, documento, &anotacao, post)
 }
 
 #[cfg(test)]

@@ -141,30 +141,26 @@ fn campos_post(corpo: &str) -> Option<[String; 7]> {
 fn pedido_post(corpo: &str, numero: &str) -> Option<Cadastro> {
     use iesei::bloco_destino_sintetico::Destino;
     let [id, txt, hdn, descricao, grupo, unidades, botao] = campos_post(corpo)?;
-    if id != numero
-        || !txt.is_empty()
-        || !hdn.is_empty()
-        || botao != "Salvar"
-        || grupo.is_empty()
-        || unidades.is_empty()
-    {
+    if id != numero || !txt.is_empty() || !hdn.is_empty() || botao != "Salvar" || grupo.is_empty() {
         return None;
     }
     let mut destinos = Vec::new();
-    for item in unidades.split('¥') {
-        let (id, nome) = item.split_once('±')?;
-        if id.is_empty()
-            || !id.bytes().all(|b| b.is_ascii_digit())
-            || nome.is_empty()
-            || nome.contains('±')
-            || destinos.iter().any(|d: &Destino| d.id == id)
-        {
-            return None;
+    if !unidades.is_empty() {
+        for item in unidades.split('¥') {
+            let (id, nome) = item.split_once('±')?;
+            if id.is_empty()
+                || !id.bytes().all(|b| b.is_ascii_digit())
+                || nome.is_empty()
+                || nome.contains('±')
+                || destinos.iter().any(|d: &Destino| d.id == id)
+            {
+                return None;
+            }
+            destinos.push(Destino {
+                id: id.to_owned(),
+                nome: nome.to_owned(),
+            });
         }
-        destinos.push(Destino {
-            id: id.to_owned(),
-            nome: nome.to_owned(),
-        });
     }
     Some(Cadastro {
         descricao,
@@ -270,25 +266,37 @@ fn confirmar_post(
     let Some(pedido) = pedido_post(corpo, numero) else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
-    let Some(novo) = pedido.destinos.last() else {
-        return Resposta::nova(Estado::RequisicaoInvalida);
-    };
-    let Ok(Some(oferecidos)) = catalogo(banco, instalacao, cenario) else {
+    let Ok(Some(atual)) = cadastro_observado(banco, instalacao, cenario, numero) else {
         return Resposta::nova(Estado::DadosInsuficientes);
     };
-    let mut correspondentes = oferecidos.into_iter().filter(|m| m.id == novo.id);
-    let Some(membro) = correspondentes.next() else {
-        return Resposta::nova(Estado::RequisicaoInvalida);
+    let candidato = if pedido.destinos.len() > atual.destinos.len() {
+        let Some(novo) = pedido.destinos.last() else {
+            return Resposta::nova(Estado::RequisicaoInvalida);
+        };
+        let Ok(Some(oferecidos)) = catalogo(banco, instalacao, cenario) else {
+            return Resposta::nova(Estado::DadosInsuficientes);
+        };
+        let mut correspondentes = oferecidos.into_iter().filter(|m| m.id == novo.id);
+        let Some(membro) = correspondentes.next() else {
+            return Resposta::nova(Estado::RequisicaoInvalida);
+        };
+        if correspondentes.next().is_some() {
+            return Resposta::nova(Estado::RequisicaoInvalida);
+        }
+        Some(bloco_destino_sintetico::Destino {
+            id: membro.id,
+            nome: membro.nome,
+        })
+    } else {
+        None
     };
-    if correspondentes.next().is_some() {
-        return Resposta::nova(Estado::RequisicaoInvalida);
-    }
-    let candidato = bloco_destino_sintetico::Destino {
-        id: membro.id,
-        nome: membro.nome,
-    };
-    match bloco_destino_sintetico::confirmar(
-        banco, instalacao, cenario, numero, &pedido, &candidato,
+    match bloco_destino_sintetico::confirmar_alteracao(
+        banco,
+        instalacao,
+        cenario,
+        numero,
+        &pedido,
+        candidato.as_ref(),
     ) {
         Ok(Confirmacao::Acrescentado) => Resposta::redirecionar(format!(
             "controlador.php?acao=bloco_assinatura_listar&acao_origem={ACAO}&infra_hash={INFRA_HASH}"

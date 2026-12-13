@@ -21,29 +21,42 @@ pub(crate) enum BlocoAcao {
         #[arg(long)]
         confirmar: bool,
     },
-    /// Acréscimo de destino; sem --confirmar, só prévia
+    /// Altera destino e/ou descrição de bloco; sem --confirmar, só prévia
+    #[command(group(clap::ArgGroup::new("alteracao").required(true).multiple(true).args(["para", "descricao"])))]
     Alterar {
-        /// Número do bloco de assinatura publicado na unidade de trabalho
+        /// Número do bloco publicado na unidade de trabalho
         bloco: u64,
+        /// Tipo de bloco (assinatura, interno ou reuniao)
+        #[arg(long, value_enum, default_value = "assinatura")]
+        tipo: bloco::TipoBloco,
         /// Sigla, nome ou rótulo completo exato da unidade a acrescentar; exige correspondência única
         #[arg(long, value_parser = crate::processo_enviar_cli::sigla_de_destino)]
-        para: String,
+        para: Option<String>,
+        /// Nova descrição do bloco
+        #[arg(long)]
+        descricao: Option<String>,
         /// Confirma a alteração por POST único e releitura
         #[arg(long)]
         confirmar: bool,
     },
-    /// Disponibiliza bloco de assinatura; sem --confirmar, só prévia
+    /// Disponibiliza bloco de assinatura ou reunião; sem --confirmar, só prévia
     Disponibilizar {
-        /// Número do bloco de assinatura publicado pela lista da unidade
+        /// Número do bloco publicado pela lista da unidade
         bloco: u64,
+        /// Tipo de bloco (assinatura ou reuniao)
+        #[arg(long, value_enum, default_value = "assinatura")]
+        tipo: bloco::TipoBloco,
         /// Executa a disponibilização após conferir estado e destinos
         #[arg(long)]
         confirmar: bool,
     },
-    /// Cancela disponibilização de bloco de assinatura; sem --confirmar, só prévia
+    /// Cancela disponibilização de bloco de assinatura ou reunião; sem --confirmar, só prévia
     CancelarDisponibilizacao {
         /// Identidade lexical do bloco disponibilizado na geradora
         bloco: String,
+        /// Tipo de bloco (assinatura ou reuniao)
+        #[arg(long, value_enum, default_value = "assinatura")]
+        tipo: bloco::TipoBloco,
         /// Executa o cancelamento após conferir a oferta na linha
         #[arg(long)]
         confirmar: bool,
@@ -52,6 +65,9 @@ pub(crate) enum BlocoAcao {
     Devolver {
         /// Identidade lexical do bloco recebido
         bloco: String,
+        /// Tipo de bloco (assinatura ou reuniao)
+        #[arg(long, value_enum, default_value = "assinatura")]
+        tipo: bloco::TipoBloco,
         /// Executa a devolução após conferir a oferta na linha
         #[arg(long)]
         confirmar: bool,
@@ -89,13 +105,17 @@ pub(crate) enum BlocoAcao {
         #[arg(long)]
         confirmar: bool,
     },
-    /// Anota um documento no bloco de assinatura; sem --confirmar, só prévia
+    /// Anota um documento (bloco de assinatura) ou processo (interno/reunião); sem --confirmar, só prévia
+    #[command(group(clap::ArgGroup::new("alvo").required(true).args(["documento", "processo"])))]
     Anotar {
         /// Identidade lexical do bloco gerado
         bloco: String,
-        /// Número SEI do documento na lista do bloco
+        /// Número SEI do documento na lista do bloco de assinatura
         #[arg(long, value_parser = crate::documento::NumeroDocumento::novo)]
-        documento: crate::documento::NumeroDocumento,
+        documento: Option<crate::documento::NumeroDocumento>,
+        /// NUP do processo na lista do bloco interno ou de reunião
+        #[arg(long, value_parser = crate::processo::NumeroProcesso::novo)]
+        processo: Option<crate::processo::NumeroProcesso>,
         /// Novo texto da anotação, inclusive vazio para limpar
         #[arg(long)]
         texto: String,
@@ -103,13 +123,17 @@ pub(crate) enum BlocoAcao {
         #[arg(long)]
         confirmar: bool,
     },
-    /// Retira um documento do bloco de assinatura; sem --confirmar, só prévia
+    /// Retira um documento (bloco de assinatura) ou processo (interno/reunião); sem --confirmar, só prévia
+    #[command(group(clap::ArgGroup::new("alvo").required(true).args(["documento", "processo"])))]
     Retirar {
         /// Identidade lexical do bloco gerado
         bloco: String,
-        /// Número SEI do documento na lista do bloco
+        /// Número SEI do documento na lista do bloco de assinatura
         #[arg(long, value_parser = crate::documento::NumeroDocumento::novo)]
-        documento: crate::documento::NumeroDocumento,
+        documento: Option<crate::documento::NumeroDocumento>,
+        /// NUP do processo na lista do bloco interno ou de reunião
+        #[arg(long, value_parser = crate::processo::NumeroProcesso::novo)]
+        processo: Option<crate::processo::NumeroProcesso>,
         /// Confirma a retirada por POST único e releitura
         #[arg(long)]
         confirmar: bool,

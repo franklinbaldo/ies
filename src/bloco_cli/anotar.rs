@@ -1,4 +1,5 @@
 //! Prévia e confirmação sintética da anotação de um documento no bloco.
+use super::documentos::AlvoDoBloco;
 use super::{EnvioDoControle, EnvioHttps, FalhaLeitura, ReferenciasDaSessao, abertura::Abertura};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::endereco::conferir_endereco_relativo_por;
@@ -117,14 +118,14 @@ fn oferta(
 fn conferir_foto(
     foto: super::documentos::Foto,
     bloco: &str,
-    documento: &str,
+    alvo: AlvoDoBloco<'_>,
 ) -> anyhow::Result<Foto> {
-    let alvo = foto.alvo(documento)?;
-    let oferta = oferta(&foto.instalacao, &foto.html, alvo, bloco)?;
+    let indice = foto.alvo(alvo)?;
+    let oferta = oferta(&foto.instalacao, &foto.html, indice, bloco)?;
     foto.conferir_contexto(&oferta.identidade.sistema, &oferta.identidade.unidade)?;
     Ok(Foto {
         observada: foto,
-        alvo,
+        alvo: indice,
         oferta,
     })
 }
@@ -177,7 +178,7 @@ fn anotacao_do_formulario(
 pub(super) fn executar(
     cli: &Cli,
     bloco: &str,
-    documento: &str,
+    alvo: AlvoDoBloco<'_>,
     texto: &str,
     confirmar: bool,
 ) -> anyhow::Result<()> {
@@ -202,12 +203,13 @@ pub(super) fn executar(
     let mut envio = EnvioHttps;
     let indice = IndiceLocal::da_configuracao(&arquivos);
     let colheita = Colheita::das_referencias(&indice, &sessao);
-    let foto = super::documentos::observar(
+    let foto = super::documentos::observar_alvo(
         Abertura::nova(&sessao, &colheita, &mut envio),
         cli.unidade.as_deref(),
         bloco,
+        alvo,
     )?;
-    let foto = conferir_foto(foto, bloco, documento)?;
+    let foto = conferir_foto(foto, bloco, alvo)?;
     let mut requisicoes = foto.observada.requisicoes + 1;
     let resposta = envio.get(&foto.oferta.url, sessao.cookie().valor()?)?;
     let codificacao =
@@ -267,6 +269,7 @@ pub(super) fn executar(
         "CamposDaAnotacaoDivergentes"
     );
 
+    let tipo_bloco = foto.observada.detalhe.tipo;
     let alterado = confirmar && texto != anterior;
     if alterado {
         let limite = "Anotação não confirmada. Consulte o bloco antes de repetir";
@@ -275,14 +278,15 @@ pub(super) fn executar(
             sessao.cookie(),
             transporte::envio_post::enviar_post,
         );
-        let releitura = super::documentos::reler(
+        let releitura = super::documentos::reler_alvo(
             Abertura::nova(&sessao, &colheita, &mut envio),
             &foto.observada,
             bloco,
+            alvo,
         )
         .context(limite)?;
         requisicoes += 1 + releitura.requisicoes;
-        let releitura = conferir_foto(releitura, bloco, documento).context(limite)?;
+        let releitura = conferir_foto(releitura, bloco, alvo).context(limite)?;
         let RespostaDoEnvio::Html(resposta) = resposta.context(limite)? else {
             return Err(FalhaLeitura::NaoConfirmado).context(limite);
         };
@@ -298,22 +302,34 @@ pub(super) fn executar(
         );
     }
     if cli.json {
-        println!(
-            "{}",
-            json!({
+        let saida = match alvo {
+            AlvoDoBloco::Documento(documento) => json!({
                 "unidade": foto.observada.unidade, "bloco": bloco, "documento": documento,
                 "anotacao_anterior": anterior, "anotacao": texto,
                 "confirmado": confirmar, "alterado": alterado, "requisicoes": requisicoes,
-            })
-        );
-    } else if alterado {
-        println!("Anotação do documento {documento} conferida no bloco {bloco}.");
-    } else if confirmar {
-        println!("O documento {documento} já tem a anotação solicitada no bloco {bloco}.");
+            }),
+            AlvoDoBloco::Processo(processo) => json!({
+                "unidade": foto.observada.unidade, "bloco": bloco,
+                "tipo_bloco": tipo_bloco, "processo": processo,
+                "anotacao_anterior": anterior, "anotacao": texto,
+                "confirmado": confirmar, "alterado": alterado, "requisicoes": requisicoes,
+            }),
+        };
+        println!("{saida}");
     } else {
-        println!(
-            "Prévia para o documento {documento} do bloco {bloco}\nAnotação anterior\n{anterior}\nAnotação solicitada\n{texto}"
-        );
+        let (etiqueta, identificador) = match alvo {
+            AlvoDoBloco::Documento(documento) => ("documento", documento),
+            AlvoDoBloco::Processo(processo) => ("processo", processo),
+        };
+        if alterado {
+            println!("Anotação do {etiqueta} {identificador} conferida no bloco {bloco}.");
+        } else if confirmar {
+            println!("O {etiqueta} {identificador} já tem a anotação solicitada no bloco {bloco}.");
+        } else {
+            println!(
+                "Prévia para o {etiqueta} {identificador} do bloco {bloco}\nAnotação anterior\n{anterior}\nAnotação solicitada\n{texto}"
+            );
+        }
     }
     Ok(())
 }
