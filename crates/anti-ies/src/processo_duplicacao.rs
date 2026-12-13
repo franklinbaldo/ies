@@ -1,7 +1,7 @@
 //! Forma PEN1 e estado sintético para a duplicação de um documento.
 use crate::{Estado, Resposta, escapar, parametro_unico};
 use iesei::{
-    duplicacao_processo::{self, Oferecido, Pedido},
+    duplicacao_processo::{self, Oferecido},
     instalacao::Instalacao,
     processos::{self, ProcessoSimulado},
 };
@@ -73,9 +73,10 @@ impl<'a> Formulario<'a> {
         ]
     }
 
-    fn html(&self, aceite: Option<(&str, &str)>) -> String {
+    fn html(&self, aceite: Option<(&[&str], &str)>) -> String {
         let action = escapar(&url(self.origem, ACAO));
-        let selecionados = aceite.map_or(self.itens.as_str(), |(id, _)| id);
+        let aceite_joined = aceite.map(|(ids, _)| ids.join(","));
+        let selecionados = aceite_joined.as_deref().unwrap_or(self.itens.as_str());
         let mut html = format!(
             r#"<html><body><form id="frmProcedimentoDuplicar" name="frmProcedimentoDuplicar" method="post" action="{action}">
             <button type="button" id="btnDuplicarProcesso" name="btnDuplicarProcesso" onclick="duplicar();">Duplicar</button>
@@ -84,7 +85,7 @@ impl<'a> Formulario<'a> {
             <table id="tblDocumentos"><tr><th></th><th>Documento</th><th>Nº SEI</th></tr>"#
         );
         for (i, doc) in self.documentos.iter().enumerate() {
-            let checked = if aceite.is_none_or(|(id, _)| doc.id == id) {
+            let checked = if aceite.is_none_or(|(ids, _)| ids.contains(&doc.id.as_str())) {
                 " checked"
             } else {
                 ""
@@ -122,7 +123,7 @@ impl<'a> Formulario<'a> {
         html
     }
 
-    fn validar(&self, corpo: &str) -> Option<&Oferecido> {
+    fn validar(&self, corpo: &str) -> Option<Vec<&Oferecido>> {
         use crate::processo_envio::decodificar_formulario;
 
         let mut campos = BTreeMap::new();
@@ -145,15 +146,27 @@ impl<'a> Formulario<'a> {
         {
             return None;
         }
-        let id = campos.remove("hdnInfraItensSelecionados")?;
-        let (indice, documento) = self
-            .documentos
-            .iter()
-            .enumerate()
-            .find(|(_, doc)| doc.id == id)?;
-        (campos.len() == 1
-            && campos.remove(&format!("chkInfraItem{indice}")).as_deref() == Some(id.as_str()))
-        .then_some(documento)
+        let selecao = campos.remove("hdnInfraItensSelecionados")?;
+        if selecao.is_empty() {
+            return None;
+        }
+        let mut escolhidos = Vec::new();
+        let mut vistos = std::collections::BTreeSet::new();
+        for id in selecao.split(',') {
+            if id.is_empty() || !vistos.insert(id.to_owned()) {
+                return None;
+            }
+            let (indice, documento) = self
+                .documentos
+                .iter()
+                .enumerate()
+                .find(|(_, doc)| doc.id == id)?;
+            if campos.remove(&format!("chkInfraItem{indice}")).as_deref() != Some(id) {
+                return None;
+            }
+            escolhidos.push(documento);
+        }
+        campos.is_empty().then_some(escolhidos)
     }
 }
 
@@ -208,20 +221,21 @@ fn atender(
     if metodo == "GET" {
         return Ok(formulario.html(None));
     }
-    let escolhido = formulario
+    let escolhidos = formulario
         .validar(corpo)
         .ok_or(Estado::RequisicaoInvalida)?;
-    let novo = duplicacao_processo::duplicar(
+    let ids: Vec<&str> = escolhidos.iter().map(|d| d.id.as_str()).collect();
+    let novo = duplicacao_processo::duplicar_varios(
         banco,
         instalacao,
         cenario,
-        Pedido {
+        duplicacao_processo::PedidoVarios {
             origem: id,
             unidade,
-            documento: &escolhido.id,
+            documentos: &ids,
             oferecidos: &documentos,
         },
     )
     .map_err(|_| Estado::DadosInsuficientes)?;
-    Ok(formulario.html(Some((&escolhido.id, &novo))))
+    Ok(formulario.html(Some((&ids, &novo))))
 }

@@ -82,7 +82,7 @@ pub(super) fn confere_envio(campos: &[(String, String)], id_tipo: &str) -> bool 
         ("hdnIdInteressadoProcedimento", Some("")),
         ("txtInteressadoUsuario", Some("")),
         ("hdnIdInteressadoUsuario", Some("")),
-        ("txaObservacoes", Some("")),
+        ("txaObservacoes", None),
         ("selGrauSigilo", Some("null")),
         ("rdoNivelAcesso", Some("0")),
         ("selHipoteseLegal", Some("null")),

@@ -1,5 +1,7 @@
 //! Duplicação seletiva no banco descartável do anti-IES.
+mod multiplo;
 use crate::{instalacao::Instalacao, processos};
+pub use multiplo::{PedidoVarios, duplicar_varios};
 use rusqlite::{Connection, Transaction, TransactionBehavior, params};
 
 #[derive(Clone, Debug, PartialEq, Eq)]

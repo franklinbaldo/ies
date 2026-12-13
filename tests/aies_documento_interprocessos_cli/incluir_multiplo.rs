@@ -187,3 +187,52 @@ fn cli_publica_documentos_verificados_e_destino_sem_prova_apos_falha_parcial() {
             .all(|passo| passo == "GET procedimento_visualizar")
     );
 }
+
+#[test]
+fn cli_inclui_documento_com_texto_padrao_e_nivel_restrito() {
+    let (saida, trilha) = apoio::executar_incluir_multiplo(
+        true,
+        &[
+            "--json",
+            "documento",
+            "incluir",
+            "--processo",
+            NUP_A,
+            "--processo",
+            NUP_B,
+            "--tipo",
+            "Despacho",
+            "--texto-padrao",
+            "Modelo Padrao",
+            "--nivel",
+            "restrito",
+            "--hipotese-legal",
+            "31#Base B",
+            "--confirmar",
+        ],
+    );
+    assert_eq!(
+        saida.status.code(),
+        Some(0),
+        "stderr={} trilha={trilha:?}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    let valor = json(&saida);
+    assert_eq!(valor["estado"], "confirmado");
+    assert_eq!(valor["texto_padrao"], "Modelo Padrao");
+    assert_eq!(valor["nivel"], "restrito");
+    assert_eq!(valor["hipotese_legal"], "31");
+    assert_eq!(valor["documentos"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        trilha.iter().filter(|p| *p == "POST sem_acao").count(),
+        2,
+        "esperadas 2 chamadas AJAX (texto padrão e hipótese): {trilha:?}"
+    );
+    assert_eq!(
+        trilha
+            .iter()
+            .filter(|p| *p == "POST documento_gerar_multiplo geração")
+            .count(),
+        1
+    );
+}

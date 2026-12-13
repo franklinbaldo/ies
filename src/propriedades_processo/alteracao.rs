@@ -188,8 +188,7 @@ fn preparar(
         if antes.assuntos.iter().all(|a| a.id == pedida) {
             return Err(ErroAlterar::UltimoAssunto);
         }
-        // Até interpretar a proteção publicada, recusar qualquer declaração de bloqueio.
-        if tela.html.contains("arrAssuntosNegados.push") {
+        if assunto::assunto_bloqueado_na_tela(tela.html, pedida) {
             return Err(ErroAlterar::RemocaoDeAssuntoProtegida);
         }
     }

@@ -2,21 +2,25 @@
 type: CommandContract
 title: Incluir documento interno em processos
 operation: documento.incluir
-command: ies documento incluir --processo NUP --processo NUP --tipo TIPO --modelo NUMERO [--confirmar]
+command: ies documento incluir --processo NUP --processo NUP --tipo TIPO (--modelo NUMERO | --texto-padrao NOME) [--nivel publico|restrito] [--hipotese-legal ID#NOME] [--confirmar]
 effect: write
 implementation: complete
 ---
 
 # Incluir documento interno em processos
 
-Informe pelo menos dois processos distintos da caixa resumida da unidade,
-o tipo publicado no cadastro e o número SEI de um documento modelo. A
-prévia marca apenas os processos indicados e envia a seleção para abrir
-o formulário. Ela confere os mesmos IDs no formulário e prepara a geração.
-A saída humana identifica a unidade, o modelo SEI, o acesso público e cada
+Informe pelo menos dois processos distintos da caixa da unidade (se o Controle
+estiver na visão detalhada, a CLI troca para a visão resumida antes de selecionar),
+o tipo publicado no cadastro e um texto inicial (`--modelo NUMERO` de documento
+modelo ou `--texto-padrao NOME` resolvido via autocomplete). Opcionalmente,
+informe `--nivel restrito --hipotese-legal ID#NOME` (padrão `publico`). A prévia
+marca apenas os processos indicados e envia a seleção para abrir o formulário.
+Ela confere os mesmos IDs no formulário, resolve consultas AJAX necessárias e
+prepara a geração sem enviar o POST criador. A saída humana identifica a unidade,
+a origem do texto (`modelo SEI` ou `texto padrão`), o nível de acesso e cada
 NUP de destino, sem afirmar que a prévia criou documentos.
 
-Com `--confirmar`, cria um documento público em cada processo
+Com `--confirmar`, cria um documento público ou restrito em cada processo
 do lote. O comando envia a geração uma vez e relê cada árvore. O resultado
 confirmado inclui o ID e o número de cada documento novo. Quando faltar
 a confirmação de alguma árvore ou o aceite da geração, a CLI sai com

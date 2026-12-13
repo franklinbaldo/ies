@@ -87,13 +87,15 @@ fn selecionados<'a>(
     Ok(alvos)
 }
 
-fn tela(alvos: &[(&str, &str)], series: &[Tipo]) -> Resposta {
+fn tela(alvos: &[(&str, &str)], series: &[Tipo], tem_textos_padrao: bool) -> Resposta {
     let action = escapar(&endereco("documento_gerar_multiplo"));
+    let hash = crate::protocolo_sintetico::INFRA_HASH;
     let mut html = format!(
-        r#"<html><body><form id="frmDocumentoGeracaoMultiplo" method="post" action="{action}">
+        r#"<html><head><script>{}</script></head><body><form id="frmDocumentoGeracaoMultiplo" method="post" action="{action}">
 <button type="submit" name="sbmGerar" value="Salvar">Salvar</button>
 <input type="hidden" name="hdnProcedimentos" value="">
-<select name="selProcedimentos" id="selProcedimentos" multiple>"#
+<select name="selProcedimentos" id="selProcedimentos" multiple>"#,
+        crate::documentos::hipotese::script_ajax(hash)
     );
     for (id, numero) in alvos {
         write!(
@@ -117,9 +119,21 @@ fn tela(alvos: &[(&str, &str)], series: &[Tipo]) -> Resposta {
     html.push_str(
         "</select><input type='radio' name='rdoTextoInicial' value='D' checked>\
          <input type='text' name='txtProtocoloDocumentoTextoBase' value=''>\
-         <input type='radio' name='rdoNivelAcesso' value='0'>\
-         </form></body></html>",
+         <input type='radio' name='rdoNivelAcesso' value='0'>",
     );
+    html.push_str(crate::documentos::hipotese::campos_form());
+    if tem_textos_padrao {
+        html.push_str(
+            "<input type='radio' name='rdoTextoInicial' value='T'>\
+             <input type='text' name='txtTextoPadrao' value=''>\
+             <input type='hidden' name='hdnIdTextoPadrao' value=''>",
+        );
+        let script = format!(
+            "<script>\nobjAutoCompletarTextoPadrao = new infraAjaxAutoCompletar('hdnIdTextoPadrao','txtTextoPadrao','controlador_ajax.php?acao_ajax=texto_padrao_auto_completar&infra_sistema=100000100&infra_unidade_atual=110000001&infra_hash={hash}');\n</script></head>"
+        );
+        html = html.replacen("</head>", &script, 1);
+    }
+    html.push_str("</form></body></html>");
     Resposta::html(html)
 }
 
@@ -154,12 +168,30 @@ fn gerar(
     cenario: &str,
 ) -> Result<Resposta, Estado> {
     let campo = |nome| campo_formulario_unico(corpo, nome).ok_or(Estado::RequisicaoInvalida);
-    if campo("rdoTextoInicial")? != "D"
-        || campo("rdoNivelAcesso")? != "0"
-        || campo("sbmGerar")? != "Salvar"
-    {
+    if campo("sbmGerar")? != "Salvar" {
         return Err(Estado::RequisicaoInvalida);
     }
+    let (nivel, hipotese) =
+        crate::documentos::hipotese::extrair_do_post(corpo).ok_or(Estado::RequisicaoInvalida)?;
+    let rdo_texto = campo("rdoTextoInicial")?;
+    let modelo_num;
+    let tp_id;
+    let tp_nome;
+    let texto_inicial = match rdo_texto.as_str() {
+        "D" => {
+            modelo_num = campo("txtProtocoloDocumentoTextoBase")?;
+            documentos_simulados::TextoInicialMultiplo::Modelo(&modelo_num)
+        }
+        "T" => {
+            tp_id = campo("hdnIdTextoPadrao")?;
+            tp_nome = campo("txtTextoPadrao")?;
+            documentos_simulados::TextoInicialMultiplo::TextoPadrao {
+                id: &tp_id,
+                nome: &tp_nome,
+            }
+        }
+        _ => return Err(Estado::RequisicaoInvalida),
+    };
     let procedimentos = campo("hdnProcedimentos")?;
     let mut ids = Vec::new();
     for item in procedimentos.split('¥') {
@@ -175,14 +207,17 @@ fn gerar(
         }
         ids.push(id);
     }
-    documentos_simulados::criar_multiplo(
+    let hipotese_ref = hipotese.as_ref().map(|(id, nome)| (id.as_str(), *nome));
+    documentos_simulados::criar_multiplo_opcoes(
         banco,
         origem,
         cenario,
         controle.unidade.as_str(),
         &ids,
         &campo("selSerie")?,
-        &campo("txtProtocoloDocumentoTextoBase")?,
+        texto_inicial,
+        nivel,
+        hipotese_ref,
     )
     .map_err(|e| crate::documentos::erros_de_modelo(&e).estado)?;
     Ok(Resposta::redirecionar(format!(
@@ -211,7 +246,18 @@ pub(crate) fn responder(
         match parametro_unico(alvo, "acao_origem") {
             Some("procedimento_controlar") => {
                 let alvos = selecionados(&controle, corpo)?;
-                Ok(tela(&alvos, &catalogo(banco, origem, cenario, &alvos)?))
+                let tem_tp = documentos_simulados::textos_padrao(
+                    banco,
+                    origem,
+                    cenario,
+                    controle.unidade.as_str(),
+                )
+                .is_ok_and(|ts| !ts.is_empty());
+                Ok(tela(
+                    &alvos,
+                    &catalogo(banco, origem, cenario, &alvos)?,
+                    tem_tp,
+                ))
             }
             Some("documento_gerar_multiplo") => gerar(&controle, corpo, banco, origem, cenario),
             _ => Err(Estado::RequisicaoInvalida),
