@@ -2,7 +2,10 @@
 #[cfg(test)]
 mod acervo;
 mod caixa;
+mod cli;
 mod formulario;
+pub(crate) use cli::ArgsIncluirDocumento;
+use cli::{EvidenciaDoLote, Incluido, recibo_humano_com_opcoes};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::arvore_processo::ArvoreLida;
 use crate::consulta_do_controlador::ConsultaDoControlador;
@@ -28,77 +31,6 @@ pub(crate) fn aceito(location: Option<&str>, post: &str) -> bool {
             q.sem_chaves_repetidas()
                 && q.acao() == Ok(AcaoDoSei::ProcedimentoControlar.como_na_url())
         })
-}
-
-#[derive(Debug, serde::Serialize)]
-struct Incluido {
-    processo: String,
-    id_procedimento: String,
-    documento: String,
-    id_documento: String,
-}
-
-#[derive(Debug, serde::Serialize)]
-struct EvidenciaDoLote {
-    documentos_observados: Vec<Incluido>,
-    processos_sem_prova: Vec<String>,
-    resposta_post_reconhecida: bool,
-    identidades_distintas: bool,
-    requisicoes: u8,
-}
-
-impl EvidenciaDoLote {
-    fn erro(&self, causa: anyhow::Error, json: bool) -> anyhow::Error {
-        if json {
-            let resultado = serde_json::json!(self);
-            return causa.context(format!("InclusaoMultiplaIncerta: {resultado}"));
-        }
-        let mut linhas =
-            vec!["InclusaoMultiplaIncerta: confira as árvores antes de repetir.".into()];
-        for item in &self.documentos_observados {
-            linhas.push(format!(
-                "Documento observado em {}: {}",
-                item.processo, item.documento
-            ));
-        }
-        if !self.processos_sem_prova.is_empty() {
-            linhas.push(format!(
-                "Sem prova: {}",
-                self.processos_sem_prova.join(", ")
-            ));
-        }
-        causa.context(linhas.join("\n"))
-    }
-}
-
-fn recibo_humano(
-    unidade: &str,
-    tipo: &str,
-    modelo: &str,
-    processos: &[NumeroProcesso],
-    incluidos: &[Incluido],
-    confirmar: bool,
-) -> String {
-    let estado = if confirmar { "confirmado" } else { "previa" };
-    let mut linhas = vec![
-        format!(
-            "Inclusão de {tipo:?} em {} processos ({estado})",
-            processos.len()
-        ),
-        format!("Unidade: {unidade:?}; modelo SEI: {modelo:?}; acesso: público"),
-    ];
-    if confirmar {
-        for item in incluidos {
-            linhas.push(format!("{} {}", item.processo, item.documento));
-        }
-        linhas.push("Documentos novos conferidos nas árvores dos destinos.".into());
-    } else {
-        for processo in processos {
-            linhas.push(format!("Destino: {}", processo.as_str()));
-        }
-        linhas.push("Nenhum documento criado.".into());
-    }
-    linhas.join("\n")
 }
 
 fn conferir_identidades_do_lote(incluidos: &[Incluido]) -> bool {
@@ -204,21 +136,24 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
     use crate::{Documento, DocumentoAcao, Domain};
 
     let Domain::Documento(Documento {
-        acao:
-            Some(DocumentoAcao::Incluir {
-                processos,
-                tipo,
-                modelo,
-                confirmar,
-            }),
+        acao: Some(DocumentoAcao::Incluir(args)),
         ..
     }) = &cli.command
     else {
         return None;
     };
-    Some(conferir_pedido(processos).and_then(|()| {
+    if args.hipotese_legal.is_some() && args.nivel != crate::dominio::NivelDeCriacao::Restrito {
+        use clap::CommandFactory as _;
+        crate::Cli::command()
+            .error(
+                clap::error::ErrorKind::ArgumentConflict,
+                "--hipotese-legal exige --nivel restrito",
+            )
+            .exit();
+    }
+    Some(conferir_pedido(&args.processos).and_then(|()| {
         com_sessao(cli, |sessao, indice| {
-            if *confirmar {
+            if args.confirmar {
                 crate::origem_de_treinamento::exigir(
                     crate::origem_de_treinamento::Escrita::DocumentoIncluir,
                     sessao.origem,
@@ -232,16 +167,36 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
                 sessao.origem,
                 |url, cookie| rede.get(url, cookie),
             )?;
-            let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
+            let controle_html = if crate::controle_contexto::contexto_da_pagina(&controle.html)
+                .is_ok_and(|contexto| contexto.eh_detalhada())
+            {
+                let atual = crate::visao_do_controle::TelaAtual {
+                    url: controle.url.clone(),
+                    html: controle.html,
+                    mime: controle.mime.clone(),
+                };
+                crate::visao_do_controle::obter_na_visao_resumida(
+                    &controle.instalacao,
+                    &atual,
+                    cli.unidade.as_deref(),
+                    crate::dominio::Categoria::Recebidos,
+                    None,
+                    sessao.cookie,
+                    &mut rede,
+                )?
+            } else {
+                controle.html
+            };
+            let unidade = crate::controle_reconhecido::unidade_do_controle(&controle_html)?;
             ensure!(
                 cli.unidade.as_ref().is_none_or(|u| u == &unidade),
                 "Unidade ativa diferente da solicitada"
             );
             let (alvos, selecao) = caixa::selecionar(
                 &controle.instalacao,
-                &tela_com_mime(&controle.url, &controle.html, &controle.mime)?,
+                &tela_com_mime(&controle.url, &controle_html, &controle.mime)?,
                 &unidade,
-                processos,
+                &args.processos,
             )?;
             let colheita = Colheita::do_cookie(
                 indice,
@@ -249,7 +204,7 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
                 sessao.cookie.valor()?,
                 &controle.url,
             );
-            colheita.colher(&controle.html, Some(&controle.mime));
+            colheita.colher(&controle_html, Some(&controle.mime));
             let ler_arvore = |alvo: &caixa::Alvo, rede: &mut Contador<'_, EnvioHttps>| {
                 let pedido = leitura(&alvo.nup, Some(&unidade), true);
                 if !indice.ligado()
@@ -269,7 +224,7 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
                     .map(|(aberto, acoes)| (aberto.arvore, acoes.endereco_da_arvore))
             };
             let mut originais = Vec::new();
-            if *confirmar {
+            if args.confirmar {
                 for alvo in &alvos {
                     let (arvore, endereco) = ler_arvore(alvo, &mut rede)?;
                     conferir_arvore(alvo, &arvore)?;
@@ -286,16 +241,49 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
             let RespostaDoEnvio::Html(html) = resposta else {
                 anyhow::bail!("Seleção não abriu o formulário da inclusão");
             };
-            let post = formulario::gerar(
+            let tela_form = tela_com_mime(&url_selecao, &html, &mime)?;
+            let tp_resolvido = if let Some(nome) = args.texto_padrao.as_deref() {
+                Some(crate::documento_criar::texto_padrao::resolver_no_formulario(
+                    &mut rede,
+                    &controle.instalacao,
+                    &tela_form,
+                    sessao.cookie.valor()?,
+                    nome,
+                    "frmDocumentoGeracaoMultiplo",
+                )?)
+            } else {
+                None
+            };
+            let hipotese_id = if args.nivel == crate::dominio::NivelDeCriacao::Restrito {
+                let mut requisicoes_ajax = 0u32;
+                Some(crate::processo_criar_hipotese::resolver(
+                    &mut rede,
+                    &controle.instalacao,
+                    &tela_form,
+                    sessao.cookie.valor()?,
+                    &mut requisicoes_ajax,
+                    args.hipotese_legal.as_deref(),
+                )?)
+            } else {
+                None
+            };
+            let conteudo = match (args.modelo.as_ref(), tp_resolvido.as_ref()) {
+                (Some(modelo), None) => formulario::ConteudoInicial::Modelo(modelo),
+                (None, Some(tp)) => formulario::ConteudoInicial::TextoPadrao(tp),
+                _ => anyhow::bail!("Informe --modelo ou --texto-padrao"),
+            };
+            let post = formulario::gerar_com_opcoes(
                 &controle.instalacao,
-                &tela_com_mime(&url_selecao, &html, &mime)?,
+                &tela_form,
                 &unidade,
                 &alvos,
-                tipo,
-                modelo,
+                &args.tipo,
+                conteudo,
+                args.nivel,
+                hipotese_id.as_deref(),
             )?;
             let mut incluidos = Vec::new();
-            if *confirmar {
+            if args.confirmar {
                 let retorno =
                     tentar_submissao_via(post, sessao.cookie, |p, cookie| rede.post(p, cookie));
                 let mut falha = match retorno {
@@ -328,7 +316,7 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
                         } else {
                             ler_arvore(alvo, &mut rede)?.0
                         };
-                        ocorrido(alvo, antes, &arvore, tipo)
+                        ocorrido(alvo, antes, &arvore, &args.tipo)
                     })();
                     match efeito {
                         Ok(incluido) => incluidos.push(incluido),
@@ -353,14 +341,17 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
                     .erro(causa, cli.json));
                 }
             }
-            let estado = if *confirmar { "confirmado" } else { "previa" };
+            let estado = if args.confirmar { "confirmado" } else { "previa" };
             if cli.json {
                 let mut valor = serde_json::json!({
                     "estado": estado,
                     "unidade": unidade,
-                    "processos": processos,
-                    "tipo": tipo,
-                    "modelo": modelo.as_str(),
+                    "processos": args.processos,
+                    "tipo": args.tipo,
+                    "modelo": args.modelo.as_ref().map(|m| m.as_str()),
+                    "texto_padrao": tp_resolvido.as_ref().map(|t| &t.nome),
+                    "nivel": args.nivel,
+                    "hipotese_legal": hipotese_id,
                     "documentos": incluidos,
                     "requisicoes": rede.feitas(),
                 });
@@ -369,13 +360,16 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
             } else {
                 println!(
                     "{}",
-                    recibo_humano(
+                    recibo_humano_com_opcoes(
                         &unidade,
-                        tipo,
-                        modelo.as_str(),
-                        processos,
+                        &args.tipo,
+                        args.modelo.as_ref().map(|m| m.as_str()),
+                        tp_resolvido.as_ref().map(|t| t.nome.as_str()),
+                        args.nivel,
+                        hipotese_id.as_deref(),
+                        &args.processos,
                         &incluidos,
-                        *confirmar,
+                        args.confirmar,
                     )
                 );
             }
@@ -387,38 +381,6 @@ pub(crate) fn tentar_incluir(cli: &crate::Cli) -> Option<Result<()>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn recibo_humano_exibe_destinos_modelo_e_efeito() {
-        let processos = [
-            NumeroProcesso::novo("00001.000001/2026-01").unwrap(),
-            NumeroProcesso::novo("00001.000002/2026-02").unwrap(),
-        ];
-        let previa = recibo_humano("TESTE", "Despacho", "007", &processos, &[], false);
-        assert!(previa.contains("Unidade: \"TESTE\"; modelo SEI: \"007\"; acesso: público"));
-        assert!(previa.contains("Destino: 00001.000001/2026-01"));
-        assert!(previa.contains("Destino: 00001.000002/2026-02"));
-        assert!(previa.contains("Nenhum documento criado"));
-        let incluidos = [
-            Incluido {
-                processo: processos[0].as_str().into(),
-                id_procedimento: "7".into(),
-                documento: "001".into(),
-                id_documento: "91".into(),
-            },
-            Incluido {
-                processo: processos[1].as_str().into(),
-                id_procedimento: "8".into(),
-                documento: "002".into(),
-                id_documento: "92".into(),
-            },
-        ];
-        let recibo = recibo_humano("TESTE", "Despacho", "007", &processos, &incluidos, true);
-        assert!(recibo.contains("00001.000001/2026-01 001"));
-        assert!(recibo.contains("00001.000002/2026-02 002"));
-        assert!(recibo.contains("conferidos nas árvores"));
-        assert!(!recibo.contains("Nenhum documento criado"));
-    }
 
     #[test]
     fn lote_exige_ids_e_numeros_sei_distintos_em_todas_as_arvores() {

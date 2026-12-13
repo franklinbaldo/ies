@@ -34,6 +34,25 @@ const INCLUIR: OperacaoDeFormulario = OperacaoDeFormulario {
     },
 };
 
+const INCLUIR_TEXTO_PADRAO: OperacaoDeFormulario = OperacaoDeFormulario {
+    acao: AcaoDoSei::DocumentoGerarMultiplo,
+    formulario: "frmDocumentoGeracaoMultiplo",
+    envio: EnvioDoFormulario::BotaoDeEnvio("sbmGerar"),
+    campos_ocultos_exigidos: &["hdnProcedimentos", "hdnIdTextoPadrao"],
+    campos_ocultos_reescritos: &["hdnProcedimentos", "hdnIdTextoPadrao"],
+    campos_usuario: INCLUIR.campos_usuario,
+    resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
+    unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
+    efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
+        o_que: EstadoDoProcesso::DocumentoCriadoNoProcesso,
+    },
+};
+
+pub(super) enum ConteudoInicial<'a> {
+    Modelo(&'a crate::documento::NumeroDocumento),
+    TextoPadrao(&'a crate::documento_criar::texto_padrao::TextoPadrao),
+}
+
 fn opcoes<'a>(form: Elemento<'a>, nome: &str) -> Result<Vec<(&'a str, String)>> {
     let mut opcoes = form
         .elementos("select")
@@ -69,6 +88,7 @@ fn radio(form: Elemento<'_>, nome: &str, valor: &str) -> bool {
         == 1
 }
 
+#[cfg(test)]
 pub(super) fn gerar(
     inst: &Instalacao,
     tela: &TelaServida<'_>,
@@ -76,6 +96,32 @@ pub(super) fn gerar(
     alvos: &[Alvo],
     tipo: &str,
     modelo: &crate::documento::NumeroDocumento,
+) -> Result<SubmissaoDerivada> {
+    gerar_com_opcoes(
+        inst,
+        tela,
+        unidade,
+        alvos,
+        tipo,
+        ConteudoInicial::Modelo(modelo),
+        crate::dominio::NivelDeCriacao::Publico,
+        None,
+    )
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "parâmetros explícitos do formulário frmDocumentoGeracaoMultiplo"
+)]
+pub(super) fn gerar_com_opcoes(
+    inst: &Instalacao,
+    tela: &TelaServida<'_>,
+    unidade: &str,
+    alvos: &[Alvo],
+    tipo: &str,
+    conteudo: ConteudoInicial<'_>,
+    nivel: crate::dominio::NivelDeCriacao,
+    hipotese_id: Option<&str>,
 ) -> Result<SubmissaoDerivada> {
     let dom = arvore(tela.html);
     let form = localizar_formulario(&dom, INCLUIR.formulario)?;
@@ -102,32 +148,69 @@ pub(super) fn gerar(
         anyhow::bail!("Tipo de documento ausente ou ambíguo na inclusão");
     };
     ensure!(
-        radio(form, "rdoTextoInicial", "D") && radio(form, "rdoNivelAcesso", "0"),
-        "Modelo ou nível público indisponível no cadastro"
+        radio(form, "rdoNivelAcesso", nivel.valor_radio()),
+        "Nível de acesso indisponível no cadastro"
     );
-    if let Some(limite) = form
-        .elementos("input")
-        .find(|n| n.atributo("name") == Some("txtProtocoloDocumentoTextoBase"))
-        .and_then(|n| n.atributo("maxlength"))
-        .map(str::parse::<usize>)
-        .transpose()?
-    {
-        ensure!(
-            modelo.as_str().len() <= limite,
-            "Número do modelo excede o limite publicado"
-        );
-    }
     let mut pares = vec![
         ("selSerie", *serie),
         ("hdnProcedimentos", procedimentos.as_str()),
-        ("rdoTextoInicial", "D"),
-        ("txtProtocoloDocumentoTextoBase", modelo.as_str()),
-        ("rdoNivelAcesso", "0"),
+        ("rdoNivelAcesso", nivel.valor_radio()),
     ];
-    for nome in ["selBloco", "selHipoteseLegal", "selGrauSigilo"] {
+    let operacao = match conteudo {
+        ConteudoInicial::Modelo(modelo) => {
+            ensure!(
+                radio(form, "rdoTextoInicial", "D"),
+                "Modelo inicial indisponível no cadastro"
+            );
+            if let Some(limite) = form
+                .elementos("input")
+                .find(|n| n.atributo("name") == Some("txtProtocoloDocumentoTextoBase"))
+                .and_then(|n| n.atributo("maxlength"))
+                .map(str::parse::<usize>)
+                .transpose()?
+            {
+                ensure!(
+                    modelo.as_str().len() <= limite,
+                    "Número do modelo excede o limite publicado"
+                );
+            }
+            pares.push(("rdoTextoInicial", "D"));
+            pares.push(("txtProtocoloDocumentoTextoBase", modelo.as_str()));
+            if form
+                .elementos("input")
+                .any(|n| n.atributo("name") == Some("txtTextoPadrao") && !n.presente("disabled"))
+            {
+                pares.push(("txtTextoPadrao", ""));
+            }
+            &INCLUIR
+        }
+        ConteudoInicial::TextoPadrao(texto) => {
+            ensure!(
+                radio(form, "rdoTextoInicial", "T"),
+                "Texto padrão indisponível no cadastro"
+            );
+            pares.push(("rdoTextoInicial", "T"));
+            pares.push(("txtTextoPadrao", texto.nome.as_str()));
+            pares.push(("hdnIdTextoPadrao", texto.id.as_str()));
+            &INCLUIR_TEXTO_PADRAO
+        }
+    };
+    let inclui_hipotese = if nivel == crate::dominio::NivelDeCriacao::Restrito {
+        let id = hipotese_id.context("Hipótese legal obrigatória para nível restrito")?;
+        pares.push(("selHipoteseLegal", id));
+        false
+    } else {
+        true
+    };
+    let opcionais: &[&str] = if inclui_hipotese {
+        &["selBloco", "selHipoteseLegal", "selGrauSigilo"]
+    } else {
+        &["selBloco", "selGrauSigilo"]
+    };
+    for nome in opcionais {
         let mut listas = form
             .elementos("select")
-            .filter(|n| n.atributo("name") == Some(nome));
+            .filter(|n| n.atributo("name") == Some(*nome));
         if let Some(lista) = listas.next() {
             ensure!(
                 listas.next().is_none(),
@@ -147,14 +230,8 @@ pub(super) fn gerar(
             }
         }
     }
-    if form
-        .elementos("input")
-        .any(|n| n.atributo("name") == Some("txtTextoPadrao") && !n.presente("disabled"))
-    {
-        pares.push(("txtTextoPadrao", ""));
-    }
     Ok(derivar_submissao(
-        &INCLUIR,
+        operacao,
         inst,
         tela,
         Some(unidade),

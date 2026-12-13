@@ -38,9 +38,17 @@ pub(crate) enum ErroTextoPadrao {
     Ambiguo,
 }
 
+#[cfg(test)]
 pub(super) fn url_publicada(html: &HtmlServido) -> Result<String, ErroTextoPadrao> {
+    url_publicada_no_formulario(html, "frmDocumentoCadastro")
+}
+
+fn url_publicada_no_formulario(
+    html: &HtmlServido,
+    formulario: &str,
+) -> Result<String, ErroTextoPadrao> {
     let dom = crate::tela_html::arvore(html);
-    let form = localizar_formulario(&dom, "frmDocumentoCadastro")?;
+    let form = localizar_formulario(&dom, formulario)?;
     for (nome, tipo, valor) in [
         ("rdoTextoInicial", "radio", Some("T")),
         ("txtTextoPadrao", "text", None),
@@ -161,7 +169,18 @@ pub(super) fn resolver<V: EnvioDoControle>(
     cookie: &str,
     nome: &str,
 ) -> Result<TextoPadrao, ErroTextoPadrao> {
-    let url = url_publicada(tela.html)?;
+    resolver_no_formulario(envio, instalacao, tela, cookie, nome, "frmDocumentoCadastro")
+}
+
+pub(crate) fn resolver_no_formulario<V: EnvioDoControle>(
+    envio: &mut V,
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    cookie: &str,
+    nome: &str,
+    formulario: &str,
+) -> Result<TextoPadrao, ErroTextoPadrao> {
+    let url = url_publicada_no_formulario(tela.html, formulario)?;
     let mut tentativa = consultar_nome(envio, instalacao, tela, cookie, &url, nome, nome);
     let trecho = trecho_ascii_pesquisa(nome);
     if matches!(tentativa, Err(ErroTextoPadrao::NaoOferecido))

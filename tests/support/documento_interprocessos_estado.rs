@@ -387,6 +387,20 @@ pub(super) fn estado(com_segundo: bool, modo: EstadoExtra) -> (Connection, Insta
                 )
                 .unwrap();
             }
+            banco
+                .execute(
+                    "INSERT INTO sim_texto_padrao (origem, cenario, unidade, id_texto, nome, conteudo_html)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    rusqlite::params![
+                        origem.url_base(),
+                        CENARIO,
+                        "TESTE",
+                        "501",
+                        "Modelo Padrao",
+                        "<p>Texto padrao sintético</p>"
+                    ],
+                )
+                .unwrap();
         }
         EstadoExtra::Email(_) => iesei::andamentos::guardar(
             &banco,

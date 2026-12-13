@@ -587,4 +587,4 @@ mod tests {
 }
 
 mod multiplo;
-pub use multiplo::criar_multiplo;
+pub use multiplo::{TextoInicialMultiplo, criar_multiplo, criar_multiplo_opcoes};

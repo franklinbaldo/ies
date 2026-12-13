@@ -124,7 +124,7 @@ fn despachar_documento(cli: &Cli, documento: &Documento) -> anyhow::Result<()> {
         DocumentoAcao::Buscar { .. } => {
             return esperar_despacho(documento_buscar_cli::tentar_buscar(cli));
         }
-        DocumentoAcao::Incluir { .. }
+        DocumentoAcao::Incluir(_)
         | DocumentoAcao::Criar { .. }
         | DocumentoAcao::CriarRelacionada { .. }
         | DocumentoAcao::IncluirExterno { .. } => {
@@ -155,7 +155,7 @@ fn despachar_documento(cli: &Cli, documento: &Documento) -> anyhow::Result<()> {
         }
     }
     let resultado = match acao {
-        DocumentoAcao::Incluir { .. } => documento_incluir::tentar_incluir(cli),
+        DocumentoAcao::Incluir(_) => documento_incluir::tentar_incluir(cli),
         DocumentoAcao::Excluir { .. } => documento_excluir::tentar_excluir(cli),
         DocumentoAcao::EnviarEmail { .. } => documento_email::tentar_enviar(cli),
         DocumentoAcao::Comentarios { .. } => documento_comentarios::tentar_listar(cli),
