@@ -203,6 +203,9 @@ pub fn guardar(
     Ok(())
 }
 
+mod consulta;
+pub use consulta::ids_por_nup;
+
 /// Consulta a mesma fotografia que o servidor emprega em GET e POST.
 ///
 /// # Errors

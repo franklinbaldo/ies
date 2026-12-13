@@ -78,7 +78,7 @@ fn ler_oferta(
     instalacao: &Instalacao,
     html: &HtmlServido,
     bloco: &str,
-    documento: &str,
+    alvo: documentos::AlvoDoBloco<'_>,
     posicao: usize,
     total: usize,
 ) -> anyhow::Result<Oferta> {
@@ -105,10 +105,16 @@ fn ler_oferta(
         .and_then(|v| v.strip_prefix("acaoExcluir('"))
         .and_then(|v| v.strip_suffix("');"))
         .context("AcaoDeRetiradaNaoReconhecida")?;
-    let sufixo = format!("','{documento}','G");
-    let composta = chamada
-        .strip_suffix(&sufixo)
-        .context("DocumentoDaRetiradaDivergente")?;
+    let (sufixo, contexto_divergente) = match alvo {
+        documentos::AlvoDoBloco::Documento(documento) => (
+            format!("','{documento}','G"),
+            "DocumentoDaRetiradaDivergente",
+        ),
+        documentos::AlvoDoBloco::Processo(processo) => {
+            (format!("','{processo}','P"), "ProcessoDaRetiradaDivergente")
+        }
+    };
+    let composta = chamada.strip_suffix(&sufixo).context(contexto_divergente)?;
     let (id, id_bloco) = composta
         .split_once('-')
         .context("IdentidadeDaRetiradaAusente")?;
@@ -207,7 +213,7 @@ fn conferir_retorno(
 pub(super) fn executar(
     cli: &Cli,
     bloco: &str,
-    documento: &str,
+    alvo: documentos::AlvoDoBloco<'_>,
     confirmar: bool,
 ) -> anyhow::Result<()> {
     ensure!(decimal(bloco), "IdentidadeDoBlocoInvalida");
@@ -223,22 +229,16 @@ pub(super) fn executar(
     let mut envio = EnvioHttps;
     let indice = IndiceLocal::da_configuracao(&arquivos);
     let colheita = Colheita::das_referencias(&indice, &sessao);
-    let foto = documentos::observar(
+    let foto = documentos::observar_alvo(
         Abertura::nova(&sessao, &colheita, &mut envio),
         cli.unidade.as_deref(),
         bloco,
+        alvo,
     )?;
     let mut requisicoes = foto.requisicoes;
-    let posicao = foto.alvo(documento)?;
+    let posicao = foto.alvo(alvo)?;
     let total = foto.detalhe.total_declarado;
-    let oferta = ler_oferta(
-        &foto.instalacao,
-        &foto.html,
-        bloco,
-        documento,
-        posicao,
-        total,
-    )?;
+    let oferta = ler_oferta(&foto.instalacao, &foto.html, bloco, alvo, posicao, total)?;
     foto.conferir_contexto(&oferta.sistema, &oferta.unidade)?;
     let codificacao = foto.codificacao.context("CharsetDaRetiradaNaoConfirmado")?;
     let submissao = derivar_submissao_com_action(
@@ -253,12 +253,17 @@ pub(super) fn executar(
         &[("hdnInfraItemId", &oferta.composta), (FILTRO, "")],
         Some(&oferta.destino),
     )?;
+    let tipo_bloco = foto.detalhe.tipo;
     if confirmar {
         let limite = "Retirada não confirmada. Consulte o bloco antes de repetir";
         let resposta = enviar_submissao_via(submissao, sessao.cookie(), |s, c| envio.post(s, c));
-        let releitura =
-            documentos::reler(Abertura::nova(&sessao, &colheita, &mut envio), &foto, bloco)
-                .context(limite)?;
+        let releitura = documentos::reler_alvo(
+            Abertura::nova(&sessao, &colheita, &mut envio),
+            &foto,
+            bloco,
+            alvo,
+        )
+        .context(limite)?;
         requisicoes += 1 + releitura.requisicoes;
         conferir_retorno(resposta.context(limite)?, &foto.instalacao, bloco, &oferta)
             .context(limite)?;
@@ -272,23 +277,39 @@ pub(super) fn executar(
         ensure!(releitura.detalhe == esperado, limite);
     }
     if cli.json {
-        println!(
-            "{}",
-            json!({
-                "unidade": foto.unidade, "bloco": bloco, "documento": documento, "total_anterior": total,
-                "confirmado": confirmar, "retirado": confirmar, "requisicoes": requisicoes,
-            })
-        );
-    } else if confirmar {
-        println!(
-            "Documento {documento} retirado do bloco {bloco} na unidade {}.",
-            foto.unidade
-        );
+        let saida = match alvo {
+            documentos::AlvoDoBloco::Documento(documento) => json!({
+                "unidade": foto.unidade, "bloco": bloco, "documento": documento,
+                "total_anterior": total, "confirmado": confirmar,
+                "retirado": confirmar, "requisicoes": requisicoes,
+            }),
+            documentos::AlvoDoBloco::Processo(processo) => json!({
+                "unidade": foto.unidade, "bloco": bloco,
+                "tipo_bloco": tipo_bloco, "processo": processo,
+                "total_anterior": total, "confirmado": confirmar,
+                "retirado": confirmar, "requisicoes": requisicoes,
+            }),
+        };
+        println!("{saida}");
     } else {
-        println!(
-            "Prévia de retirada do documento {documento} do bloco {bloco} na unidade {}.",
-            foto.unidade
-        );
+        match (alvo, confirmar) {
+            (documentos::AlvoDoBloco::Documento(documento), true) => println!(
+                "Documento {documento} retirado do bloco {bloco} na unidade {}.",
+                foto.unidade
+            ),
+            (documentos::AlvoDoBloco::Documento(documento), false) => println!(
+                "Prévia de retirada do documento {documento} do bloco {bloco} na unidade {}.",
+                foto.unidade
+            ),
+            (documentos::AlvoDoBloco::Processo(processo), true) => println!(
+                "Processo {processo} retirado do bloco {bloco} na unidade {}.",
+                foto.unidade
+            ),
+            (documentos::AlvoDoBloco::Processo(processo), false) => println!(
+                "Prévia de retirada do processo {processo} do bloco {bloco} na unidade {}.",
+                foto.unidade
+            ),
+        }
     }
     Ok(())
 }

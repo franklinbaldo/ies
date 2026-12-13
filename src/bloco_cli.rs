@@ -288,18 +288,34 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
             Some(BlocoAcao::Anotar {
                 bloco,
                 documento,
+                processo,
                 texto,
                 confirmar,
             }),
-        ) => anotar::executar(cli, bloco, documento.as_str(), texto, *confirmar),
+        ) => {
+            let alvo = match (documento, processo) {
+                (Some(doc), None) => documentos::AlvoDoBloco::Documento(doc.as_str()),
+                (None, Some(nup)) => documentos::AlvoDoBloco::Processo(nup.as_str()),
+                _ => unreachable!("clap exige exatamente --documento ou --processo"),
+            };
+            anotar::executar(cli, bloco, alvo, texto, *confirmar)
+        }
         (
             None,
             Some(BlocoAcao::Retirar {
                 bloco,
                 documento,
+                processo,
                 confirmar,
             }),
-        ) => retirar::executar(cli, bloco, documento.as_str(), *confirmar),
+        ) => {
+            let alvo = match (documento, processo) {
+                (Some(doc), None) => documentos::AlvoDoBloco::Documento(doc.as_str()),
+                (None, Some(nup)) => documentos::AlvoDoBloco::Processo(nup.as_str()),
+                _ => unreachable!("clap exige exatamente --documento ou --processo"),
+            };
+            retirar::executar(cli, bloco, alvo, *confirmar)
+        }
         (None, Some(BlocoAcao::Listar { tipo, pagina })) => {
             executar_leitura(cli, *tipo, None, *pagina)
         }

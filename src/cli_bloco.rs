@@ -89,13 +89,17 @@ pub(crate) enum BlocoAcao {
         #[arg(long)]
         confirmar: bool,
     },
-    /// Anota um documento no bloco de assinatura; sem --confirmar, só prévia
+    /// Anota um documento (bloco de assinatura) ou processo (interno/reunião); sem --confirmar, só prévia
+    #[command(group(clap::ArgGroup::new("alvo").required(true).args(["documento", "processo"])))]
     Anotar {
         /// Identidade lexical do bloco gerado
         bloco: String,
-        /// Número SEI do documento na lista do bloco
+        /// Número SEI do documento na lista do bloco de assinatura
         #[arg(long, value_parser = crate::documento::NumeroDocumento::novo)]
-        documento: crate::documento::NumeroDocumento,
+        documento: Option<crate::documento::NumeroDocumento>,
+        /// NUP do processo na lista do bloco interno ou de reunião
+        #[arg(long, value_parser = crate::processo::NumeroProcesso::novo)]
+        processo: Option<crate::processo::NumeroProcesso>,
         /// Novo texto da anotação, inclusive vazio para limpar
         #[arg(long)]
         texto: String,
@@ -103,13 +107,17 @@ pub(crate) enum BlocoAcao {
         #[arg(long)]
         confirmar: bool,
     },
-    /// Retira um documento do bloco de assinatura; sem --confirmar, só prévia
+    /// Retira um documento (bloco de assinatura) ou processo (interno/reunião); sem --confirmar, só prévia
+    #[command(group(clap::ArgGroup::new("alvo").required(true).args(["documento", "processo"])))]
     Retirar {
         /// Identidade lexical do bloco gerado
         bloco: String,
-        /// Número SEI do documento na lista do bloco
+        /// Número SEI do documento na lista do bloco de assinatura
         #[arg(long, value_parser = crate::documento::NumeroDocumento::novo)]
-        documento: crate::documento::NumeroDocumento,
+        documento: Option<crate::documento::NumeroDocumento>,
+        /// NUP do processo na lista do bloco interno ou de reunião
+        #[arg(long, value_parser = crate::processo::NumeroProcesso::novo)]
+        processo: Option<crate::processo::NumeroProcesso>,
         /// Confirma a retirada por POST único e releitura
         #[arg(long)]
         confirmar: bool,

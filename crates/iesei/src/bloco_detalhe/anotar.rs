@@ -92,6 +92,100 @@ pub fn anotar_documento_na_transacao(
     Ok(true)
 }
 
+fn anotacao_processo(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    tipo: Tipo,
+    numero: &str,
+    processo: &str,
+) -> rusqlite::Result<String> {
+    if !matches!(tipo, Tipo::Interno | Tipo::Reuniao) || processo.is_empty() {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    let origem = instalacao.url_base();
+    let (linhas, gerados): (i64, i64) = banco.query_row(
+        "SELECT count(*), count(CASE WHEN tipo=?4 AND estado='Gerado' THEN 1 END)
+         FROM sim_bloco_linha
+         WHERE origem=?1 AND cenario=?2 AND numero=?3",
+        params![origem, cenario, numero, tipo.nome()],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    if (linhas, gerados) != (1, 1) {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    let detalhe =
+        ler(banco, instalacao, cenario, tipo, numero)?.ok_or(rusqlite::Error::InvalidQuery)?;
+    if detalhe.total != detalhe.itens.len() {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    let mut alvos = detalhe.itens.iter().filter(|i| i.processo == processo);
+    let alvo = alvos.next().ok_or(rusqlite::Error::InvalidQuery)?;
+    if alvos.next().is_some() {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    Ok(alvo.anotacoes.clone())
+}
+
+/// Altera somente a anotação do processo identificado em bloco interno ou de reunião.
+/// Retorna false quando o texto já coincide, sem realizar UPDATE.
+///
+/// # Errors
+/// Recusa tipo inadequado, alvo ausente/ambíguo, estado diferente, detalhe parcial ou falha SQLite.
+pub fn anotar_processo(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    tipo: Tipo,
+    numero: &str,
+    processo: &str,
+    texto: &str,
+) -> rusqlite::Result<bool> {
+    let tx = Transaction::new_unchecked(banco, TransactionBehavior::Immediate)?;
+    let alterado =
+        anotar_processo_na_transacao(&tx, instalacao, cenario, tipo, numero, processo, texto)?;
+    tx.commit()?;
+    Ok(alterado)
+}
+
+/// Aplica a anotação processual na transação do chamador.
+///
+/// # Errors
+/// Recusa tipo inadequado, alvo ausente/ambíguo, estado diferente, detalhe parcial ou falha SQLite.
+pub fn anotar_processo_na_transacao(
+    tx: &Transaction<'_>,
+    instalacao: &Instalacao,
+    cenario: &str,
+    tipo: Tipo,
+    numero: &str,
+    processo: &str,
+    texto: &str,
+) -> rusqlite::Result<bool> {
+    let origem = instalacao.url_base();
+    let anterior = anotacao_processo(tx, instalacao, cenario, tipo, numero, processo)?;
+    if anterior == texto {
+        return Ok(false);
+    }
+    let alterados = tx.execute(
+        "UPDATE sim_bloco_item SET anotacoes=?6
+         WHERE origem=?1 AND cenario=?2 AND tipo=?3
+           AND numero=?4 AND processo=?5 AND anotacoes=?7",
+        params![
+            origem,
+            cenario,
+            tipo.nome(),
+            numero,
+            processo,
+            texto,
+            anterior
+        ],
+    )?;
+    if alterados != 1 {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    Ok(true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -197,5 +291,73 @@ mod tests {
         }
         assert!(anotar_documento(&db, &origem, "a", "1", "0007", "novo").is_err());
         assert!(escrever().unwrap());
+    }
+
+    #[test]
+    fn anotar_processo_em_interno_e_reuniao() {
+        let (mut db, origem) = banco();
+        for (tipo, numero) in [(Tipo::Interno, "10"), (Tipo::Reuniao, "11")] {
+            blocos::guardar(
+                &mut db,
+                &origem,
+                "a",
+                &Pagina {
+                    tipo,
+                    total: 1,
+                    faixa: Some((1, 1)),
+                    linhas: vec![Linha {
+                        numero: numero.into(),
+                        estado: "Gerado".into(),
+                        descricao: String::new(),
+                    }],
+                },
+            )
+            .unwrap();
+            guardar(
+                &mut db,
+                &origem,
+                "a",
+                &Detalhe {
+                    numero: numero.into(),
+                    tipo,
+                    total: 1,
+                    faixa: Some((1, 1)),
+                    itens: vec![Item {
+                        processo: "99999.000001/2026-01".into(),
+                        documento: None,
+                        tipo: None,
+                        anotacoes: String::new(),
+                    }],
+                },
+            )
+            .unwrap();
+            assert!(
+                anotar_processo(
+                    &db,
+                    &origem,
+                    "a",
+                    tipo,
+                    numero,
+                    "99999.000001/2026-01",
+                    "pauta"
+                )
+                .unwrap()
+            );
+            assert!(
+                !anotar_processo(
+                    &db,
+                    &origem,
+                    "a",
+                    tipo,
+                    numero,
+                    "99999.000001/2026-01",
+                    "pauta"
+                )
+                .unwrap()
+            );
+            let lido = ler(&db, &origem, "a", tipo, numero).unwrap().unwrap();
+            assert_eq!(lido.itens[0].anotacoes, "pauta");
+        }
+        assert!(anotar_processo(&db, &origem, "a", Tipo::Assinatura, "1", "p", "novo").is_err());
     }
 }
