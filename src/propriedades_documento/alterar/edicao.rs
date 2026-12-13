@@ -12,6 +12,7 @@ use serde_json::{Map, Value};
 
 pub(super) struct PedidoAlteracao<'a> {
     pub(super) descricao: Option<&'a str>,
+    pub(super) numero_documento: Option<&'a str>,
     pub(super) observacao: Option<String>,
     pub(super) nome_arvore: Option<&'a str>,
     pub(super) nivel: Option<NivelDeCriacao>,
@@ -43,6 +44,7 @@ pub(super) fn formatar_nivel(nivel: NivelDeAcesso, hipotese: Option<&(String, St
 
 pub(super) fn validar_pedido<'a>(
     descricao: Option<&'a str>,
+    numero_documento: Option<&'a str>,
     observacao: Option<&'a str>,
     nome_arvore: Option<&'a str>,
     nivel: Option<NivelDeCriacao>,
@@ -50,6 +52,9 @@ pub(super) fn validar_pedido<'a>(
 ) -> anyhow::Result<PedidoAlteracao<'a>> {
     if let Some(d) = descricao {
         ensure!(!d.as_bytes().contains(&0), "DescricaoDeDocumentoInvalida");
+    }
+    if let Some(n) = numero_documento {
+        ensure!(!n.as_bytes().contains(&0), "NumeroDeDocumentoInvalido");
     }
     if let Some(n) = nome_arvore {
         ensure!(!n.as_bytes().contains(&0), "NomeArvoreDeDocumentoInvalido");
@@ -67,6 +72,7 @@ pub(super) fn validar_pedido<'a>(
     }
     Ok(PedidoAlteracao {
         descricao,
+        numero_documento,
         observacao: obs,
         nome_arvore,
         nivel,
@@ -93,6 +99,9 @@ pub(super) fn precisa_alterar(
     let mudou_desc = pedido
         .descricao
         .is_some_and(|d| d != antes.descricao.as_str());
+    let mudou_numero = pedido
+        .numero_documento
+        .is_some_and(|n| Some(n) != antes.numero.as_deref());
     let obs_antes = normalizar_quebras(&antes.observacoes);
     let mudou_obs = pedido
         .observacao
@@ -103,7 +112,7 @@ pub(super) fn precisa_alterar(
         .is_some_and(|n| n != antes.nome_na_arvore.as_str());
     let mudou_nivel = nivel_pedido.as_deref().is_some_and(|n| n != nivel_anterior);
     (
-        mudou_desc || mudou_obs || mudou_nome || mudou_nivel,
+        mudou_desc || mudou_numero || mudou_obs || mudou_nome || mudou_nivel,
         nivel_pedido,
     )
 }
@@ -198,6 +207,18 @@ pub(super) fn aplicar_campo_texto<'a>(
             }
             Ok(Some(no.atributo("value").unwrap_or_default().to_owned()))
         }
+        "txtNumero" => {
+            if let Some(n) = alvos.pedido.numero_documento {
+                ensure!(!no.presente("readonly"), "NumeroSemEdicao");
+                let limite: usize = no.atributo("maxlength").map_or(Ok(50usize), str::parse)?;
+                ensure!(
+                    !n.as_bytes().contains(&0) && n.encode_utf16().count() <= limite,
+                    "NumeroDeDocumentoInvalido"
+                );
+                return Ok(Some(n.to_owned()));
+            }
+            Ok(Some(no.atributo("value").unwrap_or_default().to_owned()))
+        }
         _ => Ok(None),
     }
 }
@@ -262,6 +283,9 @@ pub(super) fn conferir_releitura_estendida(
     if let Some(d) = alvos.pedido.descricao {
         d.clone_into(&mut antes.descricao);
     }
+    if let Some(n) = alvos.pedido.numero_documento {
+        antes.numero = Some(n.to_owned());
+    }
     if let Some(o) = &alvos.pedido.observacao {
         o.clone_into(&mut antes.observacoes);
     }
@@ -302,6 +326,13 @@ pub(super) fn montar_json(
             Value::String(antes.descricao.clone()),
         );
         mapa.insert("descricao".into(), Value::String(d.to_owned()));
+    }
+    if let Some(n) = alvos.pedido.numero_documento {
+        mapa.insert(
+            "numero_documento_anterior".into(),
+            Value::String(antes.numero.clone().unwrap_or_default()),
+        );
+        mapa.insert("numero_documento".into(), Value::String(n.to_owned()));
     }
     if let Some(o) = &alvos.pedido.observacao {
         mapa.insert(

@@ -23,6 +23,7 @@ mod abertura;
 pub(crate) use abertura::guardar_oferta;
 mod edicao;
 
+#[cfg(test)]
 const ACAO: AcaoDoSei = AcaoDoSei::DocumentoAlterar;
 const FLAG: &str = "hdnFlagDocumentoCadastro";
 const INCERTO: &str = "AlteracaoDaDescricaoNaoConfirmada";
@@ -52,19 +53,21 @@ const CAMPOS: &[&str] = &[
     "selGrauSigilo",
     "selHipoteseLegal",
 ];
-const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
-    acao: ACAO,
-    formulario: "frmDocumentoCadastro",
-    envio: EnvioDoFormulario::SubmitPorScript,
-    campos_ocultos_exigidos: &[FLAG, "hdnIdDocumento", "hdnIdProcedimento"],
-    campos_ocultos_reescritos: &[FLAG],
-    campos_usuario: CAMPOS,
-    resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
-    unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
-    efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
-        o_que: EstadoDoProcesso::DocumentoEditado,
-    },
-};
+const fn operacao(acao: AcaoDoSei) -> OperacaoDeFormulario {
+    OperacaoDeFormulario {
+        acao,
+        formulario: "frmDocumentoCadastro",
+        envio: EnvioDoFormulario::SubmitPorScript,
+        campos_ocultos_exigidos: &[FLAG, "hdnIdDocumento", "hdnIdProcedimento"],
+        campos_ocultos_reescritos: &[FLAG],
+        campos_usuario: CAMPOS,
+        resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
+        unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
+        efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
+            o_que: EstadoDoProcesso::DocumentoEditado,
+        },
+    }
+}
 
 fn opcoes(select: Elemento<'_>) -> Vec<String> {
     let disponiveis: Vec<_> = select
@@ -158,6 +161,12 @@ fn campos(form: Elemento<'_>, alvos: &edicao::Alvos<'_>) -> anyhow::Result<Vec<(
         campos.iter().any(|(nome, _)| nome == "txtDescricao"),
         "DescricaoSemEdicao"
     );
+    if alvos.pedido.numero_documento.is_some() {
+        ensure!(
+            campos.iter().any(|(nome, _)| nome == "txtNumero"),
+            "NumeroSemEdicao"
+        );
+    }
     if alvos.pedido.nome_arvore.is_some() {
         ensure!(
             campos.iter().any(|(nome, _)| nome == "txtNomeArvore"),
@@ -175,6 +184,7 @@ fn campos(form: Elemento<'_>, alvos: &edicao::Alvos<'_>) -> anyhow::Result<Vec<(
 }
 
 fn derivar_alvos(
+    acao: AcaoDoSei,
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
     (processo, documento): (&str, &str),
@@ -192,16 +202,18 @@ fn derivar_alvos(
         .iter()
         .map(|(nome, valor)| (nome.as_str(), valor.as_str()))
         .collect();
-    let envio = derivar_submissao(&OPERACAO, instalacao, tela, unidade, &pares)?;
+    let op = operacao(acao);
+    let envio = derivar_submissao(&op, instalacao, tela, unidade, &pares)?;
     let endereco = envio
         .url()
         .strip_prefix(&format!("{}/", instalacao.url_base()))
         .context("EnvioDeAlteracaoInvalido")?;
-    conferir_endereco_relativo_por(instalacao, endereco, ACAO, "id_procedimento", processo)?;
+    conferir_endereco_relativo_por(instalacao, endereco, acao, "id_procedimento", processo)?;
     Ok(envio)
 }
 
-fn retorno_confere(
+fn retorno_confere_acao(
+    acao: AcaoDoSei,
     instalacao: &Instalacao,
     (processo, documento): (&str, &str),
     url: &str,
@@ -211,19 +223,29 @@ fn retorno_confere(
         .and_then(|loc| consulta_do_controlador(loc, url))
         .context(INCERTO)?;
     let href = format!("controlador.php?{consulta}");
-    let acao = AcaoDoSei::ArvoreVisualizar;
-    conferir_endereco_relativo_por(instalacao, &href, acao, "id_procedimento", processo)
+    let retorno = AcaoDoSei::ArvoreVisualizar;
+    conferir_endereco_relativo_por(instalacao, &href, retorno, "id_procedimento", processo)
         .context(INCERTO)?;
-    conferir_endereco_relativo_por(instalacao, &href, acao, "id_documento", documento)
+    conferir_endereco_relativo_por(instalacao, &href, retorno, "id_documento", documento)
         .context(INCERTO)?;
     let consulta = ConsultaDoControlador::ler(consulta).context(INCERTO)?;
     ensure!(
         consulta.sem_chaves_repetidas()
-            && consulta.acao_de_origem() == Ok(ACAO.como_na_url())
+            && consulta.acao_de_origem() == Ok(acao.como_na_url())
             && consulta.unico("atualizar_arvore") == Ok("1"),
         INCERTO
     );
     Ok(())
+}
+
+#[cfg(test)]
+fn retorno_confere(
+    instalacao: &Instalacao,
+    alvo: (&str, &str),
+    url: &str,
+    localizacao: Option<&str>,
+) -> anyhow::Result<()> {
+    retorno_confere_acao(ACAO, instalacao, alvo, url, localizacao)
 }
 
 pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
@@ -232,6 +254,7 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
             Some(DocumentoAcao::Alterar {
                 numero,
                 descricao,
+                numero_documento,
                 observacao,
                 nome_arvore,
                 nivel,
@@ -253,6 +276,7 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
         }
         let pedido_alteracao = edicao::validar_pedido(
             descricao.as_deref(),
+            numero_documento.as_deref(),
             observacao.as_deref(),
             nome_arvore.as_deref(),
             *nivel,
@@ -297,7 +321,14 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 alvo.0,
                 &alvos.pedido,
             )?;
-            let post = derivar_alvos(&instalacao, &tela, alvo, aberto.unidade.as_deref(), &alvos)?;
+            let post = derivar_alvos(
+                aberto.acao,
+                &instalacao,
+                &tela,
+                alvo,
+                aberto.unidade.as_deref(),
+                &alvos,
+            )?;
             if *confirmar {
                 let resposta = enviar_submissao_via(post, sessao.cookie, |post, cookie| {
                     rede.post(post, cookie)
@@ -306,7 +337,8 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 let RespostaDoEnvio::Redirecionamento(retorno) = resposta else {
                     anyhow::bail!(INCERTO);
                 };
-                retorno_confere(
+                retorno_confere_acao(
+                    aberto.acao,
                     &instalacao,
                     alvo,
                     retorno.url_do_envio(),
@@ -348,6 +380,7 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
             let resumo = alvos
                 .pedido
                 .descricao
+                .or(alvos.pedido.numero_documento)
                 .or(alvos.pedido.nome_arvore)
                 .or(alvos.pedido.observacao.as_deref())
                 .or(alvos.nivel_pedido_texto.as_deref())
@@ -370,11 +403,11 @@ fn derivar(
     descricao: &str,
 ) -> anyhow::Result<SubmissaoDerivada> {
     let alvos = edicao::Alvos {
-        pedido: edicao::validar_pedido(Some(descricao), None, None, None, None)?,
+        pedido: edicao::validar_pedido(Some(descricao), None, None, None, None, None)?,
         id_hipotese_resolvida: None,
         nivel_pedido_texto: None,
     };
-    derivar_alvos(instalacao, tela, alvo, unidade, &alvos)
+    derivar_alvos(ACAO, instalacao, tela, alvo, unidade, &alvos)
 }
 
 #[cfg(test)]
@@ -390,3 +423,5 @@ fn conferir_releitura(
 
 #[cfg(test)]
 mod acervo;
+#[cfg(test)]
+mod testes;

@@ -14,6 +14,8 @@ fn cli_altera_observacao_nome_arvore_e_nivel_restrito_e_volta_para_publico() {
         "1000002",
         "--descricao",
         "Doc restrito",
+        "--numero",
+        "99/2026",
         "--observacao",
         "Linha 1\nLinha 2",
         "--nome-arvore",
@@ -32,6 +34,8 @@ fn cli_altera_observacao_nome_arvore_e_nivel_restrito_e_volta_para_publico() {
         NUP,
         "alterar",
         "1000002",
+        "--numero",
+        "",
         "--observacao",
         "",
         "--nome-arvore",
@@ -73,6 +77,8 @@ fn cli_altera_observacao_nome_arvore_e_nivel_restrito_e_volta_para_publico() {
     }
     let previa = json(&saidas[1]);
     assert_eq!(previa["estado"], "previa");
+    assert_eq!(previa["numero_documento_anterior"], "");
+    assert_eq!(previa["numero_documento"], "99/2026");
     assert_eq!(previa["observacao"], "Linha 1\nLinha 2");
     assert_eq!(previa["nome_arvore"], "Na arvore");
     assert_eq!(previa["nivel_anterior"], "publico");
@@ -81,6 +87,7 @@ fn cli_altera_observacao_nome_arvore_e_nivel_restrito_e_volta_para_publico() {
     let confirmada = json(&saidas[2]);
     assert_eq!(confirmada["estado"], "confirmado");
     assert_eq!(confirmada["descricao"], "Doc restrito");
+    assert_eq!(confirmada["numero_documento"], "99/2026");
     assert_eq!(confirmada["observacao"], "Linha 1\nLinha 2");
     assert_eq!(confirmada["nome_arvore"], "Na arvore");
     assert_eq!(confirmada["nivel"], "restrito#31#Base B");
@@ -91,6 +98,8 @@ fn cli_altera_observacao_nome_arvore_e_nivel_restrito_e_volta_para_publico() {
 
     let publico = json(&saidas[4]);
     assert_eq!(publico["estado"], "confirmado");
+    assert_eq!(publico["numero_documento_anterior"], "99/2026");
+    assert_eq!(publico["numero_documento"], "");
     assert_eq!(publico["observacao_anterior"], "Linha 1\nLinha 2");
     assert_eq!(publico["observacao"], "");
     assert_eq!(publico["nome_arvore_anterior"], "Na arvore");

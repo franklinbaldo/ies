@@ -21,8 +21,9 @@ processo fechado e os rádios de nível desabilitados foram observados
 na UFRJ 4.1 (cassette `documento-consultar-fechado-ufrj`).
 Confere ação, IDs de documento e processo, lê `frmDocumentoCadastro`
 com um único GET adicional (sem POST) e publica `propriedades` com
-`fonte` igual à ação observada, `tipo`, `descricao`,
-`nome_na_arvore`, `observacoes` e `nivel_de_acesso`.
+`fonte` igual à ação observada, `tipo`, `numero` (quando `#txtNumero`
+consta no formulário), `descricao`, `nome_na_arvore`, `observacoes` e
+`nivel_de_acesso`.
 Sem qualquer link de cadastro com `--com-propriedades`: falha tipada
 `PropriedadesNaoPublicadasNaBarra` (saída 1, nenhum GET extra, nada
 publicado). Sem a flag, a chave `propriedades` não sai.
