@@ -5,9 +5,10 @@ use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::id_decimal;
 use crate::instalacao::Instalacao;
 use crate::legenda::{Faixa, Legenda, ler_legenda};
+use crate::paginacao_infra::{AlcanceDaLista, PAGINA_ATUAL, TelaPaginavel, coletar_alcance};
 use crate::tela_html::{Elemento, HtmlServido, arvore, lista_vazia_sem_tabela};
 use crate::transporte::contagem::ContagemDeRequisicoes;
-use crate::transporte::envio_post::{decodificar_tela_get, ler_tela_via};
+use crate::transporte::envio_post::{decodificar_tela_get, enviar_post, ler_tela_via};
 use crate::transporte::sessao::{CookieDaSessao, ReferenciasDaSessao};
 use crate::transporte::{self, FalhaTransporte, RespostaWeb};
 use crate::unidade_retornos::DataCivil;
@@ -34,11 +35,27 @@ struct Lista {
     total_declarado: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     faixa_observada: Option<Faixa>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pagina_atual: Option<usize>,
     itens: Vec<Prazo>,
 }
 
 const LISTAR: AcaoDoSei = AcaoDoSei::ControlePrazoListar;
 const FORMULARIO: &str = "frmControlePrazoLista";
+const PAGINAR: crate::formulario_web::OperacaoDeFormulario =
+    crate::formulario_web::OperacaoDeFormulario {
+        acao: LISTAR,
+        formulario: FORMULARIO,
+        envio: crate::formulario_web::EnvioDoFormulario::SubmitPorScript,
+        campos_ocultos_exigidos: &[PAGINA_ATUAL],
+        campos_ocultos_reescritos: &[PAGINA_ATUAL],
+        campos_usuario: &[],
+        resultado: crate::formulario_web::ResultadoDoEnvio::ConferidoPorLeituraPosterior,
+        unidade: crate::formulario_web::ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
+        efeito: crate::formulario_web::EfeitoAvaliado::AlteraEstadoDaSessao {
+            o_que: crate::formulario_web::EstadoDeSessao::PaginaOuFiltroLembrado,
+        },
+    };
 
 fn texto(no: Elemento<'_>) -> String {
     no.texto().split_whitespace().collect::<Vec<_>>().join(" ")
@@ -187,13 +204,40 @@ fn ler_guardada(
     ler_pagina(html).ok()
 }
 
+#[cfg(test)]
 fn ler_via<R: Read>(
     url_controle: &str,
     origem: &str,
     cookie: &CookieDaSessao,
     unidade_pedida: Option<&str>,
     colheita: &Colheita<'_>,
+    get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
+) -> anyhow::Result<Lista> {
+    ler_via_com_alcance(
+        url_controle,
+        origem,
+        cookie,
+        unidade_pedida,
+        AlcanceDaLista::Padrao,
+        colheita,
+        get,
+        enviar_post,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn ler_via_com_alcance<R: Read, P: Read>(
+    url_controle: &str,
+    origem: &str,
+    cookie: &CookieDaSessao,
+    unidade_pedida: Option<&str>,
+    alcance: AlcanceDaLista,
+    colheita: &Colheita<'_>,
     mut get: impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
+    mut post: impl FnMut(
+        crate::formulario_web::SubmissaoDerivada,
+        &str,
+    ) -> Result<crate::formulario_web::RespostaDoPost<P>, FalhaTransporte>,
 ) -> anyhow::Result<Lista> {
     let instalacao = Instalacao::interpretar(origem).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
     let mut requisicoes = ContagemDeRequisicoes::default();
@@ -205,13 +249,16 @@ fn ler_via<R: Read>(
         LISTAR,
         unidade_pedida,
         |url| {
-            let (html, _) = decodificar_tela_get(&instalacao, url, get(url, cookie.valor()?)?)?;
-            Ok((url.to_owned(), html))
+            let (html, mime) = decodificar_tela_get(&instalacao, url, get(url, cookie.valor()?)?)?;
+            Ok((url.to_owned(), mime, html))
         },
-        |(url, html), unidade| ler_guardada(&instalacao, &html, &url, unidade),
+        |(url, mime, html), unidade| {
+            ler_guardada(&instalacao, &html, &url, unidade)
+                .map(|(legenda, itens)| (TelaPaginavel { url, mime, html }, legenda, itens))
+        },
     )?;
-    let (unidade, (legenda, itens)) = if let Some(guardada) = guardada {
-        guardada
+    let (unidade, tela, legenda, itens) = if let Some((unidade, guardada)) = guardada {
+        (unidade, guardada.0, guardada.1, guardada.2)
     } else {
         let controle = ler_tela_via(url_controle, cookie, origem, &mut get)?;
         let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
@@ -221,46 +268,82 @@ fn ler_via<R: Read>(
         );
         colheita.colher(&controle.html, Some(&controle.mime));
         let url = crate::processo_prazo_cli::link_da_lista(&controle.html, origem)?;
-        let (html, _) = decodificar_tela_get(&instalacao, &url, get(&url, cookie.valor()?)?)?;
+        let (html, mime) = decodificar_tela_get(&instalacao, &url, get(&url, cookie.valor()?)?)?;
         ensure!(
             crate::controle_contexto::unidade_publicada_compativel(&arvore(&html), &unidade)?,
             "Unidade inesperada na lista de prazos"
         );
-        (unidade, ler_pagina(&html)?)
+        let (legenda, itens) = ler_pagina(&html)?;
+        (unidade, TelaPaginavel { url, mime, html }, legenda, itens)
     };
+    let resultado = coletar_alcance(
+        &PAGINAR,
+        &instalacao,
+        cookie,
+        &unidade,
+        alcance,
+        tela,
+        legenda,
+        itens,
+        ler_pagina,
+        |submissao, c| {
+            requisicoes.registrar();
+            post(submissao, c)
+        },
+        Some(|p: &Prazo| p.id.as_str()),
+    )?;
     Ok(Lista {
         unidade,
         requisicoes: requisicoes.total(),
-        total_declarado: legenda.total,
-        faixa_observada: legenda.faixa,
-        itens,
+        total_declarado: resultado.total_declarado,
+        faixa_observada: resultado.faixa_observada,
+        pagina_atual: resultado.pagina_atual,
+        itens: resultado.itens,
     })
 }
 
-pub(super) fn executar(unidade: Option<&str>, json: bool) -> anyhow::Result<()> {
+pub(super) fn executar(
+    unidade: Option<&str>,
+    json: bool,
+    pagina: Option<u32>,
+    todas: bool,
+) -> anyhow::Result<()> {
+    let alcance = AlcanceDaLista::de_opcoes(pagina, todas);
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
     let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
     let colheita = Colheita::das_referencias(&indice, &sessao);
-    let lista = ler_via(
+    let lista = ler_via_com_alcance(
         sessao.url_do_controle(),
         sessao.origem(),
         sessao.cookie(),
         unidade,
+        alcance,
         &colheita,
         transporte::get_https,
+        enviar_post,
     )?;
     if json {
         println!("{}", serde_json::to_string(&lista)?);
     } else {
-        println!(
-            "Prazos em {}: {} na página de {} declarados. {} requisição(ões).",
-            lista.unidade,
-            lista.itens.len(),
-            lista.total_declarado,
-            lista.requisicoes,
-        );
+        if let Some(pagina_atual) = lista.pagina_atual {
+            println!(
+                "Prazos em {} (página {pagina_atual}): {} na página de {} declarados. {} requisição(ões).",
+                lista.unidade,
+                lista.itens.len(),
+                lista.total_declarado,
+                lista.requisicoes,
+            );
+        } else {
+            println!(
+                "Prazos em {}: {} na página de {} declarados. {} requisição(ões).",
+                lista.unidade,
+                lista.itens.len(),
+                lista.total_declarado,
+                lista.requisicoes,
+            );
+        }
         for prazo in lista.itens {
             let conclusao = prazo.data_conclusao.as_deref().unwrap_or("—");
             println!(

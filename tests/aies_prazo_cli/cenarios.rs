@@ -290,3 +290,41 @@ fn bdd_272_03_outra_invocacao_da_cli_observa_prazo_excluido() {
         "confirmacao e segunda CLI devem reler o formulario: {pedidos:?}"
     );
 }
+
+#[test]
+fn bdd_272_02_cli_real_previsualiza_e_confirma_dias_uteis() {
+    let comandos: [&[&str]; 3] = [
+        &["--dias", "5", "--dias-uteis"],
+        &["--dias", "5", "--dias-uteis", "--confirmar"],
+        &[],
+    ];
+    let (saidas, pedidos, estado_final) = executar_sequencia("sem", &comandos, false);
+    assert_eq!(saidas.len(), 3);
+    for saida in &saidas {
+        assert_eq!(
+            saida.status.code(),
+            Some(0),
+            "stdout={} stderr={} pedidos={pedidos:?}",
+            String::from_utf8_lossy(&saida.stdout),
+            String::from_utf8_lossy(&saida.stderr),
+        );
+    }
+    let previa: serde_json::Value = serde_json::from_slice(&saidas[0].stdout).unwrap();
+    let confirmada: serde_json::Value = serde_json::from_slice(&saidas[1].stdout).unwrap();
+    let relida: serde_json::Value = serde_json::from_slice(&saidas[2].stdout).unwrap();
+    assert_eq!(previa["confirmado"], false);
+    assert_eq!(
+        previa["solicitado"],
+        serde_json::json!({"dias": 5, "dias_uteis": true})
+    );
+    assert_eq!(
+        previa["campos_da_previa"],
+        serde_json::json!(["rdoPrazo", "txtPrazo", "txtDias", "chkSinDiasUteis"])
+    );
+    assert_eq!(confirmada["confirmado"], true);
+    assert_eq!(confirmada["atual"]["tipo"], "data");
+    assert_eq!(relida["atual"], confirmada["atual"]);
+    assert!(estado_final.0.is_some());
+    assert!(!estado_final.1);
+    assert_eq!(pedidos.iter().filter(|p| p.starts_with("POST ")).count(), 1);
+}
