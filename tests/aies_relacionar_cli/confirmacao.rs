@@ -268,3 +268,129 @@ fn oferta_de_relacionamento_recusada_volta_pelo_trabalho_uma_vez() {
         ]
     );
 }
+
+fn executar_listagem(vinculo_inicial: bool, args: &[&str]) -> (Output, Vec<String>) {
+    let pasta = Pasta::nova();
+    let (cert, identidade_tls) = identidade(&pasta.0, "sei.test");
+    let origem = pasta.privado("origem", ORIGEM);
+    let hash_chave = ["infra", "hash"].join("_");
+    let url = pasta.privado(
+        "url",
+        &format!(
+            "{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_sistema=100000100&infra_unidade_atual=110000001&{hash_chave}={}",
+            "a".repeat(64),
+        ),
+    );
+    let cookie = pasta.privado("cookie", "PHPSESSID=FICTICIO");
+    let escuta = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    escuta.set_nonblocking(true).unwrap();
+    let endereco = escuta.local_addr().unwrap();
+    let proxy = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    proxy.set_nonblocking(true).unwrap();
+    let porta = proxy.local_addr().unwrap().port();
+    let parar = Arc::new(AtomicBool::new(false));
+    let parar_servidor = Arc::clone(&parar);
+    let servidor = thread::spawn(move || {
+        let (db, origem) = banco(vinculo_inicial);
+        while let Some(mut canal) = aceitar(&escuta, &parar_servidor) {
+            atender_http(&mut canal, Some((&db, &origem, CENARIO))).unwrap();
+        }
+    });
+    let eventos = Arc::new(Mutex::new(Vec::<String>::new()));
+    let eventos_proxy = Arc::clone(&eventos);
+    let parar_proxy = Arc::clone(&parar);
+    let tunel = thread::spawn(move || {
+        let tls = TlsAcceptor::new(identidade_tls).unwrap();
+        while let Some(mut tcp) = aceitar(&proxy, &parar_proxy) {
+            let (connect, _) = pedido(&mut tcp);
+            assert!(connect.starts_with(b"CONNECT sei.test:443 HTTP/1.1\r\n"));
+            tcp.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
+                .unwrap();
+            let mut canal = tls.accept(tcp).unwrap();
+            let (bytes, evento) = pedido(&mut canal);
+            let mut backend = TcpStream::connect(endereco).unwrap();
+            backend.write_all(&bytes).unwrap();
+            backend.shutdown(Shutdown::Write).unwrap();
+            let mut resposta = Vec::new();
+            backend.read_to_end(&mut resposta).unwrap();
+            eventos_proxy.lock().unwrap().push(evento);
+            canal.write_all(&resposta).unwrap();
+            canal.flush().unwrap();
+        }
+    });
+    let saida = Command::new(env!("CARGO_BIN_EXE_ies"))
+        .args(args)
+        .env("IES_URL_CONTROLE_FILE", &url)
+        .env("IES_COOKIE_FILE", &cookie)
+        .env("IES_ORIGEM_FILE", &origem)
+        .env("SSL_CERT_FILE", &cert)
+        .env("https_proxy", format!("http://127.0.0.1:{porta}"))
+        .env("HOME", &pasta.0)
+        .env_remove("HTTPS_PROXY")
+        .env_remove("all_proxy")
+        .env_remove("ALL_PROXY")
+        .env_remove("NO_PROXY")
+        .env_remove("no_proxy")
+        .env_remove("IES_CONFIG_FILE")
+        .env_remove("IES_CREDENCIAIS_FILE")
+        .env("IES_SEM_INDICE", "1")
+        .output()
+        .unwrap();
+    parar.store(true, Ordering::SeqCst);
+    tunel.join().unwrap();
+    servidor.join().unwrap();
+    let trilha = eventos.lock().unwrap().clone();
+    (saida, trilha)
+}
+
+#[test]
+fn listar_relacionamentos_sem_com_retorna_vazio_e_vinculos_sem_post() {
+    let (vazio_out, vazio_trilha) = executar_listagem(false, &["--json", "processo", "relacionar", NUP]);
+    assert!(vazio_out.status.success(), "{vazio_out:?}");
+    let vazio = saida_json(&vazio_out);
+    assert_eq!(vazio["nup"], NUP);
+    assert_eq!(vazio["total"], 0);
+    assert_eq!(vazio["relacionados"], serde_json::json!([]));
+    assert_eq!(vazio["requisicoes"], vazio_trilha.len());
+    assert!(
+        !vazio_trilha.iter().any(|e| matches!(
+            e.as_str(),
+            "POST procedimento_relacionar"
+                | "POST procedimento_excluir_relacionamento"
+                | "POST protocolo_RI1023"
+        )),
+        "{vazio_trilha:?}"
+    );
+
+    let (cheio_out, cheio_trilha) = executar_listagem(true, &["--json", "processo", "relacionar", NUP]);
+    assert!(cheio_out.status.success(), "{cheio_out:?}");
+    let cheio = saida_json(&cheio_out);
+    assert_eq!(cheio["total"], 1);
+    assert_eq!(cheio["relacionados"][0]["nup"], DESTINO);
+    assert_eq!(cheio["relacionados"][0]["pode_remover"], true);
+    assert!(
+        !cheio_trilha.iter().any(|e| matches!(
+            e.as_str(),
+            "POST procedimento_relacionar"
+                | "POST procedimento_excluir_relacionamento"
+                | "POST protocolo_RI1023"
+        )),
+        "{cheio_trilha:?}"
+    );
+
+    let (humano_out, _) = executar_listagem(true, &["processo", "relacionar", NUP]);
+    assert!(humano_out.status.success());
+    let texto = String::from_utf8(humano_out.stdout).unwrap();
+    assert!(texto.contains(DESTINO), "{texto}");
+
+    let sem_com_remover = Command::new(env!("CARGO_BIN_EXE_ies"))
+        .args(["processo", "relacionar", NUP, "--remover"])
+        .output()
+        .unwrap();
+    assert_eq!(sem_com_remover.status.code(), Some(2));
+    let sem_com_confirmar = Command::new(env!("CARGO_BIN_EXE_ies"))
+        .args(["processo", "relacionar", NUP, "--confirmar"])
+        .output()
+        .unwrap();
+    assert_eq!(sem_com_confirmar.status.code(), Some(2));
+}

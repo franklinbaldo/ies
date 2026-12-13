@@ -2,14 +2,20 @@
 type: CommandContract
 title: Relacionar e desfazer relações de processos
 operation: processo.relacionar
-command: ies processo relacionar NUP --com NUP [--remover] [--confirmar]
-effect: write-process-state
+command: ies processo relacionar NUP [--com NUP [--remover] [--confirmar]]
+effect: read-or-write-process-state
 implementation: partial
 ---
 
 # Relacionar processos (#258)
 
-Execute o comando sem `--confirmar` para ver a prévia. Se a
+Omitindo `--com`, `ies processo relacionar NUP` lista os processos
+relacionados publicados na tabela `Lista de Processos Relacionados` sem
+executar POST (saída JSON com `nup`, `id_procedimento`, `relacionados`,
+`total`, `origem:"web"` e `requisicoes`). `--remover` e `--confirmar`
+exigem `--com`.
+
+Com `--com NUP`, execute o comando sem `--confirmar` para ver a prévia. Se a
 prévia indicar uma mudança, repita o comando com `--confirmar`. Adição
 e remoção estão disponíveis nas instalações compatíveis, conforme o
 [ensaio em treinamento](../../docs/validacao-live/2026-11-10-cobertura-7-instalacoes.md#relacionar-a-com-b-depois-desfazer)

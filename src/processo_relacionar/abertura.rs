@@ -68,12 +68,23 @@ pub(super) fn abrir<V: EnvioDoProcesso>(
     instalacao: &Instalacao,
     rede: &mut Contador<'_, V>,
 ) -> Result<TelaInicial, FalhaRelacionar> {
-    if let Some(tela) = tentar_guardada(sessao, pedido, indice, instalacao, rede)? {
+    abrir_tela(sessao, pedido.nup, pedido.unidade, indice, instalacao, rede)
+}
+
+pub(super) fn abrir_tela<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    nup: &crate::processo::NumeroProcesso,
+    unidade: Option<&str>,
+    indice: &IndiceLocal,
+    instalacao: &Instalacao,
+    rede: &mut Contador<'_, V>,
+) -> Result<TelaInicial, FalhaRelacionar> {
+    if let Some(tela) = tentar_guardada(sessao, nup, unidade, indice, instalacao, rede)? {
         return Ok(tela);
     }
     let (aberto, acoes) = abrir_para_escrever(
         sessao,
-        &leitura(pedido.nup, pedido.unidade, true),
+        &leitura(nup, unidade, true),
         indice,
         rede,
     )
@@ -106,7 +117,8 @@ pub(super) fn abrir<V: EnvioDoProcesso>(
 
 fn tentar_guardada<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
-    pedido: &Pedido<'_>,
+    nup: &crate::processo::NumeroProcesso,
+    unidade: Option<&str>,
     indice: &IndiceLocal,
     instalacao: &Instalacao,
     rede: &mut Contador<'_, V>,
@@ -115,7 +127,7 @@ fn tentar_guardada<V: EnvioDoProcesso>(
         return Ok(None);
     }
     let (Some(id), Ok(cookie)) = (
-        indice.id_por_nup(instalacao, pedido.nup.as_str()),
+        indice.id_por_nup(instalacao, nup.as_str()),
         sessao.cookie.lido(),
     ) else {
         return Ok(None);
@@ -123,7 +135,7 @@ fn tentar_guardada<V: EnvioDoProcesso>(
     let Some(escopo) = Escopo::da_sessao(sessao, &cookie) else {
         return Ok(None);
     };
-    if pedido.unidade.is_some_and(|unidade| {
+    if unidade.is_some_and(|unidade| {
         indice
             .unidade_observada(instalacao, &escopo.geracao)
             .as_deref()

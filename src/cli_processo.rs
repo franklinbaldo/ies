@@ -381,15 +381,15 @@ pub(crate) enum ProcessoAcao {
         #[arg(long)]
         confirmar: bool,
     },
-    /// Relaciona ou desfaz vínculo entre processos (prévia e confirmação)
+    /// Lista, relaciona ou desfaz vínculo entre processos (prévia e confirmação).
     Relacionar {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
         numero: crate::processo::NumeroProcesso,
         #[arg(long = "com", value_parser = crate::processo::NumeroProcesso::novo)]
-        com: crate::processo::NumeroProcesso,
-        #[arg(long)]
+        com: Option<crate::processo::NumeroProcesso>,
+        #[arg(long, requires = "com")]
         remover: bool,
-        #[arg(long)]
+        #[arg(long, requires = "com")]
         confirmar: bool,
     },
     /// Prévia da anexação do processo NUP ao processo principal (--a).
