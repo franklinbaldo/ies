@@ -274,8 +274,12 @@ pub(crate) fn responder(
         return Resposta::nova(Estado::DadosInsuficientes);
     };
     if let Some(doc) = documento {
-        if metodo != "GET" {
-            return Resposta::nova(Estado::MetodoNaoPermitido);
+        if cadastro {
+            return if metodo == "GET" {
+                pagina_cadastro(id, relacao)
+            } else {
+                Resposta::nova(Estado::MetodoNaoPermitido)
+            };
         }
         if !catalogo_documental(&foto) {
             return Resposta::nova(Estado::DadosInsuficientes);
@@ -283,11 +287,46 @@ pub(crate) fn responder(
         foto.itens
             .retain(|item| item.protocolo.as_deref() == Some(&doc.numero_sei));
         foto.total_declarado = foto.itens.len();
-        return if cadastro {
-            pagina_cadastro(id, relacao)
-        } else if foto.total_declarado == 0 && foto.itens.is_empty() {
-            Resposta::redirecionar(endereco("comentario_cadastrar", id, relacao))
+        let indice_pagina = if metodo == "GET" {
+            0usize
         } else {
+            let Some(pares) = crate::processo_envio::pares(corpo) else {
+                return Resposta::nova(Estado::RequisicaoInvalida);
+            };
+            let campo = |nome| crate::processo_envio::campo_unico(&pares, nome);
+            if campo("hdnVisualizacao") != Some("A") {
+                return Resposta::nova(Estado::RequisicaoInvalida);
+            }
+            campo("hdnInfraPaginaAtual")
+                .and_then(|v| v.parse::<usize>().ok())
+                .unwrap_or(0)
+        };
+        if foto.total_declarado == 0 && foto.itens.is_empty() && metodo == "GET" {
+            return Resposta::redirecionar(endereco("comentario_cadastrar", id, relacao));
+        }
+        let paginar = foto.total_declarado == foto.itens.len()
+            && foto.itens.len() > crate::infra_paginacao::TAMANHO_PAGINA;
+        return if paginar {
+            let total = foto.itens.len();
+            let total_paginas = total.div_ceil(crate::infra_paginacao::TAMANHO_PAGINA);
+            if indice_pagina >= total_paginas {
+                return Resposta::nova(Estado::RequisicaoInvalida);
+            }
+            let (inicio, fim) = crate::infra_paginacao::intervalo(total, indice_pagina);
+            let fatia = &foto.itens[inicio..fim];
+            Resposta::html(tabela(
+                id,
+                "A",
+                total,
+                fatia,
+                indice_pagina,
+                true,
+                relacao,
+            ))
+        } else {
+            if indice_pagina > 0 {
+                return Resposta::nova(Estado::RequisicaoInvalida);
+            }
             Resposta::html(tabela(
                 id,
                 "A",

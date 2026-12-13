@@ -19,6 +19,12 @@ pub(crate) enum DocumentoAcao {
     Comentarios {
         #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
         numero: crate::documento::NumeroDocumento,
+        /// Número da página (1-based) quando a lista estiver paginada
+        #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+        pagina: Option<u32>,
+        /// Lê todas as páginas publicadas até o fim e restaura a página inicial
+        #[arg(long, conflicts_with = "pagina")]
+        todas: bool,
     },
     /// Adiciona um comentário ao documento e confere a lista relida.
     Comentar {
