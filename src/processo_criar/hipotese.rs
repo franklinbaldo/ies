@@ -208,16 +208,13 @@ pub(crate) fn opcao_selecionada(xml: &str, escolha: Option<&str>) -> Result<Stri
     Ok(primeiro.0.clone())
 }
 
-/// Um único POST de consulta sem efeito de escrita; nenhuma execução de JS.
-/// O ID retornado só pode entrar no cadastro depois da prova de unicidade.
-pub(crate) fn resolver<V: EnvioDoControle>(
+fn consultar_xml<V: EnvioDoControle>(
     envio: &mut V,
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
     cookie: &str,
     requisicoes: &mut u32,
-    escolha: Option<&str>,
-) -> Result<String, ErroHipotese> {
+) -> Result<crate::tela_html::HtmlServido, ErroHipotese> {
     let url = url_publicada(tela.html)?;
     let consulta = derivar_consulta_ajax(
         &CONSULTA,
@@ -255,9 +252,33 @@ pub(crate) fn resolver<V: EnvioDoControle>(
     let mime = resposta.resposta.mime.clone();
     let bytes = ler_limitado(resposta.resposta.corpo, crate::MAX_HTML_BYTES)
         .map_err(|f| ErroHipotese::de_transporte(&f))?;
-    let xml = crate::tela_html::HtmlServido::do_corpo(&bytes, &mime)
-        .map_err(ErroHipotese::CorpoDaRespostaIlegivel)?;
+    crate::tela_html::HtmlServido::do_corpo(&bytes, &mime)
+        .map_err(ErroHipotese::CorpoDaRespostaIlegivel)
+}
+
+/// Um único POST de consulta sem efeito de escrita; nenhuma execução de JS.
+/// O ID retornado só pode entrar no cadastro depois da prova de unicidade.
+pub(crate) fn resolver<V: EnvioDoControle>(
+    envio: &mut V,
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    cookie: &str,
+    requisicoes: &mut u32,
+    escolha: Option<&str>,
+) -> Result<String, ErroHipotese> {
+    let xml = consultar_xml(envio, instalacao, tela, cookie, requisicoes)?;
     opcao_selecionada(&xml, escolha)
+}
+
+pub(crate) fn listar_opcoes<V: EnvioDoControle>(
+    envio: &mut V,
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    cookie: &str,
+    requisicoes: &mut u32,
+) -> Result<Vec<(String, String)>, ErroHipotese> {
+    let xml = consultar_xml(envio, instalacao, tela, cookie, requisicoes)?;
+    opcoes(&xml)
 }
 
 #[cfg(test)]

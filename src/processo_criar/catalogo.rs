@@ -64,6 +64,118 @@ pub(crate) fn listar_tipos<V: EnvioDoControle>(
     Ok((unidade, tipos, requisicoes))
 }
 
+pub(crate) struct CadastroDeProcessoInicial {
+    pub(crate) unidade: String,
+    pub(crate) instalacao: Instalacao,
+    pub(crate) url: String,
+    pub(crate) html: crate::tela_html::HtmlServido,
+    pub(crate) mime: String,
+    pub(crate) requisicoes: u32,
+}
+
+pub(crate) fn abrir_cadastro_para_hipoteses<V: EnvioDoControle>(
+    sessao: &SessaoDoProcesso<'_>,
+    unidade_esperada: Option<&str>,
+    colheita: &Colheita<'_>,
+    envio: &mut V,
+) -> anyhow::Result<CadastroDeProcessoInicial> {
+    let instalacao = Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;
+    let cookie = sessao.cookie.lido()?;
+    let mut requisicoes = 0;
+    let (unidade, mut lista) = if let Some(guardada) = abrir_guardada(
+        &instalacao,
+        unidade_esperada,
+        &cookie,
+        colheita,
+        envio,
+        &mut requisicoes,
+    )? {
+        guardada
+    } else {
+        let controle = get(envio, sessao.url_do_controle, &cookie, &mut requisicoes)?;
+        let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
+        ensure!(
+            unidade_esperada.is_none_or(|esperada| unidade == esperada),
+            "UnidadeDiferente"
+        );
+        colheita.colher(&controle.html, Some(&controle.mime));
+        let link = link_de_iniciar(&instalacao, &controle.url, &controle.html)?;
+        (unidade, get(envio, &link, &cookie, &mut requisicoes)?)
+    };
+    let (tipos, html_expandido) = match tipos_publicados(&lista.html) {
+        Err(ErroListaDeTipos::ListaIncompleta) if publica_todos(&lista.html) => {
+            let resposta = enviada(
+                envio,
+                sessao.cookie,
+                &FILTRO_TIPOS,
+                &instalacao,
+                &lista,
+                &unidade,
+                &[("hdnFiltroTipoProcedimento", "T")],
+                &mut requisicoes,
+                false,
+            )?;
+            let RespostaDoEnvio::Html(html) = resposta else {
+                return Err(ErroListaDeTipos::ListaIncompleta.into());
+            };
+            let tipos = tipos_publicados(&html)?;
+            (tipos, Some(html))
+        }
+        outro => (outro?, None),
+    };
+    if let Some(html) = html_expandido {
+        lista.html = html;
+    }
+    let primeiro = tipos
+        .first()
+        .context("Unidade sem tipos de processo oferecidos; informe --processo")?;
+    let escolhido = crate::processo_criar_lista::tipo_na_lista(&lista.html, &primeiro.nome)?;
+    let cadastro = match escolhido.escolha {
+        crate::processo_criar_lista::EscolhaDoTipo::Link(link) => {
+            let url = super::links::resolver_link(
+                &instalacao,
+                &lista.url,
+                &link,
+                AcaoDoSei::ProcedimentoGerar,
+            )?;
+            get(envio, &url, &cookie, &mut requisicoes)?
+        }
+        crate::processo_criar_lista::EscolhaDoTipo::Formulario(id_tipo) => {
+            let resposta = enviada(
+                envio,
+                sessao.cookie,
+                &super::operacoes::ESCOLHER_TIPO,
+                &instalacao,
+                &lista,
+                &unidade,
+                &[("hdnIdTipoProcedimento", &id_tipo)],
+                &mut requisicoes,
+                false,
+            )?;
+            let RespostaDoEnvio::Redirecionamento(redirecionamento) = resposta else {
+                anyhow::bail!("Escolha do tipo de processo não redirecionou para o cadastro");
+            };
+            let url = super::links::url_do_redirecionamento(
+                &instalacao,
+                redirecionamento
+                    .localizacao()
+                    .context("Redirecionamento sem Location")?,
+                redirecionamento.url_do_envio(),
+                AcaoDoSei::ProcedimentoGerar,
+            )?;
+            get(envio, &url, &cookie, &mut requisicoes)?
+        }
+    };
+    Ok(CadastroDeProcessoInicial {
+        unidade,
+        instalacao,
+        url: cadastro.url,
+        html: cadastro.html,
+        mime: cadastro.mime,
+        requisicoes,
+    })
+}
+
 pub(super) fn abrir_guardada<V: EnvioDoControle>(
     instalacao: &Instalacao,
     unidade: Option<&str>,

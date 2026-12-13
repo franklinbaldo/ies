@@ -90,10 +90,10 @@ fn cadastro(tipo: &TipoDeProcesso) -> Resposta {
          <input type='text' name='txtDescricao' maxlength='250' value=''>\
          <textarea id='txaObservacoes' name='txaObservacoes'></textarea>\
          <input type='radio' name='rdoNivelAcesso' value='0' checked>\
-         <input type='radio' name='rdoNivelAcesso' value='1'>\
+         <input type='radio' id='optRestrito' name='rdoNivelAcesso' value='1'>\
          <select name='selAssuntos'><option value='{}'>{}</option></select>\
          <select name='selHipoteseLegal'><option value='31'>Base Legal Teste</option></select>\
-         </form><script>\nobjAutoCompletarAssuntoRI1223 = new infraAjaxAutoCompletar('hdnIdAssunto','txtAssunto','controlador_ajax.php?acao_ajax=assunto_auto_completar_RI1223&infra_hash={HASH}');\n</script></body></html>",
+         </form><script>\nobjAjaxHipoteseLegal = new infraAjaxMontarSelect('selHipoteseLegal','controlador_ajax.php?acao_ajax=hipotese_legal_select_nome_base_legal&infra_hash={HASH}');\nobjAutoCompletarAssuntoRI1223 = new infraAjaxAutoCompletar('hdnIdAssunto','txtAssunto','controlador_ajax.php?acao_ajax=assunto_auto_completar_RI1223&infra_hash={HASH}');\n</script></body></html>",
         escapar(&tipo.id),
         escapar(&tipo.id_assunto),
         escapar(&tipo.assunto),

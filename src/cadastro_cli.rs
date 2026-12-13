@@ -14,7 +14,14 @@ pub(crate) struct Cadastro {
     acao: AcaoDoCadastro,
 }
 
+mod externo;
+mod hipoteses;
+
 #[derive(Debug, clap::Subcommand)]
+#[expect(
+    clippy::enum_variant_names,
+    reason = "Subcomandos públicos da CLI começam com listar-"
+)]
 enum AcaoDoCadastro {
     /// Lista todos os tipos oferecidos em Iniciar Processo para a unidade ativa.
     ListarTiposProcesso,
@@ -23,6 +30,18 @@ enum AcaoDoCadastro {
         /// NUP do processo aberto na unidade ativa.
         #[arg(long, value_parser = NumeroProcesso::novo)]
         processo: NumeroProcesso,
+    },
+    /// Lista os tipos de documento externo, extensões permitidas e conferências para um processo.
+    ListarTiposDocumentoExterno {
+        /// NUP do processo aberto na unidade ativa.
+        #[arg(long, value_parser = NumeroProcesso::novo)]
+        processo: NumeroProcesso,
+    },
+    /// Lista as hipóteses legais ativas para nível restrito (`ID#NOME`).
+    ListarHipotesesLegais {
+        /// NUP opcional para consultar no formulário de documento do processo.
+        #[arg(long, value_parser = NumeroProcesso::novo)]
+        processo: Option<NumeroProcesso>,
     },
 }
 
@@ -76,5 +95,49 @@ pub(crate) fn executar(cli: &Cli, args: &Cadastro) -> anyhow::Result<()> {
             }
             Ok(())
         }),
+        AcaoDoCadastro::ListarTiposDocumentoExterno { processo } => {
+            com_sessao(cli, |sessao, indice| {
+                let lista = externo::listar(
+                    sessao,
+                    processo,
+                    cli.unidade.as_deref(),
+                    indice,
+                    &mut EnvioHttps,
+                )?;
+                if cli.json {
+                    let mut resposta = serde_json::to_value(&lista)?;
+                    crate::indice_local::anexar_avisos(&mut resposta, indice);
+                    println!("{resposta}");
+                } else {
+                    for tipo in lista.tipos {
+                        println!("{} | {}", tipo.id, tipo.nome);
+                    }
+                }
+                Ok(())
+            })
+        }
+        AcaoDoCadastro::ListarHipotesesLegais { processo } => {
+            com_sessao_referencias(cli, |sessao, indice, referencias| {
+                let colheita = Colheita::das_referencias(indice, referencias);
+                let lista = hipoteses::listar(
+                    sessao,
+                    processo.as_ref(),
+                    cli.unidade.as_deref(),
+                    indice,
+                    &colheita,
+                    &mut EnvioHttps,
+                )?;
+                if cli.json {
+                    let mut resposta = serde_json::to_value(&lista)?;
+                    crate::indice_local::anexar_avisos(&mut resposta, indice);
+                    println!("{resposta}");
+                } else {
+                    for h in lista.hipoteses {
+                        println!("{}", h.opcao);
+                    }
+                }
+                Ok(())
+            })
+        }
     }
 }

@@ -141,7 +141,61 @@ fn limite_da_extensao(
     }
 }
 
-fn conferencias_oferecidas(dom: &crate::tela_html::Documento) -> Vec<(String, String)> {
+pub(crate) fn extensoes_permitidas(
+    dom: &crate::tela_html::Documento,
+) -> Result<Vec<(String, u64)>, FalhaCadastroExterno> {
+    let mut extensoes = Vec::new();
+    for tag in dom.elementos("script") {
+        if tag.presente("src") {
+            continue;
+        }
+        let fonte = tag.texto();
+        for linha in fonte
+            .lines()
+            .map(str::trim)
+            .filter(|linha| linha.starts_with("arrExt[") && linha.contains("= {"))
+        {
+            let (extensao, tamanho_mb) = limite_da_linha(linha)?;
+            extensoes.push((extensao.to_owned(), tamanho_mb));
+        }
+    }
+    Ok(extensoes)
+}
+
+pub(crate) fn series_oferecidas(
+    dom: &crate::tela_html::Documento,
+) -> Result<Vec<(String, String)>, FalhaCadastroExterno> {
+    let forms = dom.com_id("frmDocumentoCadastro").collect::<Vec<_>>();
+    let [_] = forms.as_slice() else {
+        return Err(FalhaCadastroExterno::FormularioDeCadastroAusenteOuRepetido);
+    };
+    let selects = dom.com_id("selSerie").collect::<Vec<_>>();
+    let [select] = selects.as_slice() else {
+        return Err(FalhaCadastroExterno::SelectDeSerieAusenteOuRepetido);
+    };
+    if select.atributo("name") != Some("selSerie") || select.presente("disabled") {
+        return Err(FalhaCadastroExterno::SelectDeSerieAusenteOuRepetido);
+    }
+    let mut opcoes = Vec::new();
+    for tag in select.descendentes() {
+        if !tag.nome().eq_ignore_ascii_case("option") || tag.presente("disabled") {
+            continue;
+        }
+        let Some(valor) = tag.atributo("value").map(str::trim) else {
+            continue;
+        };
+        if valor.is_empty() || valor == "null" {
+            continue;
+        }
+        let rotulo = tag.texto().split_whitespace().collect::<Vec<_>>().join(" ");
+        if !rotulo.is_empty() {
+            opcoes.push((valor.to_owned(), rotulo));
+        }
+    }
+    Ok(opcoes)
+}
+
+pub(crate) fn conferencias_oferecidas(dom: &crate::tela_html::Documento) -> Vec<(String, String)> {
     let Some(select) = dom
         .com_id("selTipoConferencia")
         .find(|tag| !tag.presente("disabled"))
