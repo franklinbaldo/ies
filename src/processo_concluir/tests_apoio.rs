@@ -344,6 +344,7 @@ pub(crate) fn rodar(
         let pedido = PedidoDaConclusao {
             nup,
             unidade: None,
+            reabertura_programada: None,
             confirmar,
         };
         concluir_processo(sessao, &pedido, indice, roteiro)

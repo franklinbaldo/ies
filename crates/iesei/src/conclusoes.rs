@@ -14,6 +14,92 @@ pub enum ErroConclusao {
     NaoAbertoNaUnidade,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ReaberturaProgramada {
+    Data(String),
+    Dias { dias: u16, uteis: bool },
+}
+
+/// Registra ou substitui a reabertura programada para `(id, unidade)`.
+///
+/// # Errors
+/// Propaga falha SQLite.
+pub fn registrar_reabertura(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    id: &str,
+    unidade: &str,
+    origem_agendamento: &str,
+    reabertura: &ReaberturaProgramada,
+) -> rusqlite::Result<()> {
+    let (tipo, data_programada, dias, dias_uteis) = match reabertura {
+        ReaberturaProgramada::Data(data) => ("data", Some(data.as_str()), None, 0_i64),
+        ReaberturaProgramada::Dias { dias, uteis } => {
+            ("dias", None, Some(i64::from(*dias)), i64::from(*uteis))
+        }
+    };
+    banco.execute(
+        "INSERT OR REPLACE INTO sim_reabertura_programada
+         (origem, cenario, id_procedimento, unidade, origem_agendamento, tipo, data_programada, dias, dias_uteis)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        params![
+            instalacao.url_base(),
+            cenario,
+            id,
+            unidade,
+            origem_agendamento,
+            tipo,
+            data_programada,
+            dias,
+            dias_uteis,
+        ],
+    )?;
+    Ok(())
+}
+
+/// Lê a reabertura programada registrada para `(id, unidade)`.
+///
+/// # Errors
+/// Propaga falha SQLite.
+pub fn ler_reabertura_programada(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    id: &str,
+    unidade: &str,
+) -> rusqlite::Result<Option<(String, ReaberturaProgramada)>> {
+    use rusqlite::OptionalExtension as _;
+    let row: Option<(String, String, Option<String>, Option<i64>, i64)> = banco
+        .query_row(
+            "SELECT origem_agendamento, tipo, data_programada, dias, dias_uteis
+             FROM sim_reabertura_programada
+             WHERE origem=?1 AND cenario=?2 AND id_procedimento=?3 AND unidade=?4",
+            params![instalacao.url_base(), cenario, id, unidade],
+            |linha| {
+                Ok((
+                    linha.get(0)?,
+                    linha.get(1)?,
+                    linha.get(2)?,
+                    linha.get(3)?,
+                    linha.get(4)?,
+                ))
+            },
+        )
+        .optional()?;
+    let Some((origem_agendamento, tipo, data, dias, dias_uteis)) = row else {
+        return Ok(None);
+    };
+    let reabertura = match tipo.as_str() {
+        "data" => ReaberturaProgramada::Data(data.unwrap_or_default()),
+        _ => ReaberturaProgramada::Dias {
+            dias: u16::try_from(dias.unwrap_or_default()).unwrap_or_default(),
+            uteis: dias_uteis != 0,
+        },
+    };
+    Ok(Some((origem_agendamento, reabertura)))
+}
+
 /// Retira `unidade` de `aberto_em`, uma vez.
 ///
 /// # Errors
@@ -25,7 +111,23 @@ pub fn concluir(
     id: &str,
     unidade: &str,
 ) -> Result<(), ErroConclusao> {
-    let removidas = banco.execute(
+    concluir_com_reabertura(banco, instalacao, cenario, id, unidade, None)
+}
+
+/// Retira `unidade` de `aberto_em` e opcionalmente agenda reabertura programada.
+///
+/// # Errors
+/// `NaoAbertoNaUnidade` sem escrita, ou o erro SQLite.
+pub fn concluir_com_reabertura(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    id: &str,
+    unidade: &str,
+    reabertura: Option<&ReaberturaProgramada>,
+) -> Result<(), ErroConclusao> {
+    let tx = banco.unchecked_transaction()?;
+    let removidas = tx.execute(
         "DELETE FROM processo_abertura
          WHERE origem=?1 AND cenario=?2 AND id_procedimento=?3 AND unidade=?4",
         params![instalacao.url_base(), cenario, id, unidade],
@@ -33,6 +135,12 @@ pub fn concluir(
     if removidas == 0 {
         return Err(ErroConclusao::NaoAbertoNaUnidade);
     }
+    if let Some(reabertura) = reabertura {
+        registrar_reabertura(
+            &tx, instalacao, cenario, id, unidade, "concluir", reabertura,
+        )?;
+    }
+    tx.commit()?;
     Ok(())
 }
 

@@ -14,14 +14,26 @@ use crate::{Cli, Domain, Processo, ProcessoAcao, configuracao, transporte};
 /// `Some` só para `ies processo concluir`.
 pub(crate) fn tentar_concluir(cli: &Cli) -> Option<anyhow::Result<()>> {
     let Domain::Processo(Processo {
-        acao: Some(ProcessoAcao::Concluir { numero, confirmar }),
+        acao:
+            Some(ProcessoAcao::Concluir {
+                numero,
+                reabrir_ate,
+                reabrir_dias,
+                reabrir_dias_uteis,
+                confirmar,
+            }),
         ..
     }) = &cli.command
     else {
         return None;
     };
     let nup = numero.clone();
-    Some(concluir(cli, &nup, *confirmar))
+    let reabertura = crate::processo_prazo::interpretar_prazo_programado(
+        *reabrir_ate,
+        *reabrir_dias,
+        *reabrir_dias_uteis,
+    );
+    Some(concluir(cli, &nup, reabertura, *confirmar))
 }
 
 /// Lê os arquivos da sessão e chama `executar` com ela e o índice; a falha
@@ -64,9 +76,14 @@ pub(crate) fn com_sessao_referencias(
     Ok(())
 }
 
-fn concluir(cli: &Cli, nup: &NumeroProcesso, confirmar: bool) -> anyhow::Result<()> {
+fn concluir(
+    cli: &Cli,
+    nup: &NumeroProcesso,
+    reabertura_programada: Option<crate::processo_prazo::PrazoProgramado>,
+    confirmar: bool,
+) -> anyhow::Result<()> {
     com_sessao(cli, |sessao, indice| {
-        concluir_na_sessao(cli, sessao, indice, nup, confirmar)
+        concluir_na_sessao(cli, sessao, indice, nup, reabertura_programada, confirmar)
     })
 }
 
@@ -75,11 +92,13 @@ fn concluir_na_sessao(
     sessao: &SessaoDoProcesso<'_>,
     indice: &IndiceLocal,
     nup: &NumeroProcesso,
+    reabertura_programada: Option<crate::processo_prazo::PrazoProgramado>,
     confirmar: bool,
 ) -> anyhow::Result<()> {
     let pedido = PedidoDaConclusao {
         nup,
         unidade: cli.unidade.as_deref(),
+        reabertura_programada,
         confirmar,
     };
     let feito = concluir_processo(sessao, &pedido, indice, &mut EnvioHttps)?;
@@ -109,12 +128,27 @@ struct ResultadoConclusao<'a> {
     id_procedimento: &'a str,
     nup: &'a str,
     origem: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reabrir_ate: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reabrir_dias: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reabrir_dias_uteis: Option<bool>,
     reconciliado_por_leitura: bool,
     requisicoes: u8,
     unidade: &'a str,
 }
 
 fn resultado_conclusao(feito: &ProcessoConcluido) -> ResultadoConclusao<'_> {
+    let (reabrir_ate, reabrir_dias, reabrir_dias_uteis) = match feito.reabertura_programada {
+        Some(crate::processo_prazo::PrazoProgramado::Ate(data)) => {
+            (Some(data.to_string()), None, None)
+        }
+        Some(crate::processo_prazo::PrazoProgramado::Dias { dias, uteis }) => {
+            (None, Some(dias), uteis.then_some(true))
+        }
+        None => (None, None, None),
+    };
     ResultadoConclusao {
         nup: &feito.nup,
         id_procedimento: &feito.id_procedimento,
@@ -128,6 +162,9 @@ fn resultado_conclusao(feito: &ProcessoConcluido) -> ResultadoConclusao<'_> {
         aberto_em: &feito.aberto_em,
         depois_esperado: feito.depois_esperado(),
         depois: feito.depois(),
+        reabrir_ate,
+        reabrir_dias,
+        reabrir_dias_uteis,
         reconciliado_por_leitura: feito.reconciliado_por().is_some(),
         requisicoes: feito.requisicoes,
         falha_do_envio: feito.reconciliado_por().map(|f| format!("{f:?}")),
@@ -157,6 +194,18 @@ pub(crate) fn humano(feito: &ProcessoConcluido) -> String {
         format!("Processo {} na unidade {}", feito.nup, feito.unidade),
         format!("Aberto em: {}", refs(&feito.aberto_em)),
     ];
+    if let Some(reabertura) = feito.reabertura_programada {
+        let texto = match reabertura {
+            crate::processo_prazo::PrazoProgramado::Ate(data) => format!("até {data}"),
+            crate::processo_prazo::PrazoProgramado::Dias { dias, uteis: true } => {
+                format!("{dias} dias úteis")
+            }
+            crate::processo_prazo::PrazoProgramado::Dias { dias, uteis: false } => {
+                format!("{dias} dias")
+            }
+        };
+        linhas.push(format!("Reabertura programada: {texto}"));
+    }
     match &feito.desfecho {
         DesfechoDaConclusao::NaoAbertoNaUnidade { .. } => linhas.push(
             "Nada a fazer: o processo não está aberto nesta unidade e a barra não oferece concluir."

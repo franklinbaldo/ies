@@ -65,6 +65,12 @@ pub(crate) enum ErroEnviar {
     RemocaoDeAnotacoesNaoOferecida,
     /// Os controles de Retorno Programado pedidos não foram servidos na tela atual.
     RetornoProgramadoNaoOferecido,
+    /// A caixa de notificação por e-mail não foi servida na tela atual.
+    NotificacaoPorEmailNaoOferecida,
+    /// Os controles de Reabertura Programada pedidos não foram servidos na tela atual.
+    ReaberturaProgramadaNaoOferecida,
+    /// Reabertura programada na origem é incompatível com --manter-aberto.
+    ReaberturaComManterAberto,
     /// Confirmação pública fechada enquanto a nova escrita não foi validada em treinamento.
     RemocaoDeAnotacoesSemVerificacao,
     /// O envio foi confirmado pela árvore, mas a anotação ainda existe.

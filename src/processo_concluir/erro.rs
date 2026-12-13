@@ -67,6 +67,8 @@ pub(crate) enum ErroConcluir {
     ConclusaoNaoPublicadaNaBarra {
         aberto_em: Vec<String>,
     },
+    /// A tela ou forma de conclusão não oferece os controles de reabertura programada pedidos.
+    ReaberturaProgramadaNaoOferecida,
     Barra(#[from] ErroConcluirNaBarra),
     /// GET da tela de conclusão ou da tela do nó, antes da escrita.
     TelaDaEscrita(#[from] FalhaTransporte),

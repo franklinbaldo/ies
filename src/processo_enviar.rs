@@ -37,6 +37,8 @@ mod tests_fallback;
 #[cfg(test)]
 mod tests_fluxo;
 #[cfg(test)]
+mod tests_opcoes;
+#[cfg(test)]
 mod tests_reconciliacao;
 #[cfg(test)]
 mod tests_tela;
@@ -80,11 +82,7 @@ use crate::processo::NumeroProcesso;
 use crate::processo_concluir::FalhaDoEnvio;
 
 /// Prazo de Retorno Programado opcional no envio (`--retorno-ate` ou `--retorno-dias`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum PrazoRetorno {
-    Ate(crate::unidade_retornos::DataCivil),
-    Dias { dias: u16, uteis: bool },
-}
+pub(crate) type PrazoRetorno = crate::processo_prazo::PrazoProgramado;
 
 /// O NUP, a `--unidade`, o destino pedido e as opções.
 pub(crate) struct PedidoDoEnvio<'a> {
@@ -95,7 +93,9 @@ pub(crate) struct PedidoDoEnvio<'a> {
     pub(crate) outros: &'a [&'a str],
     pub(crate) manter_aberto: bool,
     pub(crate) remover_anotacoes: bool,
+    pub(crate) notificar_email: bool,
     pub(crate) retorno_programado: Option<PrazoRetorno>,
+    pub(crate) reabertura_programada: Option<PrazoRetorno>,
     pub(crate) confirmar: bool,
 }
 
@@ -153,7 +153,9 @@ pub(crate) struct ProcessoEnviado {
     /// A unidade da sessão (`lnkInfraUnidade` da tela do processo).
     pub(crate) unidade: String,
     pub(crate) manter_aberto: bool,
+    pub(crate) notificar_email: bool,
     pub(crate) retorno_programado: Option<PrazoRetorno>,
+    pub(crate) reabertura_programada: Option<PrazoRetorno>,
     pub(crate) remocao: Option<RemocaoDaAnotacao>,
     /// Presença relida por GET após a escrita. Ausente só na prévia.
     pub(crate) anotacao_depois: Option<bool>,

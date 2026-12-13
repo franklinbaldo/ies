@@ -13,6 +13,7 @@ fn previa() -> ProcessoConcluido {
         id_procedimento: "10".into(),
         unidade: "TESTE".into(),
         aberto_em: vec!["TESTE".into(), "TESTE_1_1".into()],
+        reabertura_programada: None,
         requisicoes: 3,
         desfecho: DesfechoDaConclusao::Previa {
             forma: FormaDaConclusao::Tela,

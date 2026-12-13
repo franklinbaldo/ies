@@ -48,15 +48,92 @@ pub(crate) fn concluir(
     if metodo == "GET" {
         return Resposta::html(tela(id, &processo.numero));
     }
-    if !salvar_somente_concluir(corpo, id) {
+    let Ok(reabertura) = interpretar_salvar(corpo, id) else {
         return Resposta::nova(Estado::RequisicaoInvalida);
-    }
-    match conclusoes::concluir(banco, instalacao, cenario, id, &unidade) {
+    };
+    match conclusoes::concluir_com_reabertura(
+        banco,
+        instalacao,
+        cenario,
+        id,
+        &unidade,
+        reabertura.as_ref(),
+    ) {
         Ok(()) => Resposta::redirecionar(format!(
             "controlador.php?acao=arvore_visualizar&acao_origem=procedimento_concluir&atualizar_arvore=1&id_procedimento={id}&arvore=1"
         )),
         Err(ErroConclusao::NaoAbertoNaUnidade) => Resposta::nova(Estado::RequisicaoInvalida),
         Err(ErroConclusao::Sqlite(_)) => Resposta::nova(Estado::DadosInsuficientes),
+    }
+}
+
+/// Aceita `rdoConcluir=S` (os sete pares exatos) ou `rdoConcluir=V` com
+/// `rdoPrazoReaberturaProgramada` válido. Qualquer outro corpo falha sem escrever.
+fn interpretar_salvar(
+    corpo: &str,
+    id: &str,
+) -> Result<Option<conclusoes::ReaberturaProgramada>, ()> {
+    if salvar_somente_concluir(corpo, id) {
+        return Ok(None);
+    }
+    let campos = crate::processo_envio::pares(corpo).ok_or(())?;
+    let unico = |nome: &str| crate::processo_envio::campo_unico(&campos, nome);
+    let permitido = |nome: &str| {
+        matches!(
+            nome,
+            "hdnInfraTipoPagina"
+                | "sbmSalvar"
+                | "rdoConcluir"
+                | "rdoPrazoReaberturaProgramada"
+                | "txtPrazoReaberturaProgramada"
+                | "txtDiasReaberturaProgramada"
+                | "chkSinDiasUteisReaberturaProgramada"
+                | "hdnIdProtocolos"
+                | "hdnIdProcedimentoDestino"
+        )
+    };
+    if !campos.iter().all(|(k, _)| permitido(k))
+        || unico("hdnInfraTipoPagina") != Some("2")
+        || unico("sbmSalvar") != Some("Salvar")
+        || unico("rdoConcluir") != Some("V")
+        || unico("hdnIdProtocolos") != Some(id)
+        || unico("hdnIdProcedimentoDestino") != Some("")
+    {
+        return Err(());
+    }
+    let data = unico("txtPrazoReaberturaProgramada")
+        .and_then(crate::processo_envio::decodificar_formulario)
+        .ok_or(())?;
+    let dias = unico("txtDiasReaberturaProgramada")
+        .and_then(crate::processo_envio::decodificar_formulario)
+        .ok_or(())?;
+    let uteis = match unico("chkSinDiasUteisReaberturaProgramada") {
+        None if campos
+            .iter()
+            .all(|(k, _)| *k != "chkSinDiasUteisReaberturaProgramada") =>
+        {
+            false
+        }
+        Some("on") => true,
+        _ => return Err(()),
+    };
+    match unico("rdoPrazoReaberturaProgramada") {
+        Some("1") if dias.is_empty() && !uteis => {
+            iesei::calendario::DataCivil::ler(&data).ok_or(())?;
+            Ok(Some(conclusoes::ReaberturaProgramada::Data(data)))
+        }
+        Some("2") if data.is_empty() => {
+            let numero = dias
+                .parse::<u16>()
+                .ok()
+                .filter(|n| (1..=999).contains(n))
+                .ok_or(())?;
+            Ok(Some(conclusoes::ReaberturaProgramada::Dias {
+                dias: numero,
+                uteis,
+            }))
+        }
+        _ => Err(()),
     }
 }
 

@@ -261,6 +261,10 @@ pub fn ler(
     Ok(Some(processo))
 }
 
+mod envio_opcoes;
+use envio_opcoes::enviar_com_unidade;
+pub use envio_opcoes::{OpcoesEnvio, enviar_destinos_da_unidade_com_opcoes, ler_notificacao_envio};
+
 /// Tramita uma vez; dados inválidos não produzem escrita parcial.
 ///
 /// # Errors
@@ -283,6 +287,7 @@ pub fn enviar(
             remover_anotacoes: pedido.remover_anotacoes,
         },
         None,
+        OpcoesEnvio::default(),
     )
 }
 
@@ -324,79 +329,14 @@ pub fn enviar_destinos_da_unidade(
     pedido: PedidoEnvio<'_, &[&str]>,
     unidade: &str,
 ) -> Result<ProcessoSimulado, ErroProcessos> {
-    enviar_com_unidade(banco, instalacao, cenario, pedido, Some(unidade))
-}
-
-fn enviar_com_unidade(
-    banco: &Connection,
-    instalacao: &Instalacao,
-    cenario: &str,
-    pedido: PedidoEnvio<'_, &[&str]>,
-    unidade: Option<&str>,
-) -> Result<ProcessoSimulado, ErroProcessos> {
-    let tx = banco.unchecked_transaction()?;
-    let mut processo =
-        ler(&tx, instalacao, cenario, pedido.id)?.ok_or(ErroProcessos::ProcessoNaoEncontrado)?;
-    let unidade_atual = unidade.unwrap_or(&processo.unidade_origem).to_owned();
-    if !processo.aberto_em.contains(&unidade_atual) {
-        return Err(ErroProcessos::OrigemNaoAberta);
-    }
-    if pedido.id_destino.is_empty() {
-        return Err(ErroProcessos::DadoInvalido);
-    }
-    let mut siglas = Vec::with_capacity(pedido.id_destino.len());
-    for id in pedido.id_destino {
-        let destino = processo
-            .destinos
-            .iter()
-            .find(|d| d.id == *id)
-            .ok_or(ErroProcessos::DestinoNaoOferecido)?;
-        if processo.aberto_em.contains(&destino.sigla) {
-            return Err(ErroProcessos::DestinoJaAberto);
-        }
-        if siglas.contains(&destino.sigla) {
-            return Err(ErroProcessos::DadoInvalido);
-        }
-        siglas.push(destino.sigla.clone());
-    }
-    if pedido.remover_anotacoes {
-        if unidade_atual != processo.unidade_origem {
-            return Err(ErroProcessos::AnotacaoNaoObservada);
-        }
-        let anotacao = processo
-            .anotacao_origem
-            .as_mut()
-            .ok_or(ErroProcessos::AnotacaoNaoObservada)?;
-        anotacao.clear();
-    }
-    if !pedido.manter_aberto {
-        processo
-            .aberto_em
-            .retain(|unidade| unidade != &unidade_atual);
-    }
-    processo.aberto_em.extend(siglas);
-    let origem = instalacao.url_base();
-    tx.execute(
-        "UPDATE processo_simulado SET anotacao_origem=?4
-         WHERE origem=?1 AND cenario=?2 AND id_procedimento=?3",
-        params![origem, cenario, pedido.id, processo.anotacao_origem],
-    )?;
-    tx.execute(
-        "DELETE FROM processo_abertura
-         WHERE origem=?1 AND cenario=?2 AND id_procedimento=?3",
-        params![origem, cenario, pedido.id],
-    )?;
-    for (i, unidade) in processo.aberto_em.iter().enumerate() {
-        let i = i64::try_from(i).map_err(|_| ErroProcessos::DadoInvalido)?;
-        tx.execute(
-            "INSERT INTO processo_abertura
-             (origem, cenario, id_procedimento, posicao, unidade)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![origem, cenario, pedido.id, i, unidade],
-        )?;
-    }
-    tx.commit()?;
-    Ok(processo)
+    enviar_com_unidade(
+        banco,
+        instalacao,
+        cenario,
+        pedido,
+        Some(unidade),
+        OpcoesEnvio::default(),
+    )
 }
 
 /// Simula a alternativa de cadastro da anotação antes do envio.

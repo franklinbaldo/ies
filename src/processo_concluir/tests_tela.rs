@@ -159,3 +159,53 @@ fn redirecionamento_esperado_so_para_a_arvore_ou_o_controle_desta_conclusao() {
         ID
     ));
 }
+
+#[test]
+fn reabertura_programada_na_tela_deriva_rdo_concluir_v_e_campos() {
+    use super::tela::{campos_do_envio_com_reabertura, conferir_tela_de_conclusao_com_reabertura};
+    use crate::processo_prazo::PrazoProgramado;
+    use crate::unidade_retornos::DataCivil;
+
+    let html = tela_de_conclusao(ID);
+    let tela =
+        conferir_tela_de_conclusao_com_reabertura(&HtmlServido::de_teste(&html), ID).unwrap();
+    let data = DataCivil::ler("30/12/2026").unwrap();
+    assert!(tela.suporta_reabertura(PrazoProgramado::Ate(data)));
+    assert!(tela.suporta_reabertura(PrazoProgramado::Dias {
+        dias: 5,
+        uteis: true,
+    }));
+    let campos_data = campos_do_envio_com_reabertura(&tela, Some(PrazoProgramado::Ate(data)));
+    assert_eq!(
+        campos_data,
+        [
+            ("rdoConcluir", "V".to_owned()),
+            ("rdoPrazoReaberturaProgramada", "1".to_owned()),
+            ("txtPrazoReaberturaProgramada", "30/12/2026".to_owned()),
+            ("txtDiasReaberturaProgramada", String::new()),
+        ]
+    );
+    let campos_dias = campos_do_envio_com_reabertura(
+        &tela,
+        Some(PrazoProgramado::Dias {
+            dias: 5,
+            uteis: true,
+        }),
+    );
+    assert_eq!(
+        campos_dias,
+        [
+            ("rdoConcluir", "V".to_owned()),
+            ("rdoPrazoReaberturaProgramada", "2".to_owned()),
+            ("txtPrazoReaberturaProgramada", String::new()),
+            ("txtDiasReaberturaProgramada", "5".to_owned()),
+            ("chkSinDiasUteisReaberturaProgramada", "on".to_owned()),
+        ]
+    );
+
+    let sem_agendar = html.replace("value=\"V\"", "value=\"V\" disabled=\"disabled\"");
+    let tela_sem =
+        conferir_tela_de_conclusao_com_reabertura(&HtmlServido::de_teste(&sem_agendar), ID)
+            .unwrap();
+    assert!(!tela_sem.suporta_reabertura(PrazoProgramado::Ate(data)));
+}

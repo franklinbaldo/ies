@@ -2,10 +2,7 @@
 //! Não representa a identidade exata do HTML de nenhuma instalação real.
 use crate::{Estado, Resposta, despachar};
 use iesei::instalacao::Instalacao;
-use iesei::processos::{
-    ErroProcessos, PedidoEnvio, ProcessoSimulado, enviar_destinos_da_unidade, ler,
-    registrar_anotacao,
-};
+use iesei::processos::{ErroProcessos, PedidoEnvio, ProcessoSimulado, ler, registrar_anotacao};
 use rusqlite::Connection;
 use std::fmt::Write;
 
@@ -231,15 +228,28 @@ pub fn responder(
     if campo_unico(&campos, "hdnIdProtocolos") != Some(id) {
         return Resposta::nova(Estado::RequisicaoInvalida);
     }
-    let (Some(ids), Some(manter_aberto), Some(remover_anotacoes), Some(())) = (
+    let (
+        Some(ids),
+        Some(manter_aberto),
+        Some(remover_anotacoes),
+        Some(notificar_email),
+        Some(()),
+        Some(reabertura),
+    ) = (
         destinos_indicados(&campos, &processo),
         checar_checkbox(&campos, "chkSinManterAberto"),
         checar_checkbox(&campos, "chkSinRemoverAnotacoes"),
+        checar_checkbox(&campos, "chkSinEnviarEmailNotificacao"),
         validar_retorno_programado(&campos),
-    ) else {
+        validar_reabertura_programada(&campos, false),
+    )
+    else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
-    match enviar_destinos_da_unidade(
+    if reabertura.is_some() && manter_aberto {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    }
+    match iesei::processos::enviar_destinos_da_unidade_com_opcoes(
         banco,
         instalacao,
         cenario,
@@ -250,9 +260,44 @@ pub fn responder(
             remover_anotacoes,
         },
         &unidade_atual,
+        iesei::processos::OpcoesEnvio {
+            notificar_email,
+            reabertura: reabertura.as_ref(),
+        },
     ) {
         Ok(_) => redirecionado(acao, id),
         Err(falha) => Resposta::nova(estado_da_falha(&falha)),
+    }
+}
+
+fn validar_reabertura_programada(
+    campos: &[(&str, &str)],
+    _manter_aberto: bool,
+) -> Option<Option<iesei::conclusoes::ReaberturaProgramada>> {
+    let rdo = campo_unico(campos, "rdoPrazoReaberturaProgramada");
+    let data = campo_unico(campos, "txtPrazoReaberturaProgramada").and_then(decodificar_formulario);
+    let dias = campo_unico(campos, "txtDiasReaberturaProgramada").and_then(decodificar_formulario);
+    let uteis = checar_checkbox(campos, "chkSinDiasUteisReaberturaProgramada")?;
+    let sem_texto = |valor: Option<&String>| valor.is_none_or(String::is_empty);
+    match rdo {
+        None if sem_texto(data.as_ref()) && sem_texto(dias.as_ref()) && !uteis => Some(None),
+        Some("1") => {
+            let data = data?;
+            iesei::calendario::DataCivil::ler(&data)?;
+            (sem_texto(dias.as_ref()) && !uteis)
+                .then_some(Some(iesei::conclusoes::ReaberturaProgramada::Data(data)))
+        }
+        Some("2") => {
+            let dias = dias?;
+            let numero = dias.parse::<u16>().ok()?;
+            (sem_texto(data.as_ref()) && (1..=999).contains(&numero)).then_some(Some(
+                iesei::conclusoes::ReaberturaProgramada::Dias {
+                    dias: numero,
+                    uteis,
+                },
+            ))
+        }
+        _ => None,
     }
 }
 

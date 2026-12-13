@@ -32,6 +32,9 @@ pub(super) fn humano_com_grupo(feito: &ProcessoEnviado, grupo: Option<&str>) -> 
             if feito.manter_aberto { "sim" } else { "não" }
         ),
     ];
+    if feito.notificar_email {
+        linhas.push("Notificar unidades destinatárias por e-mail: sim".to_owned());
+    }
     if let Some(retorno) = feito.retorno_programado {
         let texto = match retorno {
             crate::processo_enviar::PrazoRetorno::Ate(data) => format!("até {data}"),
@@ -43,6 +46,18 @@ pub(super) fn humano_com_grupo(feito: &ProcessoEnviado, grupo: Option<&str>) -> 
             }
         };
         linhas.push(format!("Retorno programado: {texto}"));
+    }
+    if let Some(reabertura) = feito.reabertura_programada {
+        let texto = match reabertura {
+            crate::processo_prazo::PrazoProgramado::Ate(data) => format!("até {data}"),
+            crate::processo_prazo::PrazoProgramado::Dias { dias, uteis: true } => {
+                format!("{dias} dias úteis")
+            }
+            crate::processo_prazo::PrazoProgramado::Dias { dias, uteis: false } => {
+                format!("{dias} dias")
+            }
+        };
+        linhas.push(format!("Reabertura programada: {texto}"));
     }
     if let Some(id) = grupo {
         linhas.push(format!("Grupo de envio: {id}"));
