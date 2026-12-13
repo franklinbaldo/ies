@@ -60,6 +60,42 @@ pub(crate) fn responder(
     ))
 }
 
+fn campo_opcional_unico(corpo: &str, campo: &str) -> Result<Option<String>, ()> {
+    let mut valores = corpo
+        .split('&')
+        .filter_map(|parte| parte.split_once('='))
+        .filter(|(nome, _)| *nome == campo)
+        .map(|(_, valor)| valor);
+    let Some(primeiro) = valores.next() else {
+        return Ok(None);
+    };
+    if valores.next().is_some() {
+        return Err(());
+    }
+    campo_unico(&format!("{campo}={primeiro}"), campo)
+        .map(Some)
+        .ok_or(())
+}
+
+fn data_em_dias_uteis(banco: &Connection, dias: u16) -> Option<String> {
+    banco
+        .query_row(
+            "WITH RECURSIVE cal(dt, n) AS (
+                 SELECT date('now'), 0
+                 UNION ALL
+                 SELECT date(dt, '+1 day'),
+                        n + CASE WHEN strftime('%w', date(dt, '+1 day')) IN ('0', '6')
+                            THEN 0 ELSE 1 END
+                 FROM cal
+                 WHERE n < ?1
+             )
+             SELECT strftime('%d/%m/%Y', dt) FROM cal WHERE n = ?1 LIMIT 1",
+            [i64::from(dias)],
+            |linha| linha.get(0),
+        )
+        .ok()
+}
+
 /// A escrita é uma hipótese sintética, não uma reprodução do POST do SEI.
 /// O formulário deve pertencer ao processo e conter um pedido único.
 fn gravar_prazo(
@@ -74,20 +110,35 @@ fn gravar_prazo(
         campo_unico(corpo, "rdoPrazo"),
         campo_unico(corpo, "txtPrazo"),
         campo_unico(corpo, "txtDias"),
+        campo_opcional_unico(corpo, "chkSinDiasUteis"),
     );
-    let (Some(processo), Some(opcao), Some(data), Some(dias)) = pedido else {
+    let (Some(processo), Some(opcao), Some(data), Some(dias), Ok(uteis)) = pedido else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
     if processo != id {
         return Resposta::nova(Estado::RequisicaoInvalida);
     }
-    let pedido = match (opcao.as_str(), data.is_empty(), dias.is_empty()) {
-        ("1", false, true) => EstadoDoPrazo::Data(data),
-        ("2", true, false) => {
+    let pedido = match (
+        opcao.as_str(),
+        data.is_empty(),
+        dias.is_empty(),
+        uteis.as_deref(),
+    ) {
+        ("1", false, true, None) => EstadoDoPrazo::Data(data),
+        ("2", true, false, None) => {
             let Some(dias) = dias.parse::<u16>().ok().filter(|n| (1..=999).contains(n)) else {
                 return Resposta::nova(Estado::RequisicaoInvalida);
             };
             EstadoDoPrazo::Dias(dias)
+        }
+        ("2", true, false, Some("on")) => {
+            let Some(dias) = dias.parse::<u16>().ok().filter(|n| (1..=999).contains(n)) else {
+                return Resposta::nova(Estado::RequisicaoInvalida);
+            };
+            let Some(data) = data_em_dias_uteis(banco, dias) else {
+                return Resposta::nova(Estado::DadosInsuficientes);
+            };
+            EstadoDoPrazo::Data(data)
         }
         _ => return Resposta::nova(Estado::RequisicaoInvalida),
     };

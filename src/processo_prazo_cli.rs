@@ -71,6 +71,7 @@ pub(crate) fn tentar_prazo(cli: &Cli) -> Option<anyhow::Result<()>> {
                 numero,
                 ate,
                 dias,
+                dias_uteis,
                 excluir,
                 confirmar,
             }),
@@ -81,7 +82,7 @@ pub(crate) fn tentar_prazo(cli: &Cli) -> Option<anyhow::Result<()>> {
     };
     let nup = numero.clone();
     // O clap já conferiu formatos, exclusividade e que --confirmar tem o que gravar.
-    let pedido = match interpretar_pedido(*ate, *dias, *excluir) {
+    let pedido = match interpretar_pedido(*ate, *dias, *dias_uteis, *excluir) {
         Ok(pedido) => pedido,
         Err(erro) => return Some(Err(FalhaDoPrazo::from(erro).into())),
     };
@@ -133,6 +134,7 @@ fn previsualizar(
             sessao,
             &cookie,
             &servida,
+            &tela,
             pedido,
             &aberto.arvore.processo.id,
             &mut rede,
@@ -171,10 +173,13 @@ fn publicar_previa(
     // `solicitado` só existe para `--ate` e `--dias`; sem valor, a chave sai.
     let solicitado = match pedido {
         PedidoDePrazo::Ate(data) => Some(json!({"ate": data.to_string()})),
-        PedidoDePrazo::Dias(dias) => Some(json!({"dias": dias})),
+        PedidoDePrazo::Dias { dias, uteis: true } => {
+            Some(json!({"dias": dias, "dias_uteis": true}))
+        }
+        PedidoDePrazo::Dias { dias, uteis: false } => Some(json!({"dias": dias})),
         PedidoDePrazo::Ler | PedidoDePrazo::Excluir => None,
     };
-    let campos: Vec<_> = campos_do_pedido(pedido)
+    let campos: Vec<_> = campos_do_pedido(pedido, &tela.valor_dos_uteis)
         .into_iter()
         .map(|(nome, _)| nome)
         .collect();
@@ -224,7 +229,7 @@ const DEFINIR_PRAZO: OperacaoDeFormulario = OperacaoDeFormulario {
         "hdnIdProcedimentos",
     ],
     campos_ocultos_reescritos: &[],
-    campos_usuario: &["rdoPrazo", "txtPrazo", "txtDias"],
+    campos_usuario: &["rdoPrazo", "txtPrazo", "txtDias", "chkSinDiasUteis"],
     resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
     unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
     efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
@@ -251,16 +256,19 @@ fn confirmar_prazo<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
     cookie: &str,
     servida: &TelaServida<'_>,
+    tela_lida: &TelaDoPrazo,
     pedido: &PedidoDePrazo,
     id: &str,
     rede: &mut Contador<'_, V>,
 ) -> Result<TelaDoPrazo, FalhaDoPrazo> {
-    if matches!(pedido, PedidoDePrazo::Ler | PedidoDePrazo::Excluir) {
+    if matches!(pedido, PedidoDePrazo::Ler | PedidoDePrazo::Excluir)
+        || (matches!(pedido, PedidoDePrazo::Dias { uteis: true, .. }) && !tela_lida.uteis_publicado)
+    {
         return Err(FalhaDoPrazo::ConfirmacaoSemFormularioSeguro);
     }
     let instalacao = Instalacao::interpretar(sessao.origem)
         .ok_or(FalhaDoPrazo::ConfirmacaoSemFormularioSeguro)?;
-    let campos = campos_do_pedido(pedido);
+    let campos = campos_do_pedido(pedido, &tela_lida.valor_dos_uteis);
     let valores: Vec<_> = campos
         .iter()
         .map(|(nome, valor)| (*nome, valor.as_str()))
@@ -295,7 +303,7 @@ fn confirmar_prazo<V: EnvioDoProcesso>(
     let verificada = ler_tela(&nova, id).map_err(FalhaDoPrazo::PrazoRelidoIlegivel)?;
     let hoje = (time::OffsetDateTime::now_utc().date() - time::OffsetDateTime::UNIX_EPOCH.date())
         .whole_days();
-    if !crate::processo_prazo::releitura_confirma(pedido, &verificada.estado, hoje) {
+    if !crate::processo_prazo::releitura_confirma(pedido, &verificada, hoje) {
         return Err(FalhaDoPrazo::NaoConfirmado(None));
     }
     Ok(verificada)
@@ -309,11 +317,11 @@ mod tests {
     #[test]
     fn tipos_de_entrada_distintos_nao_sao_tratados_como_escrita() {
         assert_eq!(
-            interpretar_pedido(None, None, false),
+            interpretar_pedido(None, None, false, false),
             Ok(PedidoDePrazo::Ler)
         );
         assert_eq!(
-            interpretar_pedido(None, None, true),
+            interpretar_pedido(None, None, false, true),
             Ok(PedidoDePrazo::Excluir)
         );
         assert_eq!(

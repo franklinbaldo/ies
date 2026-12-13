@@ -104,7 +104,9 @@ pub(crate) fn executar(cli: &Cli, acao: &UnidadeAcao) -> anyhow::Result<()> {
                 concluidos: *concluidos,
             },
         ),
-        UnidadeAcao::ListarPrazos => prazos::executar(unidade, cli.json),
+        UnidadeAcao::ListarPrazos { pagina, todas } => {
+            prazos::executar(unidade, cli.json, *pagina, *todas)
+        }
         UnidadeAcao::ListarGruposEmail => grupos_email::executar(unidade, cli.json),
         UnidadeAcao::ListarAcompanhamentos => acompanhamentos::executar(unidade, cli.json),
         UnidadeAcao::ListarGruposAcompanhamento => {
@@ -112,7 +114,9 @@ pub(crate) fn executar(cli: &Cli, acao: &UnidadeAcao) -> anyhow::Result<()> {
         }
         UnidadeAcao::ListarGruposBloco => crate::grupos_bloco_cli::executar(unidade, cli.json),
         UnidadeAcao::Atual => crate::unidade_atual_cli::mostrar_unidade_atual(unidade, cli.json),
-        UnidadeAcao::ListarLixeira => crate::unidade_lixeira::executar(cli),
+        UnidadeAcao::ListarLixeira { pagina, todas } => {
+            crate::unidade_lixeira::executar(cli, *pagina, *todas)
+        }
         UnidadeAcao::Recebidos(lista) => listar(
             cli,
             lista,
