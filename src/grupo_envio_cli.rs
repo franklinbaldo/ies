@@ -424,8 +424,8 @@ fn listar_via<V: EnvioDoControle>(
     Ok((unidade, url, legenda, linhas))
 }
 
+use todas::obter_da_lista;
 pub(crate) use todas::obter_via;
-use todas::{listar_todas_via, obter_da_lista};
 
 fn ler_via<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,

@@ -3,7 +3,6 @@ use super::{ErroGrupo, Linha, conferir_unidade_publicada, ler_pagina};
 use crate::acao_do_sei::AcaoDoSei;
 use crate::colheita_do_controle::Colheita;
 use crate::instalacao::Instalacao;
-use crate::legenda::{Faixa, Legenda};
 use crate::paginacao_infra_lista::{PedidoPaginacao, ler_todas};
 use crate::transporte::sessao::ReferenciasDaSessao;
 use crate::visao_do_controle::{EnvioDoControle, TelaAtual};
@@ -14,9 +13,7 @@ const PEDIDO: PedidoPaginacao = PedidoPaginacao {
 };
 
 pub(super) struct CatalogoCompleto {
-    pub(super) legenda: Legenda,
     pub(super) linhas: Vec<Linha>,
-    pub(super) faixa_observada: Option<Faixa>,
     pub(super) paginas: Vec<TelaAtual>,
     pub(super) pagina_do_item: Vec<usize>,
 }
@@ -53,9 +50,7 @@ pub(super) fn ler_catalogo_completo<V: EnvioDoControle>(
         );
     }
     Ok(CatalogoCompleto {
-        legenda,
         linhas: completa.itens,
-        faixa_observada: completa.faixa_observada,
         paginas: completa.paginas,
         pagina_do_item: completa.pagina_do_item,
     })
@@ -120,28 +115,6 @@ pub(super) fn localizar_na_lista<V: EnvioDoControle>(
         .position(|l| l.item.id == id)
         .ok_or(ErroGrupo::GrupoNaoEncontradoNaPagina)?;
     Ok((pagina, linhas_da_pagina, pos_na_pagina))
-}
-
-pub(super) fn listar_todas_via<V: EnvioDoControle>(
-    sessao: &ReferenciasDaSessao,
-    unidade_esperada: Option<&str>,
-    colheita: &Colheita<'_>,
-    envio: &mut V,
-    receber_controle: impl FnOnce(crate::transporte::envio_post::TelaDoControle),
-) -> anyhow::Result<(String, Legenda, Vec<Linha>)> {
-    let (unidade, instalacao, tela) = super::abrir_lista_com_controle(
-        sessao,
-        unidade_esperada,
-        colheita,
-        envio,
-        receber_controle,
-    )?;
-    let completo = ler_catalogo_completo(&instalacao, sessao, &unidade, tela, colheita, envio)?;
-    let legenda = Legenda {
-        total: completo.legenda.total,
-        faixa: completo.faixa_observada,
-    };
-    Ok((unidade, legenda, completo.linhas))
 }
 
 /// Consulta tipada pelo link publicado no catálogo (inclusive além da primeira página).
