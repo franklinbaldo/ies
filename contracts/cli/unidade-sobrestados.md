@@ -10,11 +10,11 @@ source_commit: 3d4a38c3b5987e4a8fc7f97ded188c4876ed77cd
 
 # Processos sobrestados da unidade
 
-Para consultar os processos sobrestados na unidade ativa, execute `ies unidade sobrestados [--pagina N]`. O comando também aceita `listar-sobrestados` e `--pagina N` (1-based, padrão `1`). Para conferir a unidade antes da consulta, use `ies --unidade SIGLA unidade sobrestados`.
+Para consultar os processos sobrestados na unidade ativa, execute `ies unidade sobrestados [--pagina N|--todas]`. O comando também aceita `listar-sobrestados`, `--pagina N` (1-based, padrão `1`) ou `--todas` (incompatível com `--pagina`). Para conferir a unidade antes da consulta, use `ies --unidade SIGLA unidade sobrestados`.
 
 Com sessão válida, o comando segue em um GET o link de **Processos
 Sobrestados** guardado para a instalação, sessão e unidade. Sem o link,
-abre o Controle e lê a oferta atual, em dois GETs. Quando `--pagina N` (`N > 1`) é informada e o seletor ou seta da tela inicial oferece a página solicitada, a CLI envia um único POST no formulário `frmProcedimentoSobrestar` (`hdnInfraPaginaAtual = N - 1`). A lista confirma a
+abre o Controle e lê a oferta atual, em dois GETs. Quando `--pagina N` (`N > 1`) é informada e o seletor ou seta da tela inicial oferece a página solicitada, a CLI envia um único POST no formulário `frmProcedimentoSobrestar` (`hdnInfraPaginaAtual = N - 1`). Com `--todas`, a CLI começa na página 1, percorre todas as páginas em ordem conferindo continuidade das faixas e unicidade de ID e NUP, e devolve a lista completa com `faixa_observada` de `1` até o total. A lista confirma a
 unidade nos dois caminhos. Se a sessão vencer, a leitura segue a política
 de relogin. Se a própria CLI renovar a sessão e a lista ainda não estiver
 no índice, ela usa a tela do Controle carregada pelo login. Quando a lista

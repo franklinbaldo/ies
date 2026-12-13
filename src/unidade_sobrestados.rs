@@ -12,7 +12,9 @@ use std::collections::HashSet;
 mod acervo;
 #[cfg(test)]
 mod tests;
+mod todas;
 mod web;
+pub(crate) use todas::listar_todas;
 pub(crate) use web::{link_para_indice, listar};
 
 const ACAO: AcaoDoSei = AcaoDoSei::ProcedimentoSobrestadoListar;

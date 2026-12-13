@@ -50,6 +50,7 @@ fn opcoes_removidas_de_listar_processos_sao_erro_de_uso() {
         &["unidade", "colunas", "--definir"][..],
         &["unidade", "sobrestados", "--pagina", "0"][..],
         &["unidade", "sobrestados", "--pagina", "x"][..],
+        &["unidade", "sobrestados", "--pagina", "2", "--todas"][..],
     ] {
         uso_invalido(args);
     }
@@ -64,6 +65,7 @@ fn pagina_das_listas_exige_inteiro_positivo_e_nao_aceita_paginas_privadas() {
             &["--pagina", "x"][..],
             &["--pagina-arquivo", "p.html"][..],
             &["--categoria", "gerados"][..],
+            &["--pagina", "2", "--todas"][..],
         ] {
             let mut args = vec!["unidade", lista];
             args.extend_from_slice(extra);
@@ -88,10 +90,13 @@ fn listas_sem_sessao_falham_antes_de_qualquer_requisicao() {
         &["unidade", "grupos-contatos", "--json"][..],
         &["unidade", "sobrestados", "--json"][..],
         &["unidade", "sobrestados", "--pagina", "2", "--json"][..],
+        &["unidade", "sobrestados", "--todas", "--json"][..],
         &["unidade", "listar-sobrestados", "--json"][..],
         &["unidade", "recebidos", "--json"][..],
         &["unidade", "gerados", "--json"][..],
         &["unidade", "recebidos", "--pagina", "2", "--json"][..],
+        &["unidade", "recebidos", "--todas", "--json"][..],
+        &["unidade", "gerados", "--todas", "--json"][..],
         &["unidade", "listar-processos", "--json"][..],
         &["unidade", "listar-processos", "--pagina", "2", "--json"][..],
         &["unidade", "listar-processos", "--todas", "--json"][..],
