@@ -102,6 +102,7 @@ pub(crate) enum ErroCriar {
     TipoSemIdentificador(#[source] crate::consulta_do_controlador::ErroIdDaUrl),
     EscolhaInesperada,
     Interessado(ErroInteressado),
+    Assunto(#[from] crate::propriedades_processo::ErroAssunto),
     Hipotese(ErroHipotese),
     Fotografia(reconciliacao::ErroFotografia),
     Conferencia(reconciliacao::desfechos::ErroConferencia),
@@ -154,6 +155,11 @@ impl ErroCriar {
             Self::VerificacaoAposPost(erro) => erro.status_http(),
             Self::Hipotese(erro) => erro.status_http(),
             Self::Interessado(erro) => erro.status_http(),
+            Self::Assunto(erro) => match erro {
+                crate::propriedades_processo::ErroAssunto::Transporte(f) => f.status_http(),
+                crate::propriedades_processo::ErroAssunto::Derivacao(e) => e.status_http(),
+                _ => None,
+            },
             Self::PosEscrita {
                 causa_post,
                 posterior,

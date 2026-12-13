@@ -1,24 +1,28 @@
 //! Reabertura individual de assinatura exclusivamente na bancada sintética.
 use crate::{Estado, Resposta, protocolo_sintetico::INFRA_HASH};
-use iesei::{blocos, instalacao::Instalacao};
+use iesei::{
+    blocos::{self, Tipo},
+    instalacao::Instalacao,
+};
 use rusqlite::Connection;
 
 pub(crate) const ACAO: &str = "bloco_assinatura_reabrir_sintetico";
-const LISTA: &str = "bloco_assinatura_listar";
 
-fn numero_do_pedido(alvo: &str) -> Option<&str> {
+fn pedido(alvo: &str) -> Option<(Tipo, &str)> {
     let (caminho, consulta) = alvo.split_once('?')?;
     let pares = crate::processo_envio::pares(consulta)?;
     let campo = |nome| crate::processo_envio::campo_unico(&pares, nome);
     if caminho != "/sei/controlador.php"
         || pares.len() != 4
         || campo("acao") != Some(ACAO)
-        || campo("acao_origem") != Some(LISTA)
         || campo("infra_hash") != Some(INFRA_HASH)
     {
         return None;
     }
-    campo("id_bloco").filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    let tipo = campo("acao_origem").and_then(Tipo::da_acao)?;
+    let numero =
+        campo("id_bloco").filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))?;
+    Some((tipo, numero))
 }
 
 pub(crate) fn responder(
@@ -38,13 +42,14 @@ pub(crate) fn responder(
     if !corpo.is_empty() {
         return Resposta::nova(Estado::RequisicaoInvalida);
     }
-    let Some(numero) = numero_do_pedido(alvo) else {
+    let Some((tipo, numero)) = pedido(alvo) else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
-    match blocos::reabrir_concluido(banco, instalacao, cenario, numero) {
-        Ok(true) => {
-            Resposta::redirecionar(format!("controlador.php?acao={LISTA}&acao_origem={ACAO}"))
-        }
+    match blocos::reabrir_concluido_tipo(banco, instalacao, cenario, tipo, numero) {
+        Ok(true) => Resposta::redirecionar(format!(
+            "controlador.php?acao={}&acao_origem={ACAO}",
+            tipo.acao()
+        )),
         _ => Resposta::nova(Estado::DadosInsuficientes),
     }
 }
@@ -53,6 +58,8 @@ pub(crate) fn responder(
 mod testes {
     use super::*;
     use iesei::blocos::{Linha, Pagina, Tipo, guardar, ler};
+
+    const LISTA: &str = "bloco_assinatura_listar";
 
     fn alvo(numero: &str) -> String {
         format!(

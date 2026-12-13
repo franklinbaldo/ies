@@ -348,7 +348,7 @@ pub fn acrescentar(
 mod excluir;
 pub use excluir::{excluir_vazio, exclusao_vazia_oferecida};
 mod concluir;
-pub use concluir::{concluir_gerado, reabrir_concluido};
+pub use concluir::{concluir_gerado, reabrir_concluido, reabrir_concluido_tipo};
 mod devolucao;
 pub use devolucao::retirar_recebido;
 mod vinculo;

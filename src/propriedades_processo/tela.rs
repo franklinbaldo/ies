@@ -327,7 +327,7 @@ fn pares_select(
     Ok(())
 }
 
-pub(super) fn normalizar_quebras(texto: &str) -> String {
+pub(crate) fn normalizar_quebras(texto: &str) -> String {
     texto.replace("\r\n", "\n").replace('\r', "\n")
 }
 

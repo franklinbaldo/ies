@@ -207,21 +207,7 @@ pub(crate) enum ProcessoAcao {
         confirmar: bool,
     },
     /// Inicia novo processo Web: prévia, ou confirma após validação.
-    Criar {
-        #[arg(long, value_parser = crate::processo_criar_cli::argumento_de_criacao)]
-        tipo: String,
-        #[arg(long, value_parser = crate::processo_criar_cli::argumento_de_criacao)]
-        especificacao: String,
-        #[arg(long, value_parser = crate::processo_criar_cli::argumento_de_criacao)]
-        interessado: Vec<String>,
-        #[arg(long, value_enum, default_value_t)]
-        nivel: crate::dominio::NivelDeCriacao,
-        /// ID#NOME exatos da hipótese observada no AJAX de acesso restrito.
-        #[arg(long, value_name = "ID#NOME", value_parser = crate::processo_criar_cli::hipotese_legal)]
-        hipotese_legal: Option<String>,
-        #[arg(long)]
-        confirmar: bool,
-    },
+    Criar(crate::processo_criar_cli::CriarArgs),
     /// Pesquisa processo na Web (GET, GET e POST); com --pagina N, mais um POST
     Buscar {
         #[command(flatten)]

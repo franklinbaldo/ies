@@ -11,23 +11,25 @@ fn informar_causa_post(causa: Option<&str>) {
 
 pub(super) fn informar_sucesso(json_mode: bool, feito: Criacao, especificacao: &str) {
     if json_mode {
-        println!(
-            "{}",
-            json!({
-                "tipo": feito.tipo,
-                "especificacao": especificacao,
-                "assunto": feito.assunto,
-                "interessados": feito.interessados,
-                "nivel": feito.nivel,
-                "hipotese_legal": feito.hipotese_legal,
-                "unidade": feito.unidade,
-                "confirmado": feito.confirmado,
-                "nup": feito.nup,
-                "causa_post": feito.causa_post,
-                "origem": "web",
-                "requisicoes": feito.requisicoes,
-            })
-        );
+        let mut saida = json!({
+            "tipo": feito.tipo,
+            "especificacao": especificacao,
+            "assunto": feito.assunto,
+            "assuntos": feito.assuntos,
+            "interessados": feito.interessados,
+            "nivel": feito.nivel,
+            "hipotese_legal": feito.hipotese_legal,
+            "unidade": feito.unidade,
+            "confirmado": feito.confirmado,
+            "nup": feito.nup,
+            "causa_post": feito.causa_post,
+            "origem": "web",
+            "requisicoes": feito.requisicoes,
+        });
+        if let (Some(observacao), Some(obj)) = (feito.observacao, saida.as_object_mut()) {
+            obj.insert("observacao".to_owned(), json!(observacao));
+        }
+        println!("{saida}");
     } else {
         println!(
             "IES: {} processo «{}» na unidade {} ({} requisições).",
@@ -42,6 +44,12 @@ pub(super) fn informar_sucesso(json_mode: bool, feito: Criacao, especificacao: &
         );
         println!("Especificação: {especificacao}");
         println!("Assunto sugerido: {}", feito.assunto);
+        if feito.assuntos.len() > 1 {
+            println!("Assuntos: {}", feito.assuntos.join("; "));
+        }
+        if let Some(observacao) = feito.observacao {
+            println!("Observação: {observacao}");
+        }
         if !feito.interessados.is_empty() {
             println!("Interessados: {}", feito.interessados.join("; "));
         }

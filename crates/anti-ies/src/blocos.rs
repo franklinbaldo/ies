@@ -238,15 +238,16 @@ fn html(
         } else {
             String::new()
         };
-        let reabrir = if perfil.conclusao
-            && perfil.inclui_concluidos
+        let reabrir = if ((perfil.conclusao && perfil.inclui_concluidos)
+            || (perfil.sintetico && pagina.tipo != Tipo::Assinatura))
             && linha.estado == "Concluído"
             && !linha.numero.is_empty()
             && linha.numero.bytes().all(|b| b.is_ascii_digit())
         {
             format!(
-                "<a href='controlador.php?acao={}&amp;acao_origem=bloco_assinatura_listar&amp;id_bloco={numero}&amp;infra_hash={HASH}'>Reabrir Bloco</a>",
-                reabrir::ACAO
+                "<a href='controlador.php?acao={}&amp;acao_origem={}&amp;id_bloco={numero}&amp;infra_hash={HASH}'>Reabrir Bloco</a>",
+                reabrir::ACAO,
+                pagina.tipo.acao(),
             )
         } else {
             String::new()
