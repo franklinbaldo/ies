@@ -107,6 +107,11 @@ pub(crate) fn executar(cli: &Cli, acao: &UnidadeAcao) -> anyhow::Result<()> {
         UnidadeAcao::ListarPrazos { pagina, todas } => {
             prazos::executar(unidade, cli.json, *pagina, *todas)
         }
+        UnidadeAcao::ListarReaberturas {
+            pagina,
+            todas,
+            efetivadas,
+        } => crate::unidade_reaberturas::executar(unidade, cli.json, *pagina, *todas, *efetivadas),
         UnidadeAcao::ListarGruposEmail => grupos_email::executar(unidade, cli.json),
         UnidadeAcao::ListarAcompanhamentos {
             pagina,

@@ -340,6 +340,14 @@ pub(crate) enum ProcessoAcao {
         #[arg(long, requires = "escrita_do_prazo")]
         confirmar: bool,
     },
+    /// Cancela uma reabertura programada agendada para o processo (via lista da unidade)
+    CancelarReabertura {
+        #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
+        numero: crate::processo::NumeroProcesso,
+        /// Executa a exclusão em POST único e confere por releitura independente
+        #[arg(long)]
+        confirmar: bool,
+    },
     /// Registra ciência do usuário no processo: prévia e um GET mutador conferido.
     Ciente {
         #[arg(value_parser = crate::processo::NumeroProcesso::novo)]

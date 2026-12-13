@@ -71,7 +71,8 @@ fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Item>)> {
             (None, None) => texto(area).is_empty(),
             (Some(rotulo), None) => {
                 rotulo.nome() == "label"
-                    && rotulo.tem_classe("infraLabelTabelaNenhumRegistro")
+                    && (!rotulo.presente("class")
+                        || rotulo.tem_classe("infraLabelTabelaNenhumRegistro"))
                     && texto(rotulo) == "Nenhum registro encontrado."
                     && texto(area) == "Nenhum registro encontrado."
             }

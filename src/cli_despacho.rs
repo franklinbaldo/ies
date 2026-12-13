@@ -93,6 +93,9 @@ fn despachar_processo(cli: &Cli, processo: &Processo) -> anyhow::Result<()> {
         ProcessoAcao::Concluir { .. } => processo_concluir_cli::tentar_concluir(cli),
         ProcessoAcao::Reabrir { .. } => processo_reabrir_cli::tentar_reabrir(cli),
         ProcessoAcao::Prazo { .. } => processo_prazo_cli::tentar_prazo(cli),
+        ProcessoAcao::CancelarReabertura { .. } => {
+            crate::processo_cancelar_reabertura::tentar_cancelar(cli)
+        }
         ProcessoAcao::Ciente { .. } => ciencia_cli::tentar_ciente(cli),
         ProcessoAcao::Sobrestar { .. } | ProcessoAcao::Retomar { .. } => {
             processo_sobrestar_cli::tentar_operar(cli)
