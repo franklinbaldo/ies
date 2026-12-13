@@ -3,9 +3,9 @@
 //! Requer cadastro-confirmacao.rs R446 e `EstadoDoProcesso::DestinoAcrescentadoAoBloco`.
 use super::{
     ErroDestino,
-    cadastro::{CadastroConfirmacao, ErroCadastro, UnidadeAtual},
+    cadastro::{CadastroConfirmacao, ErroCadastro},
 };
-use crate::acao_do_sei::AcaoDoSei;
+use crate::bloco::TipoBloco;
 use crate::consulta_do_controlador::ConsultaDoControlador;
 use crate::formulario_web::{
     ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
@@ -14,24 +14,26 @@ use crate::formulario_web::{
 };
 use crate::instalacao::Instalacao;
 
-const ALTERAR: OperacaoDeFormulario = OperacaoDeFormulario {
-    acao: AcaoDoSei::BlocoAssinaturaAlterar,
-    formulario: "frmBlocoCadastro",
-    envio: EnvioDoFormulario::BotaoDeEnvio("sbmAlterarBloco"),
-    campos_ocultos_exigidos: &["hdnIdBloco", "hdnIdUnidade", "hdnUnidades"],
-    campos_ocultos_reescritos: &["hdnIdUnidade", "hdnUnidades"],
-    campos_usuario: &[
-        "txtUnidade",
-        "txtDescricao",
-        "txaDescricao",
-        "selGrupoBloco",
-    ],
-    resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
-    unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
-    efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
-        o_que: EstadoDoProcesso::DestinoAcrescentadoAoBloco,
-    },
-};
+const fn operacao(tipo: TipoBloco) -> OperacaoDeFormulario {
+    OperacaoDeFormulario {
+        acao: tipo.acao_alterar(),
+        formulario: "frmBlocoCadastro",
+        envio: EnvioDoFormulario::BotaoDeEnvio("sbmAlterarBloco"),
+        campos_ocultos_exigidos: &["hdnIdBloco", "hdnIdUnidade", "hdnUnidades"],
+        campos_ocultos_reescritos: &["hdnIdUnidade", "hdnUnidades"],
+        campos_usuario: &[
+            "txtUnidade",
+            "txtDescricao",
+            "txaDescricao",
+            "selGrupoBloco",
+        ],
+        resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
+        unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
+        efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
+            o_que: EstadoDoProcesso::DestinoAcrescentadoAoBloco,
+        },
+    }
+}
 
 fn crlf(texto: &str) -> String {
     texto
@@ -48,31 +50,43 @@ pub(super) fn derivar(
     tela: &TelaServida<'_>,
     unidade: &str,
     numero: &str,
-    estado: &CadastroConfirmacao,
-    novo: &UnidadeAtual,
+    tipo: TipoBloco,
+    esperado: &CadastroConfirmacao,
 ) -> Result<SubmissaoDerivada, ErroDestino> {
-    let destinos = estado.destinos.iter().chain(std::iter::once(novo));
-    if destinos.clone().any(|d| {
+    if esperado.destinos.iter().any(|d| {
         d.id.is_empty()
             || d.nome.is_empty()
             || d.id.contains(['¥', '±'])
             || d.nome.contains(['¥', '±'])
-    }) || estado.destinos.iter().any(|d| d.id == novo.id)
-    {
+    }) {
         return Err(ErroCadastro::Opcao.into());
     }
-    let unidades = valor_da_lupa(destinos.map(|d| (d.id.as_str(), d.nome.as_str())));
-    let descricao = crlf(&estado.descricao);
+    let mut ids = std::collections::HashSet::new();
+    if esperado.destinos.iter().any(|d| !ids.insert(d.id.as_str())) {
+        return Err(ErroCadastro::Opcao.into());
+    }
+    let unidades = if esperado.destinos.is_empty() {
+        String::new()
+    } else {
+        valor_da_lupa(
+            esperado
+                .destinos
+                .iter()
+                .map(|d| (d.id.as_str(), d.nome.as_str())),
+        )
+    };
+    let descricao = crlf(&esperado.descricao);
+    let op = operacao(tipo);
     let submissao = derivar_submissao(
-        &ALTERAR,
+        &op,
         instalacao,
         tela,
         Some(unidade),
         &[
             ("txtUnidade", ""),
             ("hdnIdUnidade", ""),
-            (estado.campo_descricao, &descricao),
-            ("selGrupoBloco", &estado.grupo),
+            (esperado.campo_descricao, &descricao),
+            ("selGrupoBloco", &esperado.grupo),
             ("hdnUnidades", &unidades),
         ],
     )?;
@@ -87,9 +101,7 @@ pub(super) fn derivar(
         Ok(id) => id == numero,
         Err(_) => consulta.valores("id_bloco").next().is_none(),
     };
-    if !id_no_action
-        || consulta.acao_de_origem() != Ok(AcaoDoSei::BlocoAssinaturaAlterar.como_na_url())
-    {
+    if !id_no_action || consulta.acao_de_origem() != Ok(tipo.acao_alterar().como_na_url()) {
         return Err(ErroCadastro::Identidade.into());
     }
     let campos_enviados: Vec<&str> = submissao
@@ -101,7 +113,7 @@ pub(super) fn derivar(
         "hdnIdBloco",
         "txtUnidade",
         "hdnIdUnidade",
-        estado.campo_descricao,
+        esperado.campo_descricao,
         "selGrupoBloco",
         "hdnUnidades",
         "sbmAlterarBloco",
