@@ -194,11 +194,40 @@ pub fn criar(
     especificacao: &str,
     unidade: &str,
 ) -> Result<Criado, ErroCriacaoProcesso> {
+    criar_com_metadados(
+        banco,
+        instalacao,
+        cenario,
+        id_tipo,
+        especificacao,
+        unidade,
+        &[],
+        "",
+    )
+}
+
+/// Como [`criar`], gravando também assuntos adicionais e observações iniciais.
+///
+/// # Errors
+/// Rejeita tipo ou entrada nao observada e propaga erros SQLite.
+#[allow(clippy::too_many_arguments)]
+pub fn criar_com_metadados(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    id_tipo: &str,
+    especificacao: &str,
+    unidade: &str,
+    assuntos_extras: &[(String, String)],
+    observacoes: &str,
+) -> Result<Criado, ErroCriacaoProcesso> {
     if cenario.is_empty()
         || unidade.trim().is_empty()
         || especificacao.trim().is_empty()
         || especificacao.chars().any(char::is_control)
         || especificacao.encode_utf16().count() > 250
+        || observacoes.as_bytes().contains(&0)
+        || observacoes.encode_utf16().count() > 1000
     {
         return Err(ErroCriacaoProcesso::DadoInvalido);
     }
@@ -208,19 +237,29 @@ pub fn criar(
     let origem = instalacao.url_base();
     let (sequencia, id_procedimento, nup) =
         reservar_identidade(&tx, &origem, cenario, id_tipo, especificacao)?;
-    let assunto = AssuntoDoProcesso {
+    let mut assuntos = vec![AssuntoDoProcesso {
         id: tipo.id_assunto,
         rotulo: tipo.assunto,
-    };
+    }];
+    for (id_extra, rotulo_extra) in assuntos_extras {
+        if !assuntos.iter().any(|a| a.id == *id_extra) {
+            assuntos.push(AssuntoDoProcesso {
+                id: id_extra.clone(),
+                rotulo: rotulo_extra.clone(),
+            });
+        }
+    }
+    for (pos, assunto) in assuntos.iter().enumerate() {
+        tx.execute(
+            "INSERT INTO processo_criado_assunto
+             (id_processo, posicao, id_assunto, assunto)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![sequencia, pos as i64, assunto.id, assunto.rotulo],
+        )?;
+    }
     tx.execute(
-        "INSERT INTO processo_criado_assunto
-         (id_processo, posicao, id_assunto, assunto)
-         VALUES (?1, 0, ?2, ?3)",
-        params![sequencia, assunto.id, assunto.rotulo],
-    )?;
-    tx.execute(
-        "UPDATE processo_criado SET id_procedimento=?1 WHERE id=?2",
-        params![id_procedimento, sequencia],
+        "UPDATE processo_criado SET id_procedimento=?1, observacoes=?2 WHERE id=?3",
+        params![id_procedimento, observacoes, sequencia],
     )?;
     tx.execute(
         "INSERT INTO sim_processo
@@ -246,9 +285,9 @@ pub fn criar(
         nup,
         id_tipo: tipo.id,
         tipo: tipo.nome,
-        assuntos: vec![assunto],
+        assuntos,
         interessados: Vec::new(),
-        observacoes: String::new(),
+        observacoes: observacoes.to_owned(),
         especificacao: especificacao.to_owned(),
         nivel: 0,
         hipotese_id: None,

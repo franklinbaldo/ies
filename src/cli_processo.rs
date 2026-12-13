@@ -214,6 +214,12 @@ pub(crate) enum ProcessoAcao {
         especificacao: String,
         #[arg(long, value_parser = crate::processo_criar_cli::argumento_de_criacao)]
         interessado: Vec<String>,
+        /// Código de assunto adicional a associar no cadastro (repetível).
+        #[arg(long, value_name = "CODIGO", value_parser = crate::processo_criar_cli::argumento_de_criacao)]
+        assunto: Vec<String>,
+        /// Observações iniciais gravadas em `txaObservacoes` (quebras normalizadas).
+        #[arg(long, value_name = "TEXTO", value_parser = crate::documento_criar_cli::observacao_documento)]
+        observacao: Option<String>,
         #[arg(long, value_enum, default_value_t)]
         nivel: crate::dominio::NivelDeCriacao,
         /// ID#NOME exatos da hipótese observada no AJAX de acesso restrito.

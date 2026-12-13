@@ -15,6 +15,12 @@ pub(crate) enum ErroCadastro {
         limite: usize,
         tamanho: usize,
     },
+    ObservacaoNaoPublicadaNoCadastro,
+    ObservacaoAcimaDoLimite {
+        limite: usize,
+        tamanho: usize,
+    },
+    ObservacaoInvalida,
     AssuntoSugeridoNaoUnico,
     CadastroDeProcessoAusenteOuRepetido,
     EspecificacaoNaoPublicadaNoCadastro,
@@ -43,6 +49,41 @@ impl CadastroObservado {
         }
         Ok(())
     }
+}
+
+/// Verifica que `frmProcedimentoCadastro` oferece `textarea[name="txaObservacoes"]`
+/// habilitado e dentro do limite publicado (padrão 1000 UTF-16).
+pub(crate) fn validar_observacao(
+    html: &crate::tela_html::HtmlServido,
+    observacao: &str,
+) -> Result<(), ErroCadastro> {
+    if observacao.as_bytes().contains(&0) {
+        return Err(ErroCadastro::ObservacaoInvalida);
+    }
+    let dom = crate::tela_html::arvore(html);
+    let formularios = dom.com_id("frmProcedimentoCadastro").collect::<Vec<_>>();
+    let [form] = formularios.as_slice() else {
+        return Err(ErroCadastro::CadastroDeProcessoAusenteOuRepetido);
+    };
+    let controles: Vec<_> = form
+        .elementos("textarea")
+        .filter(|c| c.atributo("name") == Some("txaObservacoes"))
+        .collect();
+    let [controle] = controles.as_slice() else {
+        return Err(ErroCadastro::ObservacaoNaoPublicadaNoCadastro);
+    };
+    if controle.presente("disabled") {
+        return Err(ErroCadastro::ObservacaoNaoPublicadaNoCadastro);
+    }
+    let limite = controle
+        .atributo("maxlength")
+        .and_then(|s| s.parse::<usize>().ok())
+        .unwrap_or(1000);
+    let tamanho = observacao.encode_utf16().count();
+    if tamanho > limite {
+        return Err(ErroCadastro::ObservacaoAcimaDoLimite { limite, tamanho });
+    }
+    Ok(())
 }
 
 /// Valida que o cadastro efetivamente ofereceu tipo, descrição, um assunto

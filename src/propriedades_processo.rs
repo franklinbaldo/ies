@@ -6,7 +6,7 @@
 mod alteracao;
 mod tela;
 
-pub(crate) use alteracao::tentar_alterar;
+pub(crate) use alteracao::{ErroAssunto, resolver_assunto, tentar_alterar};
 
 use crate::acao_do_sei::AcaoDoSei;
 
@@ -15,7 +15,7 @@ pub(crate) mod tests_apoio;
 #[cfg(test)]
 mod tests_tela;
 
-pub(crate) use tela::ler_propriedades;
+pub(crate) use tela::{ler_propriedades, normalizar_quebras};
 
 /// Qual tela a barra publicou (e o `acao` do link guardado no índice).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -555,3 +555,6 @@ mod previa_alteracao;
 
 #[path = "aies_processo_criar_cli/jornada.rs"]
 mod jornada;
+
+#[path = "aies_processo_criar_cli/metadados_criacao.rs"]
+mod metadados_criacao;

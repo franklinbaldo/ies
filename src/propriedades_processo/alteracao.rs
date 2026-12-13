@@ -23,6 +23,7 @@ use crate::visao_do_controle::{EnvioDoControle, EnvioHttps};
 
 #[path = "alteracao_assunto.rs"]
 mod assunto;
+pub(crate) use assunto::{ErroAssunto, resolver as resolver_assunto};
 
 #[path = "alteracao_nivel.rs"]
 mod nivel;

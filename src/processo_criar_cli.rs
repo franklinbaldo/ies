@@ -62,6 +62,8 @@ pub(crate) fn tentar_criar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 tipo,
                 especificacao,
                 interessado,
+                assunto,
+                observacao,
                 nivel,
                 hipotese_legal,
                 confirmar,
@@ -86,17 +88,22 @@ pub(crate) fn tentar_criar(cli: &Cli) -> Option<anyhow::Result<()>> {
         tipo,
         especificacao,
         interessado,
+        assunto,
+        observacao.as_deref(),
         *nivel,
         hipotese_legal.as_deref(),
         *confirmar,
     ))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn criar(
     cli: &Cli,
     tipo: &str,
     especificacao: &str,
     interessados: &[String],
+    assuntos: &[String],
+    observacao: Option<&str>,
     nivel: crate::dominio::NivelDeCriacao,
     hipotese_legal: Option<&str>,
     confirmar: bool,
@@ -111,6 +118,8 @@ fn criar(
         tipo,
         especificacao,
         interessados,
+        assuntos,
+        observacao,
         nivel,
         unidade: cli.unidade.as_deref(),
         hipotese_legal,

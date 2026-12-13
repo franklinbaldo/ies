@@ -3,8 +3,8 @@
 use crate::acao_do_sei::AcaoDoSei;
 use crate::colheita_do_controle::Colheita;
 use crate::formulario_web::{
-    ErroSubmissaoFormulario, FalhaNaTentativa, OperacaoDeFormulario, RespostaDoEnvio, TelaServida,
-    derivar_submissao, tentar_submissao_via, valor_da_lupa,
+    FalhaNaTentativa, RespostaDoEnvio, TelaServida, derivar_submissao, tentar_submissao_via,
+    valor_da_lupa,
 };
 use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
@@ -16,7 +16,6 @@ use crate::processo_criar_interessados::resolver as resolver_interessados;
 use crate::processo_criar_lista::{ErroListaDeTipos, EscolhaDoTipo, lista_completa, tipo_na_lista};
 use crate::processo_criar_menu::link_de_iniciar;
 
-use crate::transporte::decodificar_resposta;
 use crate::transporte::sessao::CookieDaSessao;
 use crate::visao_do_controle::EnvioDoControle;
 
@@ -36,15 +35,20 @@ mod erro_fluxo;
 mod links;
 #[path = "pos_escrita.rs"]
 mod pos_escrita;
+#[path = "sessao_tela.rs"]
+mod sessao_tela;
 #[path = "verificacao_apos_post.rs"]
 mod verificacao_apos_post;
 pub(crate) use erro_fluxo::ErroCriar;
 use links::{id_do_link, resolver_link, retorno_da_criacao, url_do_redirecionamento};
+use sessao_tela::{Tela, enviada, get};
 
 pub(crate) struct PedidoCriar<'a> {
     pub(crate) tipo: &'a str,
     pub(crate) especificacao: &'a str,
     pub(crate) interessados: &'a [String],
+    pub(crate) assuntos: &'a [String],
+    pub(crate) observacao: Option<&'a str>,
     pub(crate) nivel: crate::dominio::NivelDeCriacao,
     pub(crate) unidade: Option<&'a str>,
     pub(crate) hipotese_legal: Option<&'a str>,
@@ -56,6 +60,9 @@ pub(crate) struct Criacao {
     id_tipo: String,
     pub(crate) tipo: String,
     pub(crate) assunto: String,
+    pub(crate) assuntos: Vec<String>,
+    pub(crate) ids_assuntos: Vec<String>,
+    pub(crate) observacao: Option<String>,
     pub(crate) nivel: crate::dominio::NivelDeCriacao,
     pub(crate) hipotese_legal: Option<String>,
     pub(crate) unidade: String,
@@ -64,64 +71,6 @@ pub(crate) struct Criacao {
     pub(crate) nup: Option<String>,
     pub(crate) causa_post: Option<&'static str>,
     pub(crate) requisicoes: u32,
-}
-
-struct Tela {
-    url: String,
-    html: crate::tela_html::HtmlServido,
-    mime: String,
-}
-
-fn get<V: EnvioDoControle>(
-    envio: &mut V,
-    url: &str,
-    cookie: &str,
-    requisicoes: &mut u32,
-) -> Result<Tela, ErroCriar> {
-    *requisicoes += 1;
-    let resposta = envio.get(url, cookie).map_err(ErroCriar::Transporte)?;
-    let mime = resposta.mime.clone();
-    let html = decodificar_resposta(resposta).map_err(ErroCriar::Transporte)?;
-    Ok(Tela {
-        url: url.to_owned(),
-        html,
-        mime,
-    })
-}
-
-#[allow(clippy::too_many_arguments)] // contexto da sessão e a operação são explícitos.
-fn enviada<V: EnvioDoControle>(
-    envio: &mut V,
-    cookie: &CookieDaSessao,
-    operacao: &OperacaoDeFormulario,
-    instalacao: &Instalacao,
-    tela: &Tela,
-    unidade: &str,
-    campos: &[(&str, &str)],
-    requisicoes: &mut u32,
-    eh_escrita: bool,
-) -> Result<RespostaDoEnvio, ErroCriar> {
-    let codificacao = codificacao_da_tela(&tela.mime).ok_or(ErroCriar::Formulario)?;
-    let servida = TelaServida {
-        url: &tela.url,
-        html: &tela.html,
-        codificacao,
-    };
-    let submissao = derivar_submissao(operacao, instalacao, &servida, Some(unidade), campos)
-        .map_err(ErroCriar::Submissao)?;
-    let resultado = tentar_submissao_via(submissao, cookie, |s, c| {
-        *requisicoes += 1;
-        envio.post(s, c)
-    });
-    // Após iniciar a escrita, até uma falha de transporte tem efeito incerto.
-    resultado.map_err(|falha| match falha {
-        FalhaNaTentativa::RecusaExplicitaDoSei(mensagem) => {
-            ErroCriar::Submissao(ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(mensagem))
-        }
-        FalhaNaTentativa::AposChamarTransporte(_) if eh_escrita => ErroCriar::NaoConfirmado,
-        FalhaNaTentativa::AntesDoTransporte(erro)
-        | FalhaNaTentativa::AposChamarTransporte(erro) => ErroCriar::Submissao(erro),
-    })
 }
 
 /// Compatibilidade dos cenários offline que só verificam o resultado.
@@ -269,6 +218,10 @@ pub(crate) fn criar_com_contagem<V: EnvioDoControle>(
     observado
         .validar_especificacao(pedido.especificacao)
         .map_err(ErroCriar::Cadastro)?;
+    if let Some(obs) = pedido.observacao {
+        crate::processo_criar_cadastro::validar_observacao(&cadastro.html, obs)
+            .map_err(ErroCriar::Cadastro)?;
+    }
     let codificacao = codificacao_da_tela(&cadastro.mime).ok_or(ErroCriar::Formulario)?;
     let servida = TelaServida {
         url: &cadastro.url,
@@ -306,10 +259,30 @@ pub(crate) fn criar_com_contagem<V: EnvioDoControle>(
         requisicoes,
     )
     .map_err(ErroCriar::Interessado)?;
+    let mut assuntos_lupa = vec![(observado.id_assunto.clone(), observado.assunto.clone())];
+    for codigo in pedido.assuntos {
+        *requisicoes += 1;
+        let (id_assunto, rotulo) = crate::propriedades_processo::resolver_assunto(
+            envio,
+            &instalacao,
+            &servida,
+            cookie_valor,
+            codigo,
+        )?;
+        if !assuntos_lupa.iter().any(|(id, _)| id == &id_assunto) {
+            assuntos_lupa.push((id_assunto, rotulo));
+        }
+    }
+    let observacao_normalizada = pedido
+        .observacao
+        .map(crate::propriedades_processo::normalizar_quebras);
     let mut feito = Criacao {
         id_tipo,
         tipo: escolhido.nome,
         assunto: observado.assunto.clone(),
+        assuntos: assuntos_lupa.iter().map(|(_, rot)| rot.clone()).collect(),
+        ids_assuntos: assuntos_lupa.iter().map(|(id, _)| id.clone()).collect(),
+        observacao: observacao_normalizada.clone(),
         nivel: pedido.nivel,
         hipotese_legal: observado.hipotese_legal.clone(),
         unidade,
@@ -319,13 +292,23 @@ pub(crate) fn criar_com_contagem<V: EnvioDoControle>(
         causa_post: None,
         requisicoes: *requisicoes,
     };
-    let lupa = format!("{}±{}", observado.id_assunto, observado.assunto);
+    let lupa = valor_da_lupa(
+        assuntos_lupa
+            .iter()
+            .map(|(id, nome)| (id.as_str(), nome.as_str())),
+    );
     let mut campos = vec![
         ("hdnFlagProcedimentoCadastro", "2"),
         ("hdnAssuntos", lupa.as_str()),
         ("txtDescricao", pedido.especificacao),
         ("rdoNivelAcesso", pedido.nivel.valor_radio()),
     ];
+    let observacao_crlf = observacao_normalizada
+        .as_deref()
+        .map(|texto| texto.replace('\n', "\r\n"));
+    if let Some(ref observacao_post) = observacao_crlf {
+        campos.push(("txaObservacoes", observacao_post.as_str()));
+    }
     if let Some(hipotese) = observado.hipotese_legal.as_deref() {
         campos.push(("selHipoteseLegal", hipotese));
     }
@@ -346,6 +329,7 @@ pub(crate) fn criar_com_contagem<V: EnvioDoControle>(
     campos.extend(
         complementares
             .iter()
+            .filter(|(nome, _)| !(pedido.observacao.is_some() && *nome == "txaObservacoes"))
             .map(|(nome, valor)| (*nome, valor.as_str())),
     );
     // Derive o POST inclusive na prévia, sem executar JS e sem escrita.
