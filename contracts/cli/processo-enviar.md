@@ -2,12 +2,12 @@
 type: CommandContract
 title: Enviar o processo a uma ou mais unidades de destino
 operation: processo.enviar
-command: ies processo enviar NUP --para SIGLA [--para SIGLA ...] [--manter-aberto] [--remover-anotacoes] [--notificar-email] [--retorno-ate DATA|--retorno-dias N [--retorno-dias-uteis]] [--reabrir-ate DATA|--reabrir-dias N [--reabrir-dias-uteis]] [--confirmar]
+command: ies processo enviar NUP [--para SIGLA ...] [--grupo ID ...] [--manter-aberto] [--remover-anotacoes] [--notificar-email] [--retorno-ate DATA|--retorno-dias N [--retorno-dias-uteis]] [--reabrir-ate DATA|--reabrir-dias N [--reabrir-dias-uteis]] [--confirmar]
 effect: write-process-state
 implementation: partial
 ---
 
-# `ies processo enviar NUP --para SIGLA [--manter-aberto] [--remover-anotacoes] [--notificar-email] [--retorno-ate DATA|--retorno-dias N [--retorno-dias-uteis]] [--reabrir-ate DATA|--reabrir-dias N [--reabrir-dias-uteis]] [--confirmar]` (Refs #173, #333)
+# `ies processo enviar NUP [--para SIGLA ...] [--grupo ID ...] [--manter-aberto] [--remover-anotacoes] [--notificar-email] [--retorno-ate DATA|--retorno-dias N [--retorno-dias-uteis]] [--reabrir-ate DATA|--reabrir-dias N [--reabrir-dias-uteis]] [--confirmar]` (Refs #173, #333)
 
 Envia (tramita) o processo da **unidade da sessão** a **uma ou mais** unidades de
 destino, uma vez e por pedido explícito, pelo link "Enviar Processo" que a
@@ -34,14 +34,14 @@ da tela declara.
   Resolver todos os destinos antes de qualquer escrita; deduplicar por ID.
   Para dois ou mais destinos distintos, a saída usa `destinos` (lista);
   para um único destino, mantém `destino` (objeto) e o formato legado.
-- `--grupo ID` (#875): ID lexical oferecido pelo catálogo da mesma sessão e
+- `--grupo ID` (#875): uma ou mais ocorrências de ID lexical publicado pelo catálogo da mesma sessão e
   unidade. Reusa detalhe anunciado em qualquer página observada; o GET fresco
   confirma ID, sigla e action. Sem oferta ou com detalhe incompatível, consulta
-  o catálogo atual sem paginação; 403, 5xx e login são terminais. Nunca infere ID não observado. Aceita grupo
-  sozinho ou união com `--para`. Exige membros não vazios em `SIGLA - Nome`,
+  o catálogo atual sem paginação; 403, 5xx e login são terminais. Nunca infere ID não observado. Aceita um ou mais grupos
+  sozinhos ou união com `--para`. Exige membros não vazios em `SIGLA - Nome`,
   resolve-os antes dos destinos e confirma cada ID/sigla no autocomplete,
   preservando zeros e deduplicação. A confirmação relê a composição. A unidade
-  do grupo deve ser a do processo; JSON acrescenta `grupo_id`. A releitura
+  dos grupos deve ser a do processo; JSON acrescenta `grupo_id` (1 grupo) ou `grupo_ids` (>1). A releitura
   preserva unidades preexistentes. Validado ao vivo em 05/12/2026.
 - `--manter-aberto`: marca "Manter processo aberto na unidade atual"
   (`chkSinManterAberto=on`). Sem ele, a caixa vai como servida (desmarcada).

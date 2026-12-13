@@ -216,9 +216,9 @@ pub(crate) enum ProcessoAcao {
         /// Sigla de destino, como o SEI a oferece (repetível)
         #[arg(long, required_unless_present = "grupo", value_parser = crate::processo_enviar_cli::sigla_de_destino)]
         para: Vec<String>,
-        /// ID publicado do grupo de envio
+        /// ID publicado do grupo de envio (repetível)
         #[arg(long, value_name = "ID", value_parser = crate::processo_enviar_cli::id_de_grupo)]
-        grupo: Option<String>,
+        grupo: Vec<String>,
         /// Marca "Manter processo aberto na unidade atual"
         #[arg(long)]
         manter_aberto: bool,
