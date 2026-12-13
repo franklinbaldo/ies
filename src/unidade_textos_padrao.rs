@@ -406,6 +406,7 @@ fn catalogo_completo_via<V: crate::visao_do_controle::EnvioDoControle>(
     completar_da_tela(tela, unidade_id, unidade, cookie, colheita, envio)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn lista_alcance_via<V: crate::visao_do_controle::EnvioDoControle>(
     url_controle: &str,
     origem: &str,

@@ -11,6 +11,9 @@ use crate::formulario_web::{
     OperacaoDeFormulario, ResultadoDoEnvio, valor_da_lupa,
 };
 
+#[path = "pen3.rs"]
+mod pen3;
+
 const FORMULARIO: &str = "frmProcedimentoCadastro";
 
 type Tag<'p> = crate::tela_html::Elemento<'p>;
@@ -51,6 +54,12 @@ pub(crate) fn ler_propriedades(
     let nivel_de_acesso = nivel_de_acesso(&campos)?;
     let (id_hipotese_legal, hipotese_legal) = marcada(campos.unico("selHipoteseLegal")?)?
         .map_or((None, None), |(id, texto)| (Some(id), Some(texto)));
+    let (id_prioridade, prioridade) = match campos.opcional("selTipoPrioridade")? {
+        Some(select) => {
+            marcada(select)?.map_or((None, None), |(id, texto)| (Some(id), Some(texto)))
+        }
+        None => (None, None),
+    };
     Ok(PropriedadesLidas {
         id_tipo,
         tipo,
@@ -61,6 +70,8 @@ pub(crate) fn ler_propriedades(
         nivel_de_acesso,
         id_hipotese_legal,
         hipotese_legal,
+        id_prioridade,
+        prioridade,
         data_de_geracao: data_de_geracao(&campos)?,
         fonte,
     })
@@ -331,47 +342,7 @@ pub(crate) fn normalizar_quebras(texto: &str) -> String {
     texto.replace("\r\n", "\n").replace('\r', "\n")
 }
 
-/// Controles do formulário PEN3 observados no POST cadastral de assunto.
-pub(super) fn ajustar_assunto_pen3(
-    html: &crate::tela_html::HtmlServido,
-    id_inclusao: Option<&str>,
-    pares: &mut Vec<(&'static str, String)>,
-) -> Result<(), ErroPropriedades> {
-    let dom = crate::tela_html::arvore(html);
-    let formulario = dom
-        .com_id(FORMULARIO)
-        .next()
-        .ok_or(ErroPropriedades::FormularioDasPropriedadesAusente)?;
-    let campos = &Campos { formulario };
-    let prioridade = campos.unico("selTipoPrioridade")?;
-    let assunto = campos.unico("hdnIdAssunto")?;
-    for nome in ["hdnContatoObject", "hdnAssuntoIdentificador"] {
-        let _ = campos.unico(nome)?;
-    }
-    if prioridade.nome() != "select"
-        || assunto.atributo("type") != Some("hidden")
-        || !valor(assunto).is_empty()
-        || valor(campos.unico("hdnInfraTipoPagina")?) != "2"
-        || valor(campos.unico("hdnStaNivelAcessoGlobal")?) != "0"
-        || pares.iter().any(|(nome, _)| *nome == "selAssuntos")
-    {
-        return Err(ErroPropriedades::CadastroDeAssuntoPen3Divergente);
-    }
-    pares_select(campos, "selTipoPrioridade", pares)?;
-    for nome in ["selTipoPrioridade", "selGrauSigilo", "selHipoteseLegal"] {
-        if !pares
-            .iter()
-            .any(|(chave, valor)| *chave == nome && valor == "null")
-        {
-            return Err(ErroPropriedades::CadastroDeAssuntoPen3Divergente);
-        }
-    }
-    if let Some(id) = id_inclusao {
-        pares.push(("hdnIdAssunto", id.to_owned()));
-        pares.push(("selAssuntos", id.to_owned()));
-    }
-    Ok(())
-}
+pub(super) use pen3::ajustar_assunto_pen3;
 
 pub(super) struct EdicaoDePares<'a> {
     pub(super) especificacao: &'a str,
@@ -381,10 +352,9 @@ pub(super) struct EdicaoDePares<'a> {
     pub(super) incluir_assuntos: &'a [(String, String)],
     pub(super) retirar_assuntos: &'a [String],
     pub(super) nivel: Option<(&'a str, Option<&'a str>, bool)>,
+    pub(super) prioridade: Option<Option<&'a str>>,
 }
 
-/// Reusar o leitor local de campos, opções e observações, e o serializador
-/// `valor_da_lupa` existente. A ordem final cabe a `derivar_submissao`.
 pub(super) fn pares_de_alteracao(
     html: &crate::tela_html::HtmlServido,
     especificacao: &str,
@@ -414,6 +384,7 @@ pub(super) fn pares_de_alteracao(
             incluir_assuntos: &inc_ass,
             retirar_assuntos: &ret_ass,
             nivel: None,
+            prioridade: None,
         },
     )
 }
@@ -458,12 +429,17 @@ pub(super) fn pares_de_alteracao_composta(
     }
     for nome in [
         "selTipoProcedimento",
+        "selTipoPrioridade",
         "selAssuntos",
         "selInteressadosProcedimento",
         "selGrauSigilo",
         "selHipoteseLegal",
     ] {
         pares_select(campos, nome, &mut pares)?;
+    }
+    if let Some(prio) = edicao.prioridade {
+        pares.retain(|(n, _)| *n != "selTipoPrioridade");
+        pares.push(("selTipoPrioridade", prio.unwrap_or("null").to_owned()));
     }
     if !edicao.retirar_interessados.is_empty() {
         pares.retain(|(nome, valor)| {

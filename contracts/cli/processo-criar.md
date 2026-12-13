@@ -3,7 +3,7 @@ type: CommandContract
 title: Iniciar processo pelo cadastro Web do SEI
 operation: processo.criar
 status: proposed
-command: ies processo criar --tipo TIPO --especificacao TEXTO [--interessado TEXTO ...] [--assunto CODIGO ...] [--observacao TEXTO] [--nivel NIVEL] [--hipotese-legal ID#NOME] [--confirmar]
+command: ies processo criar --tipo TIPO --especificacao TEXTO [--interessado TEXTO ...] [--assunto CODIGO ...] [--observacao TEXTO] [--nivel NIVEL] [--hipotese-legal ID#NOME] [--prioridade VALOR] [--confirmar]
 effect: write-process-state
 implementation: partial
 ---
@@ -14,7 +14,7 @@ implementation: partial
 ies processo criar --tipo TIPO --especificacao TEXTO
   [--interessado TEXTO ...] [--assunto CODIGO ...]
   [--observacao TEXTO] [--nivel publico|restrito]
-  [--hipotese-legal ID#NOME] [--confirmar]
+  [--hipotese-legal ID#NOME] [--prioridade VALOR] [--confirmar]
 ```
 
 A unidade é a unidade ativa da sessão, sujeita a `--unidade`
@@ -74,6 +74,10 @@ Uma única submissão do cadastro publicado; sem retry nem
 redirect automático. A resposta esperada é um 302 para
 a árvore com `id_procedimento`, cuja identidade deve ser
 confirmada em leituras novas de tela e árvore, associada a um NUP não vazio. Uma terceira leitura, das propriedades oferecidas pela barra do processo, deve demonstrar tipo, especificação e nível de acesso iguais aos solicitados. Resposta 302 e NUP sem essas propriedades não permitem publicar `confirmado: true` (saída 1; sem retry).
+Quando `--prioridade VALOR` for informado, o IES exige `selTipoPrioridade` habilitado
+e uma única `<option>` ativa correspondente por `ID#NOME`, `value` exato ou nome normalizado
+(sem maiúsculas/minúsculas), envia o `value` escolhido e confere `id_prioridade` na
+releitura independente (publicando `"prioridade"` na saída JSON quando definida).
 A resposta sozinha nunca prova a criação. No `Location`, aceitar
 **uma única** ocorrência da ação `procedimento_trabalhar` e **um único**
 `id_procedimento` numérico; quaisquer repetições, mesmo com um

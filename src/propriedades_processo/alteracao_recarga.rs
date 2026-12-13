@@ -85,6 +85,8 @@ pub(super) fn recarregado_compativel(
         && recarregado.nivel_de_acesso == esperado.nivel_de_acesso
         && recarregado.id_hipotese_legal == esperado.id_hipotese_legal
         && recarregado.hipotese_legal == esperado.hipotese_legal
+        && recarregado.id_prioridade == esperado.id_prioridade
+        && recarregado.prioridade == esperado.prioridade
         && recarregado.data_de_geracao == esperado.data_de_geracao
         && recarregado.fonte == esperado.fonte
 }

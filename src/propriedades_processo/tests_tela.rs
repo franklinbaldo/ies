@@ -55,6 +55,8 @@ fn le_os_campos_da_forma_observada() {
             nivel_de_acesso: NivelDeAcesso::Publico,
             id_hipotese_legal: None,
             hipotese_legal: None,
+            id_prioridade: None,
+            prioridade: None,
             data_de_geracao: "01/02/2026".into(),
             fonte: FonteDasPropriedades::Alterar,
         }

@@ -72,6 +72,7 @@ pub(super) fn reler_catalogo_completo<V: crate::visao_do_controle::EnvioDoContro
     completar_catalogo(catalogo, cookie, envio)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn abrir_catalogo_alcance<V: crate::visao_do_controle::EnvioDoControle>(
     url_controle: &str,
     origem: &str,

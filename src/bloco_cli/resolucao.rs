@@ -136,16 +136,15 @@ pub(super) fn ler_bloco_por_numero_tipos_alcance<V: EnvioDoControle>(
             lida.tipo == tipo && lida.unidade == unidade && lida.aberta.tela.url == url_lista
         });
         if let Some(anterior) = anterior {
-            if !anterior.procurado_outras_paginas {
-                observar(
-                    &mut abertura,
-                    &mut identidade,
-                    &anterior.aberta,
-                    tipo,
-                    numero,
-                    &unidade,
-                )?;
-            }
+            observar(
+                &mut abertura,
+                &mut identidade,
+                &anterior.aberta,
+                tipo,
+                numero,
+                &unidade,
+                !anterior.procurado_outras_paginas,
+            )?;
         } else {
             let aberta = abertura.publicada(&controle.instalacao, &url_lista, tipo, &unidade)?;
             observar(
@@ -155,6 +154,7 @@ pub(super) fn ler_bloco_por_numero_tipos_alcance<V: EnvioDoControle>(
                 tipo,
                 numero,
                 &unidade,
+                true,
             )?;
         }
     }
@@ -207,7 +207,15 @@ fn resolver_no_indice<V: EnvioDoControle>(
         let Some((_, aberta)) = abertura.guardada(tipo, Some(&unidade))? else {
             return Ok(None);
         };
-        observar(abertura, &mut identidade, &aberta, tipo, numero, &unidade)?;
+        observar(
+            abertura,
+            &mut identidade,
+            &aberta,
+            tipo,
+            numero,
+            &unidade,
+            true,
+        )?;
         listas_lidas.push(ListaLida {
             tipo,
             unidade: unidade.clone(),
@@ -226,6 +234,7 @@ fn observar<V: EnvioDoControle>(
     tipo: TipoBloco,
     numero: &str,
     unidade: &str,
+    procurar_outras: bool,
 ) -> Result<(), FalhaLeitura> {
     let lista = &aberta.lista;
     let tela = &aberta.tela;
@@ -254,6 +263,9 @@ fn observar<V: EnvioDoControle>(
             estado: item.estado,
             instalacao: tela.instalacao.clone(),
         });
+        return Ok(());
+    }
+    if !procurar_outras {
         return Ok(());
     }
     let localizado = super::paginacao::procurar_bloco_outras_paginas(
