@@ -69,10 +69,19 @@ pub(crate) fn interpretar_resposta(
     let tamanho_bytes = tamanho
         .parse::<u64>()
         .map_err(FalhaUpload::TamanhoDoReciboIlegivel)?;
+    let e_pdf = std::path::Path::new(nome_esperado)
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
+    let tipo_valido = if e_pdf {
+        tipo.eq_ignore_ascii_case("application/pdf")
+    } else {
+        !tipo.is_empty() && !tipo.contains(['\r', '\n', '#']) && tipo.contains('/')
+    };
     if !fim.is_empty()
         || nome_upload.is_empty()
         || nome.is_empty()
-        || !tipo.eq_ignore_ascii_case("application/pdf")
+        || !tipo_valido
         || data_hora.is_empty()
         || tamanho_bytes == 0
         || tamanho_bytes != tamanho_esperado

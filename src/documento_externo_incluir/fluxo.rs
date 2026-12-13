@@ -2,12 +2,13 @@
 //! A única escrita de documento segue desabilitada até upload + cadastro + releitura.
 use super::FalhaPdf;
 use super::cadastro::FalhaCadastroExterno;
+use super::cadastro_envio::{FormatoExterno, OpcoesCadastro};
 use super::confirmacao::FalhaConfirmacao;
 use super::escolha::ErroEscolhaExterna;
 use super::fluxo_confirmar::CampoExigidoDoCadastro;
 use super::{
     PdfLocal,
-    cadastro::{CadastroExterno, observar_cadastro},
+    cadastro::{CadastroExterno, observar_cadastro_arquivo},
     confirmacao::FotoProcesso,
     escolha::{EscolhaExterna, escolher_externo, identificar_tipo},
 };
@@ -83,6 +84,9 @@ pub(crate) struct PreviaExterna {
     pub(crate) id_tipo: String,
     pub(crate) limite_pdf_bytes: u64,
     pub(crate) campos_oferecidos: Vec<String>,
+    pub(crate) tipos_conferencia: Vec<(String, String)>,
+    pub(crate) formato: FormatoExterno,
+    pub(crate) tipo_conferencia: Option<String>,
     pub(crate) nivel: crate::dominio::NivelDeCriacao,
     pub(crate) hipotese_legal: Option<String>,
 }
@@ -135,6 +139,9 @@ pub(crate) enum ErroIncluirExterno {
         #[source] crate::consulta_do_controlador::ErroConsultaDoControlador,
     ),
     CampoDoCadastroNaoOferecido(CampoExigidoDoCadastro),
+    DigitalizadoExigeConferencia,
+    ConferenciaExigeFormatoDigitalizado,
+    TipoConferenciaNaoOferecido,
     NivelRestritoNaoOferecido,
     HipoteseExigeNivelRestrito,
     NivelRestritoSemHipotese,
@@ -159,8 +166,23 @@ pub(crate) fn conferir_destino(
     .map_err(ErroIncluirExterno::DestinoDoExternoRecusado)
 }
 
-/// Lê a árvore, escolhe Externo, recarrega o tipo e confere o cadastro do PDF.
+pub(crate) fn validar_opcoes_externas(
+    opcoes: OpcoesCadastro<'_>,
+) -> Result<(), ErroIncluirExterno> {
+    match (opcoes.formato, opcoes.tipo_conferencia) {
+        (FormatoExterno::Digitalizado, None) => {
+            Err(ErroIncluirExterno::DigitalizadoExigeConferencia)
+        }
+        (FormatoExterno::NatoDigital, Some(_)) => {
+            Err(ErroIncluirExterno::ConferenciaExigeFormatoDigitalizado)
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Lê a árvore, escolhe Externo, recarrega o tipo e confere o cadastro do arquivo.
 /// Em nenhuma condição envia upload ou cadastro definitivo.
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn executar_previa<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
@@ -172,13 +194,39 @@ pub(crate) fn executar_previa<V: EnvioDoProcesso>(
     indice: &IndiceLocal,
     envio: &mut V,
 ) -> Result<PreviaExterna, ErroIncluirExterno> {
-    preparar_previa(
+    executar_previa_com_opcoes(
         sessao,
         nup,
         unidade_pedida,
         tipo,
         pdf,
         acesso,
+        OpcoesCadastro::default(),
+        indice,
+        envio,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn executar_previa_com_opcoes<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    nup: &NumeroProcesso,
+    unidade_pedida: Option<&str>,
+    tipo: &str,
+    pdf: &PdfLocal,
+    acesso: NivelAcessoExterno<'_>,
+    opcoes: OpcoesCadastro<'_>,
+    indice: &IndiceLocal,
+    envio: &mut V,
+) -> Result<PreviaExterna, ErroIncluirExterno> {
+    preparar_previa_com_opcoes(
+        sessao,
+        nup,
+        unidade_pedida,
+        tipo,
+        pdf,
+        acesso,
+        opcoes,
         indice,
         envio,
     )
@@ -235,6 +283,7 @@ fn recarregar_tipo<V: EnvioDoProcesso>(
     Ok(recarregado)
 }
 
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn preparar_previa<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,
@@ -246,6 +295,32 @@ pub(crate) fn preparar_previa<V: EnvioDoProcesso>(
     indice: &IndiceLocal,
     envio: &mut V,
 ) -> Result<CadastroPreparado, ErroIncluirExterno> {
+    preparar_previa_com_opcoes(
+        sessao,
+        nup,
+        unidade_pedida,
+        tipo,
+        pdf,
+        acesso,
+        OpcoesCadastro::default(),
+        indice,
+        envio,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn preparar_previa_com_opcoes<V: EnvioDoProcesso>(
+    sessao: &SessaoDoProcesso<'_>,
+    nup: &NumeroProcesso,
+    unidade_pedida: Option<&str>,
+    tipo: &str,
+    pdf: &PdfLocal,
+    acesso: NivelAcessoExterno<'_>,
+    opcoes: OpcoesCadastro<'_>,
+    indice: &IndiceLocal,
+    envio: &mut V,
+) -> Result<CadastroPreparado, ErroIncluirExterno> {
+    validar_opcoes_externas(opcoes)?;
     if acesso.hipotese_legal.is_some() && acesso.nivel != crate::dominio::NivelDeCriacao::Restrito {
         return Err(ErroIncluirExterno::HipoteseExigeNivelRestrito);
     }
@@ -314,11 +389,27 @@ pub(crate) fn preparar_previa<V: EnvioDoProcesso>(
     };
     let recarregado =
         recarregar_tipo(&instalacao, sessao, &mut rede, &servida, &unidade, &id_tipo)?;
-    let observado = observar_cadastro(&recarregado, tipo, pdf.tamanho_bytes)
-        .map_err(ErroIncluirExterno::CadastroNaoConferido)?;
+    let observado =
+        observar_cadastro_arquivo(&recarregado, tipo, &pdf.extensao(), pdf.tamanho_bytes)
+            .map_err(ErroIncluirExterno::CadastroNaoConferido)?;
     if observado.id_tipo != id_tipo {
         return Err(ErroIncluirExterno::TipoNaoRecarregado);
     }
+    let tipo_conferencia = if opcoes.formato == FormatoExterno::Digitalizado {
+        let pedido = opcoes
+            .tipo_conferencia
+            .ok_or(ErroIncluirExterno::DigitalizadoExigeConferencia)?;
+        let id_conf = observado
+            .resolver_conferencia(pedido)
+            .ok_or(ErroIncluirExterno::TipoConferenciaNaoOferecido)?;
+        observado
+            .tipos_conferencia
+            .iter()
+            .find(|(valor, _)| valor == id_conf)
+            .map(|(_, rotulo)| rotulo.clone())
+    } else {
+        None
+    };
     let id_hipotese_legal = if acesso.nivel == crate::dominio::NivelDeCriacao::Restrito {
         conferir_restrito_oferecido(&recarregado)?;
         let tela_recarregada = TelaServida {
@@ -344,6 +435,9 @@ pub(crate) fn preparar_previa<V: EnvioDoProcesso>(
         id_tipo: observado.id_tipo.clone(),
         limite_pdf_bytes: observado.limite_pdf_bytes,
         campos_oferecidos: observado.campos_oferecidos.clone(),
+        tipos_conferencia: observado.tipos_conferencia.clone(),
+        formato: opcoes.formato,
+        tipo_conferencia,
         nivel: acesso.nivel,
         hipotese_legal: id_hipotese_legal.clone(),
     };

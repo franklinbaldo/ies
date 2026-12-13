@@ -40,10 +40,27 @@ impl MultipartPdf {
 
 /// Usa a codificação da tela servida, não uma codificação escolhida pelo cliente.
 /// Recebe apenas um nome já inspecionado e um boundary gerado pela operação.
+#[cfg(test)]
 pub(crate) fn preparar_pdf(
     nome: &str,
     tamanho_bytes: u64,
     fronteira: &str,
+    codificacao: CodificacaoDaTela,
+) -> Result<MultipartPdf, FalhaMultipart> {
+    preparar_arquivo(
+        nome,
+        tamanho_bytes,
+        fronteira,
+        "application/pdf",
+        codificacao,
+    )
+}
+
+pub(crate) fn preparar_arquivo(
+    nome: &str,
+    tamanho_bytes: u64,
+    fronteira: &str,
+    mime: &str,
     codificacao: CodificacaoDaTela,
 ) -> Result<MultipartPdf, FalhaMultipart> {
     if fronteira.is_empty()
@@ -51,6 +68,9 @@ pub(crate) fn preparar_pdf(
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-')
     {
+        return Err(FalhaMultipart::FronteiraInvalida);
+    }
+    if mime.is_empty() || mime.contains(['\r', '\n']) {
         return Err(FalhaMultipart::FronteiraInvalida);
     }
     let mut nome_codificado = Vec::with_capacity(nome.len());
@@ -84,7 +104,7 @@ pub(crate) fn preparar_pdf(
     )
     .into_bytes();
     cabecalho.extend_from_slice(&nome_codificado);
-    cabecalho.extend_from_slice(b"\"\r\nContent-Type: application/pdf\r\n\r\n");
+    cabecalho.extend_from_slice(format!("\"\r\nContent-Type: {mime}\r\n\r\n").as_bytes());
     let rodape = format!("\r\n--{fronteira}--\r\n").into_bytes();
     let tamanho_total = u64::try_from(cabecalho.len())
         .ok()

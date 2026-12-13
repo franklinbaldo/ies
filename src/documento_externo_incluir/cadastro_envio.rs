@@ -18,6 +18,10 @@ const CADASTRAR_EXTERNO: OperacaoDeFormulario = OperacaoDeFormulario {
     campos_usuario: &[
         "txtDataElaboracao",
         "rdoFormato",
+        "selTipoConferencia",
+        "txtNumero",
+        "txtNomeArvore",
+        "txaObservacoes",
         "rdoNivelAcesso",
         "selHipoteseLegal",
     ],
@@ -28,14 +32,34 @@ const CADASTRAR_EXTERNO: OperacaoDeFormulario = OperacaoDeFormulario {
     },
 };
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, clap::ValueEnum, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum FormatoExterno {
+    #[default]
+    NatoDigital,
+    Digitalizado,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct OpcoesCadastro<'a> {
+    pub(crate) formato: FormatoExterno,
+    pub(crate) tipo_conferencia: Option<&'a str>,
+    pub(crate) data: Option<crate::unidade_retornos::DataCivil>,
+    pub(crate) numero: Option<&'a str>,
+    pub(crate) nome_arvore: Option<&'a str>,
+    pub(crate) observacao: Option<&'a str>,
+}
+
 #[derive(Debug, thiserror::Error)]
 #[error("{self:?}")]
 pub(crate) enum FalhaCadastroEnvio {
     ReciboSemData,
+    TipoConferenciaNaoOferecido,
     Anexo(#[source] FalhaAnexo),
     Formulario(#[source] ErroSubmissaoFormulario),
 }
 
+#[cfg(test)]
 pub(crate) fn preparar_cadastro_definitivo(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
@@ -43,6 +67,26 @@ pub(crate) fn preparar_cadastro_definitivo(
     cadastro: &CadastroExterno,
     recibo: &ReciboUpload,
     id_hipotese: Option<&str>,
+) -> Result<SubmissaoDerivada, FalhaCadastroEnvio> {
+    preparar_cadastro_definitivo_com_opcoes(
+        instalacao,
+        tela,
+        unidade,
+        cadastro,
+        recibo,
+        id_hipotese,
+        OpcoesCadastro::default(),
+    )
+}
+
+pub(crate) fn preparar_cadastro_definitivo_com_opcoes(
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    unidade: &str,
+    cadastro: &CadastroExterno,
+    recibo: &ReciboUpload,
+    id_hipotese: Option<&str>,
+    opcoes: OpcoesCadastro<'_>,
 ) -> Result<SubmissaoDerivada, FalhaCadastroEnvio> {
     // Na UnB, o dia que o cadastro exige vem do recibo do servidor,
     // não do relógio do cliente (que pode estar em outro fuso).
@@ -63,25 +107,72 @@ pub(crate) fn preparar_cadastro_definitivo(
     {
         return Err(FalhaCadastroEnvio::ReciboSemData);
     }
+    let data_doc = opcoes
+        .data
+        .map_or_else(|| dia.to_owned(), |d| d.to_string());
+    let id_conferencia = resolver_id_conferencia(cadastro, opcoes)?;
     let linha = cadastro
         .plano
         .linha_do_anexo(recibo)
         .map_err(FalhaCadastroEnvio::Anexo)?;
-    derivar_cadastro(instalacao, tela, unidade, &linha, dia, id_hipotese)
-        .map_err(FalhaCadastroEnvio::Formulario)
+    derivar_cadastro(
+        instalacao,
+        tela,
+        unidade,
+        &linha,
+        &data_doc,
+        id_hipotese,
+        id_conferencia,
+        opcoes,
+    )
+    .map_err(FalhaCadastroEnvio::Formulario)
+}
+
+fn resolver_id_conferencia<'a>(
+    cadastro: &'a CadastroExterno,
+    opcoes: OpcoesCadastro<'_>,
+) -> Result<Option<&'a str>, FalhaCadastroEnvio> {
+    match opcoes.formato {
+        FormatoExterno::NatoDigital => Ok(None),
+        FormatoExterno::Digitalizado => {
+            let pedido = opcoes
+                .tipo_conferencia
+                .ok_or(FalhaCadastroEnvio::TipoConferenciaNaoOferecido)?;
+            cadastro
+                .resolver_conferencia(pedido)
+                .map(Some)
+                .ok_or(FalhaCadastroEnvio::TipoConferenciaNaoOferecido)
+        }
+    }
 }
 
 /// Confere a tela sem inventar um recibo; valores dependentes do upload
 /// serão derivados novamente do recibo real. Nada é transmitido.
-pub(crate) fn prevalidar_cadastro(
+pub(crate) fn prevalidar_cadastro_com_opcoes(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
     unidade: &str,
+    cadastro: &CadastroExterno,
     id_hipotese: Option<&str>,
-) -> Result<(), ErroSubmissaoFormulario> {
-    derivar_cadastro(instalacao, tela, unidade, "", "", id_hipotese).map(|_| ())
+    opcoes: OpcoesCadastro<'_>,
+) -> Result<(), FalhaCadastroEnvio> {
+    let id_conferencia = resolver_id_conferencia(cadastro, opcoes)?;
+    let data_previa = opcoes.data.map_or_else(String::new, |d| d.to_string());
+    derivar_cadastro(
+        instalacao,
+        tela,
+        unidade,
+        "",
+        &data_previa,
+        id_hipotese,
+        id_conferencia,
+        opcoes,
+    )
+    .map(|_| ())
+    .map_err(FalhaCadastroEnvio::Formulario)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn derivar_cadastro(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
@@ -89,13 +180,33 @@ fn derivar_cadastro(
     linha: &str,
     dia: &str,
     id_hipotese: Option<&str>,
+    id_conferencia: Option<&str>,
+    opcoes: OpcoesCadastro<'_>,
 ) -> Result<SubmissaoDerivada, ErroSubmissaoFormulario> {
     let mut campos = vec![
         ("hdnFlagDocumentoCadastro", "2"),
         ("hdnAnexos", linha),
         ("txtDataElaboracao", dia),
-        ("rdoFormato", "N"),
+        (
+            "rdoFormato",
+            match opcoes.formato {
+                FormatoExterno::NatoDigital => "N",
+                FormatoExterno::Digitalizado => "D",
+            },
+        ),
     ];
+    if let Some(conferencia) = id_conferencia {
+        campos.push(("selTipoConferencia", conferencia));
+    }
+    if let Some(numero) = opcoes.numero {
+        campos.push(("txtNumero", numero));
+    }
+    if let Some(nome_arvore) = opcoes.nome_arvore {
+        campos.push(("txtNomeArvore", nome_arvore));
+    }
+    if let Some(observacao) = opcoes.observacao {
+        campos.push(("txaObservacoes", observacao));
+    }
     if let Some(hipotese) = id_hipotese {
         campos.push(("rdoNivelAcesso", "1"));
         campos.push(("selHipoteseLegal", hipotese));

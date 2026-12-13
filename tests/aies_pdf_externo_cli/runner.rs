@@ -219,9 +219,10 @@ pub(super) fn executar_bancada(
             if metodo == "POST" && acao == "documento_receber" && status == "200" {
                 previas += 1;
                 let troca = match falha_previa {
-                    Some(FalhaPrevia::LimiteMenor(n)) if n == previas => {
-                        Some(("tamanho : 10", "tamanho : 01"))
-                    }
+                    Some(FalhaPrevia::LimiteMenor(n)) if n == previas => Some((
+                        "nome : \"pdf\", tamanho : 10",
+                        "nome : \"pdf\", tamanho : 01",
+                    )),
                     Some(FalhaPrevia::SemAnexos(n)) if n == previas => {
                         Some(("name='hdnAnexos'", "name='hdnAusent'"))
                     }

@@ -17,10 +17,12 @@ pub(crate) enum FalhaCadastroExterno {
     LinhaDoLimiteIlegivel,
     LimiteDoPdfEstourou,
     LimitePdfRepetido,
+    LimiteExtensaoRepetido,
     TipoNaoOferecido,
     TipoAmbiguo,
     TipoNaoRecarregado,
     PdfNaoOferecido,
+    ExtensaoNaoOferecida(String),
     PdfAcimaDoLimite,
     /// O tamanho máximo declarado no script não é um número.
     TamanhoDeclaradoIlegivel(#[source] std::num::ParseIntError),
@@ -32,6 +34,33 @@ pub(crate) struct CadastroExterno {
     pub(crate) limite_pdf_bytes: u64,
     pub(crate) plano: PlanoAnexo,
     pub(crate) campos_oferecidos: Vec<String>,
+    pub(crate) tipos_conferencia: Vec<(String, String)>,
+}
+
+impl CadastroExterno {
+    pub(crate) fn resolver_conferencia(&self, pedido: &str) -> Option<&str> {
+        let pedido = pedido.trim();
+        if pedido.is_empty() {
+            return None;
+        }
+        let normalizado = pedido
+            .to_lowercase()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        self.tipos_conferencia
+            .iter()
+            .find(|(valor, rotulo)| {
+                valor == pedido
+                    || rotulo
+                        .to_lowercase()
+                        .split_whitespace()
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                        == normalizado
+            })
+            .map(|(valor, _)| valor.as_str())
+    }
 }
 
 /// O `value` de `hdnIdSerie`: o tipo que a tela recarregou. A forma dos
@@ -70,9 +99,12 @@ fn limite_da_linha(linha: &str) -> Result<(&str, u64), FalhaCadastroExterno> {
     Ok((nome, tamanho))
 }
 
-/// Lê a declaração literal da extensão PDF no script do upload da tela.
+/// Lê a declaração literal da extensão no script do upload da tela.
 /// Nenhum código JavaScript é executado.
-fn limite_pdf(dom: &crate::tela_html::Documento) -> Result<u64, FalhaCadastroExterno> {
+fn limite_da_extensao(
+    dom: &crate::tela_html::Documento,
+    extensao_pedida: &str,
+) -> Result<u64, FalhaCadastroExterno> {
     let mut limites = Vec::new();
     for tag in dom.elementos("script") {
         if tag.presente("src") {
@@ -85,7 +117,7 @@ fn limite_pdf(dom: &crate::tela_html::Documento) -> Result<u64, FalhaCadastroExt
             .filter(|linha| linha.starts_with("arrExt[") && linha.contains("= {"))
         {
             let (extensao, tamanho_mb) = limite_da_linha(linha)?;
-            if extensao == "pdf" {
+            if extensao.eq_ignore_ascii_case(extensao_pedida) {
                 limites.push(
                     tamanho_mb
                         .checked_mul(1024 * 1024)
@@ -96,9 +128,41 @@ fn limite_pdf(dom: &crate::tela_html::Documento) -> Result<u64, FalhaCadastroExt
     }
     match limites.as_slice() {
         [unico] => Ok(*unico),
-        [] => Err(FalhaCadastroExterno::PdfNaoOferecido),
-        _ => Err(FalhaCadastroExterno::LimitePdfRepetido),
+        [] if extensao_pedida.eq_ignore_ascii_case("pdf") => {
+            Err(FalhaCadastroExterno::PdfNaoOferecido)
+        }
+        [] => Err(FalhaCadastroExterno::ExtensaoNaoOferecida(
+            extensao_pedida.to_owned(),
+        )),
+        _ if extensao_pedida.eq_ignore_ascii_case("pdf") => {
+            Err(FalhaCadastroExterno::LimitePdfRepetido)
+        }
+        _ => Err(FalhaCadastroExterno::LimiteExtensaoRepetido),
     }
+}
+
+fn conferencias_oferecidas(dom: &crate::tela_html::Documento) -> Vec<(String, String)> {
+    let Some(select) = dom
+        .com_id("selTipoConferencia")
+        .find(|tag| !tag.presente("disabled"))
+    else {
+        return Vec::new();
+    };
+    let mut opcoes = Vec::new();
+    for tag in select.descendentes() {
+        if !tag.nome().eq_ignore_ascii_case("option") || tag.presente("disabled") {
+            continue;
+        }
+        let Some(valor) = tag.atributo("value").map(str::trim) else {
+            continue;
+        };
+        if valor.is_empty() || valor == "null" {
+            continue;
+        }
+        let rotulo = tag.texto().split_whitespace().collect::<Vec<_>>().join(" ");
+        opcoes.push((valor.to_owned(), rotulo));
+    }
+    opcoes
 }
 
 /// Controles de usuário realmente publicados dentro do cadastro ativo,
@@ -131,10 +195,20 @@ fn campos_oferecidos(formulario: crate::tela_html::Elemento<'_>) -> Vec<String> 
 
 /// Inspeciona o cadastro servido depois da escolha do tipo (sem escrita).
 /// A saída mantém o destino de upload somente em memória.
+#[cfg(test)]
 pub(crate) fn observar_cadastro(
     html: &crate::tela_html::HtmlServido,
     tipo: &str,
     tamanho_pdf: u64,
+) -> Result<CadastroExterno, FalhaCadastroExterno> {
+    observar_cadastro_arquivo(html, tipo, "pdf", tamanho_pdf)
+}
+
+pub(crate) fn observar_cadastro_arquivo(
+    html: &crate::tela_html::HtmlServido,
+    tipo: &str,
+    extensao: &str,
+    tamanho_arquivo: u64,
 ) -> Result<CadastroExterno, FalhaCadastroExterno> {
     let dom = crate::tela_html::arvore(html);
     let forms = dom.com_id("frmDocumentoCadastro").collect::<Vec<_>>();
@@ -173,17 +247,19 @@ pub(crate) fn observar_cadastro(
     if tipo_recarregado(&dom)? != *id_tipo || !selecionado {
         return Err(FalhaCadastroExterno::TipoNaoRecarregado);
     }
-    let limite_pdf_bytes = limite_pdf(&dom)?;
-    if tamanho_pdf > limite_pdf_bytes {
+    let limite_pdf_bytes = limite_da_extensao(&dom, extensao)?;
+    if tamanho_arquivo > limite_pdf_bytes {
         return Err(FalhaCadastroExterno::PdfAcimaDoLimite);
     }
     let plano = super::anexo::ler_plano(html).map_err(FalhaCadastroExterno::PlanoAnexo)?;
     let campos_oferecidos = campos_oferecidos(*form);
+    let tipos_conferencia = conferencias_oferecidas(&dom);
     Ok(CadastroExterno {
         id_tipo: id_tipo.clone(),
         limite_pdf_bytes,
         plano,
         campos_oferecidos,
+        tipos_conferencia,
     })
 }
 

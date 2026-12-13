@@ -31,3 +31,14 @@ Ensaios conduzidos nas instalações públicas de treinamento ([credenciais púb
   - `go` (SEI 5.0.3, `CGE/GETEC-18153` → `CBM/GECONT-18149`): processo `202611867000207` com `--retorno-dias 3 --manter-aberto --confirmar` → `confirmado=true`; relido em `unidade retornos` como `aguardando` com `data_programada: 15/12/2026`.
   - Prévias (`pen2`, `pen3`, `pen4`): **PASS** em todas.
 
+### 3. `ies processo juntar` e `ies documento incluir-externo` — formatos além de PDF, `--formato digitalizado` e metadados
+
+- **Capacidade adicionada**:
+  - Aceita arquivos além de PDF (`html`, `txt`, imagens, planilhas e demais extensões suportadas em `arrExt`), conferindo o limite e a oferta da extensão dinamicamente no script servido por cada instalação antes do upload; preserva a exigência de cabeçalho `%PDF-` quando a extensão é `.pdf`.
+  - Novos parâmetros opcionais: `--formato nato-digital|digitalizado`, `--tipo-conferencia <ID_OU_ROTULO>`, `--data DD/MM/AAAA`, `--numero-documento <NUMERO>`, `--nome-na-arvore <TEXTO>` e `--observacao <TEXTO>`.
+- **Prova ao vivo (`--consultar-sei`, `--confirmar` e releitura independente)**:
+  - `ufrj` (`99079.901864/2026-41`): `.txt` recusado antes do upload com `ExtensaoNaoOferecida("txt")` (fiel a `arrExt` da UFRJ, que não oferece `.txt`); `nota.html` nato-digital com `--data 10/12/2026 --observacao "Validacao live HTML UFRJ" --confirmar` → `numero_sei=0003257`, relido via `ies documento 0003257 --processo ... --sem-cache` (`mime=text/html`, SHA-256 exato).
+  - `pen1` (`043601/2026-54`): `nota.html` nato-digital com `--data 10/12/2026 --numero-documento 001 --nome-na-arvore NotaHTML --observacao "Validacao live HTML" --confirmar` → `0012693` (`Anexo 001 NotaHTML (0012693)` na árvore; `mime=text/html`, SHA-256 exato); `termo.txt` com `--formato digitalizado --tipo-conferencia "Cópia simples" --confirmar` → `0012694` (`tipo_conferencia="Cópia Simples"`, `mime=text/plain`, SHA-256 exato).
+  - `go` (`202611867000207`): `termo.txt` como `Despacho` com `--formato digitalizado --tipo-conferencia "Cópia simples" --numero-documento 002 --nome-na-arvore TermoTXT --observacao "Validacao live TXT GO" --confirmar` → `8449046` (`Despacho 002 TermoTXT (8449046)` na árvore; `mime=text/plain`, SHA-256 exato).
+  - Todos os processos efêmeros de teste (`pen1`, `ufrj`, `go`) concluídos na unidade de ensaio ao final da verificação.
+

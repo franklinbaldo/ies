@@ -4,6 +4,7 @@ use super::arquivo_json;
 use crate::Cli;
 use crate::documento_externo_incluir::{
     PdfLocal,
+    cadastro_envio::OpcoesCadastro,
     fluxo::{ErroIncluirExterno, NivelAcessoExterno},
     fluxo_confirmar::{InclusaoComprovada, executar_confirmacao_https, prevalidar_confirmacao},
 };
@@ -23,6 +24,7 @@ pub(super) fn executar(
     pdf: &PdfLocal,
     caminho_pdf: &Path,
     acesso: NivelAcessoExterno<'_>,
+    opcoes: OpcoesCadastro<'_>,
 ) -> anyhow::Result<()> {
     com_sessao(cli, |sessao, indice| {
         // Aprovada em treinamento (09/11/2026): grava também em produção.
@@ -43,6 +45,7 @@ pub(super) fn executar(
             pdf,
             caminho_pdf,
             acesso,
+            opcoes,
             indice,
             &mut contagem,
             &mut upload_tentado,
@@ -70,6 +73,8 @@ pub(super) fn executar(
                     "tipo_solicitado": tipo,
                     "numero_sei": feito.numero_sei,
                     "unidade": feito.unidade,
+                    "formato": feito.formato,
+                    "tipo_conferencia": feito.tipo_conferencia,
                     "nivel": feito.nivel,
                     "hipotese_legal": feito.hipotese_legal,
                     "confirmado": true,
@@ -90,13 +95,16 @@ pub(super) fn executar(
                     feito.numero_sei,
                     requisicoes
                 );
+                if let Some(conf) = &feito.tipo_conferencia {
+                    println!("Formato digitalizado · conferência: {conf}");
+                }
                 if let Some(hipotese) = &feito.hipotese_legal {
                     println!("Hipótese legal (ID): {hipotese}");
                 }
                 if let Some(comando) =
                     crate::saida::comando_do_documento(processo.as_str(), &feito.numero_sei)
                 {
-                    println!("Conferir o PDF: {comando} --sem-cache");
+                    println!("Conferir o arquivo: {comando} --sem-cache");
                     println!("SHA-256 do arquivo local: {}", pdf.sha256);
                 }
             }
@@ -123,6 +131,7 @@ pub(super) fn executar_lote(
     pdfs: &[PdfLocal],
     caminhos: &[PathBuf],
     acesso: NivelAcessoExterno<'_>,
+    opcoes: OpcoesCadastro<'_>,
 ) -> anyhow::Result<()> {
     com_sessao(cli, |sessao, indice| {
         crate::origem_de_treinamento::exigir(
@@ -138,6 +147,7 @@ pub(super) fn executar_lote(
                 tipo,
                 pdf,
                 acesso,
+                opcoes,
                 indice,
                 &mut envio,
             )?;
@@ -145,7 +155,7 @@ pub(super) fn executar_lote(
         // Reconfere todos os arquivos antes da primeira escrita; a sequência
         // individual ainda reabre e confere o descritor efetivamente enviado.
         for (pdf, caminho) in pdfs.iter().zip(caminhos) {
-            drop(crate::documento_externo_incluir::abrir_pdf_para_envio(
+            drop(crate::documento_externo_incluir::abrir_arquivo_para_envio(
                 caminho, pdf,
             )?);
         }
@@ -161,6 +171,7 @@ pub(super) fn executar_lote(
                 pdf,
                 caminho,
                 acesso,
+                opcoes,
                 indice,
                 &mut contagem,
                 &mut upload_tentado,
@@ -212,7 +223,7 @@ pub(super) fn executar_lote(
                 if let Some(comando) =
                     crate::saida::comando_do_documento(processo.as_str(), &item.feito.numero_sei)
                 {
-                    println!("Conferir o PDF: {comando} --sem-cache");
+                    println!("Conferir o arquivo: {comando} --sem-cache");
                 }
             }
         }
@@ -233,6 +244,8 @@ impl Confirmado<'_> {
             "estado": "confirmado",
             "numero_sei": self.feito.numero_sei,
             "unidade": self.feito.unidade,
+            "formato": self.feito.formato,
+            "tipo_conferencia": self.feito.tipo_conferencia,
             "nivel": self.feito.nivel,
             "hipotese_legal": self.feito.hipotese_legal,
             "requisicoes": self.requisicoes
