@@ -237,10 +237,10 @@ fn ir_para_indice<R: Read, T>(
     ler_pagina: &mut impl FnMut(&HtmlServido) -> anyhow::Result<(Legenda, Vec<T>)>,
     post: &mut impl FnMut(SubmissaoDerivada, &str) -> Result<RespostaDoPost<R>, FalhaTransporte>,
 ) -> anyhow::Result<PaginaAberta<T>> {
-    let tamanho_pagina = if atual.indice == 0 {
-        (atual.faixa.fim < ctx.total).then_some(atual.faixa.fim)
+    let tamanho_pagina = if let Some(tam) = (atual.faixa.inicio - 1).checked_div(atual.indice) {
+        Some(tam)
     } else {
-        Some((atual.faixa.inicio - 1) / atual.indice)
+        (atual.faixa.fim < ctx.total).then_some(atual.faixa.fim)
     };
     let ultima_indice = if atual.indice == 0 && atual.faixa.fim == ctx.total {
         0
