@@ -334,7 +334,9 @@ pub(crate) fn baixar(
 
 fn validar_formato_post(corpo: &str) -> bool {
     match campo(corpo, "rdoFormato").as_deref() {
-        Some("N") => campo(corpo, "selTipoConferencia").is_none_or(|c| c.is_empty() || c == "null"),
+        None | Some("N") => {
+            campo(corpo, "selTipoConferencia").is_none_or(|c| c.is_empty() || c == "null")
+        }
         Some("D") => matches!(
             campo(corpo, "selTipoConferencia").as_deref(),
             Some("1" | "4")

@@ -283,31 +283,6 @@ fn recarregar_tipo<V: EnvioDoProcesso>(
     Ok(recarregado)
 }
 
-#[cfg(test)]
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn preparar_previa<V: EnvioDoProcesso>(
-    sessao: &SessaoDoProcesso<'_>,
-    nup: &NumeroProcesso,
-    unidade_pedida: Option<&str>,
-    tipo: &str,
-    pdf: &PdfLocal,
-    acesso: NivelAcessoExterno<'_>,
-    indice: &IndiceLocal,
-    envio: &mut V,
-) -> Result<CadastroPreparado, ErroIncluirExterno> {
-    preparar_previa_com_opcoes(
-        sessao,
-        nup,
-        unidade_pedida,
-        tipo,
-        pdf,
-        acesso,
-        OpcoesCadastro::default(),
-        indice,
-        envio,
-    )
-}
-
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn preparar_previa_com_opcoes<V: EnvioDoProcesso>(
     sessao: &SessaoDoProcesso<'_>,

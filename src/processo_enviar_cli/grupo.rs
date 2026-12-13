@@ -46,6 +46,7 @@ fn siglas_do_grupo(grupo: &Grupo) -> Result<Vec<String>, ErroGrupoDaPrevia> {
     grupo.unidades.iter().map(sigla).collect()
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn executar(
     cli: &Cli,
     nup: &NumeroProcesso,
