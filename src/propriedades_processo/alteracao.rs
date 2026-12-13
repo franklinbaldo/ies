@@ -187,7 +187,7 @@ fn preparar(
         if antes.assuntos.iter().all(|a| a.id == pedida) {
             return Err(ErroAlterar::UltimoAssunto);
         }
-        if assunto::assunto_bloqueado_na_tela(&tela.html, pedida) {
+        if assunto::assunto_bloqueado_na_tela(tela.html, pedida) {
             return Err(ErroAlterar::RemocaoDeAssuntoProtegida);
         }
     }
