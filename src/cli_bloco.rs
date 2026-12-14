@@ -227,17 +227,20 @@ pub(crate) enum BlocoAcao {
         #[arg(long, conflicts_with = "pagina")]
         todas: bool,
     },
-    /// Inclui documento (bloco de assinatura) ou processo (interno/reunião) em bloco; sem --confirmar, só prévia
+    /// Inclui documento(s) (bloco de assinatura) ou processo (interno/reunião) em bloco; sem --confirmar, só prévia
     #[command(group(clap::ArgGroup::new("alvo").required(true).args(["documento", "processo"])))]
     Incluir {
         /// Número do bloco publicado pela lista da unidade
         bloco: u64,
-        /// Número SEI do documento (bloco de assinatura)
+        /// Número(s) SEI do(s) documento(s) (bloco de assinatura; pode repetir)
         #[arg(long, value_parser = crate::documento::NumeroDocumento::novo)]
-        documento: Option<crate::documento::NumeroDocumento>,
+        documento: Vec<crate::documento::NumeroDocumento>,
         /// NUP do processo (bloco interno ou de reunião)
         #[arg(long)]
         processo: Option<String>,
+        /// Inclui e já disponibiliza o bloco na mesma operação (`sbmIncluirDisponibilizar`, apenas com --documento)
+        #[arg(long, requires = "documento", conflicts_with = "processo")]
+        disponibilizar: bool,
         /// Executa a inclusão (sem isso, só prévia)
         #[arg(long)]
         confirmar: bool,

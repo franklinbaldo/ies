@@ -31,14 +31,21 @@ struct AlvoDaInclusaoAusente;
 pub(crate) fn executar(
     cli: &Cli,
     bloco: &str,
-    documento: Option<&NumeroDocumento>,
+    documentos: &[NumeroDocumento],
     processo: Option<&str>,
+    disponibilizar: bool,
     confirmar: bool,
 ) -> anyhow::Result<()> {
     if let Some(nup) = processo {
+        anyhow::ensure!(
+            !disponibilizar,
+            "--disponibilizar exige --documento (bloco de assinatura)"
+        );
         return incluir_processo(cli, bloco, nup, confirmar);
     }
-    let documento = documento.ok_or(AlvoDaInclusaoAusente)?;
+    if documentos.is_empty() {
+        return Err(AlvoDaInclusaoAusente.into());
+    }
     let arquivos = configuracao::arquivos_de_acesso()?;
     let referencias =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
@@ -54,20 +61,119 @@ pub(crate) fn executar(
         cookie: referencias.cookie(),
     };
     let indice = IndiceLocal::da_configuracao(&arquivos);
-    let previa = prever_documento(
+    if let [documento] = documentos
+        && !disponibilizar
+    {
+        let previa = prever_documento(
+            &sessao,
+            &referencias,
+            cli.unidade.as_deref(),
+            &PedidoDaInclusao {
+                bloco,
+                documento,
+                confirmar,
+            },
+            &indice,
+            &mut EnvioHttps,
+        )?;
+        publicar(cli.json, &previa, &indice);
+        return Ok(());
+    }
+    let previa = crate::bloco_incluir::prever_lote(
         &sessao,
         &referencias,
         cli.unidade.as_deref(),
-        &PedidoDaInclusao {
+        &crate::bloco_incluir::PedidoEmLote {
             bloco,
-            documento,
+            documentos,
+            disponibilizar,
             confirmar,
         },
         &indice,
         &mut EnvioHttps,
     )?;
-    publicar(cli.json, &previa, &indice);
+    publicar_lote(cli.json, &previa, &indice);
     Ok(())
+}
+
+fn publicar_lote(
+    json_mode: bool,
+    previa: &crate::bloco_incluir::PreviaDocumentalEmLote,
+    indice: &IndiceLocal,
+) {
+    if json_mode {
+        let alvo = if let [unico] = previa.documentos.as_slice() {
+            json!({ "documento": unico.documento })
+        } else {
+            let lista: Vec<&str> = previa
+                .documentos
+                .iter()
+                .map(|d| d.documento.as_str())
+                .collect();
+            json!({ "documentos": lista })
+        };
+        let mut valor = json!({
+            "bloco": previa.bloco,
+            "tipo_bloco": "assinatura",
+            "alvo": alvo,
+            "documentos": previa.documentos,
+            "disponibilizar": previa.disponibilizar,
+            "disponibilizado_antes": previa.disponibilizado_antes,
+            "disponibilizado_depois": previa.disponibilizado_depois,
+            "presente_antes": previa.presente_antes,
+            "confirmado": previa.confirmado,
+            "alterado": previa.alterado,
+            "presente_depois": previa.presente_depois,
+            "requisicoes": previa.requisicoes,
+        });
+        crate::indice_local::anexar_avisos(&mut valor, indice);
+        println!("{valor}");
+        return;
+    }
+    let lista = previa
+        .documentos
+        .iter()
+        .map(|d| d.documento.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+    if previa.alterado {
+        if previa.disponibilizar {
+            println!(
+                "IES: documento(s) {lista} incluído(s) e bloco {} disponibilizado (confirmado após leitura).",
+                previa.bloco
+            );
+        } else {
+            println!(
+                "IES: documento(s) {lista} incluído(s) no bloco {} (confirmado após leitura).",
+                previa.bloco
+            );
+        }
+    } else if previa.presente_antes {
+        if previa.disponibilizar {
+            println!(
+                "IES: documento(s) {lista} já estão no bloco {} e bloco já disponibilizado (sem alteração).",
+                previa.bloco
+            );
+        } else {
+            println!(
+                "IES: documento(s) {lista} já estão no bloco {} (sem alteração).",
+                previa.bloco
+            );
+        }
+    } else if previa.disponibilizar {
+        println!(
+            "IES: prévia do bloco {}; pretende incluir {} documento(s) ({lista}) e disponibilizar o bloco. Nenhum POST; repita com --confirmar.",
+            previa.bloco,
+            previa.documentos.len()
+        );
+    } else {
+        println!(
+            "IES: prévia do bloco {}; pretende incluir {} documento(s) ({lista}). Nenhum POST; repita com --confirmar.",
+            previa.bloco,
+            previa.documentos.len()
+        );
+    }
+    indice_local::avisar_no_texto(indice);
 }
 
 fn publicar(json_mode: bool, previa: &PreviaDocumental, indice: &IndiceLocal) {

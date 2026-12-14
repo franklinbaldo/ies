@@ -3,12 +3,12 @@ type: CommandContract
 title: Incluir documento ou processo em bloco pela interface Web
 description: Contrato público unificado de bloco.incluir, com duas transições distintas e confirmação verificável
 operation: bloco.incluir
-command: ies bloco incluir BLOCO --processo NUP|--documento DOC [--confirmar]
+command: ies bloco incluir BLOCO --processo NUP|--documento DOC [--documento DOC ...] [--disponibilizar] [--confirmar]
 effect: write
 implementation: stub
 ---
 
-# `ies bloco incluir BLOCO --processo NUP | --documento DOC [--confirmar]`
+# `ies bloco incluir BLOCO --processo NUP | --documento DOC [--documento DOC ...] [--disponibilizar] [--confirmar]`
 
 **Contrato aprovado de gramática:** decisão do proprietário registrada em
 [#381](https://github.com/franklinbaldo/ies/issues/381#issuecomment-6746036266),
@@ -21,10 +21,11 @@ Conservar a CLI exclusivamente Web, sem REST/SOAP, nem URL/hashes adivinhados.
 ## Entrada e resolução de identidade
 
 - `BLOCO`: número decimal positivo publicado pela lista da unidade.
-- Escolher **exatamente uma** opção: `--documento DOC` (número SEI opaco)
-  ou `--processo NUP` (identidade processual opaca). Ausência das duas,
-  ambas ou número de bloco inválido: erro de uso (saída 2), antes da sessão
-  ou rede. `--json` e `--unidade` continuam globais.
+- Escolher **exatamente uma** forma de alvo: `--documento DOC` (um ou mais números SEI opacos, todos do mesmo processo)
+  ou `--processo NUP` (identidade processual opaca). `--disponibilizar` exige `--documento`
+  (usa o botão `sbmIncluirDisponibilizar` de `frmBlocoEscolher` para incluir e disponibilizar em um único POST).
+  Ausência dos dois alvos, mistura dos dois, `--processo` com `--disponibilizar` ou número de bloco inválido: erro de uso (saída 2), antes da sessão ou rede. `--json` e `--unidade` continuam globais.
+  Repetições do mesmo `--documento` no pedido ou documentos de processos distintos falham fechados antes do POST.
 - **Documento:** `BLOCO` precisa designar inequivocamente um bloco de
   **assinatura** e `DOC` precisa resolver-se a um único documento e processo
   acessíveis, pelo mesmo índice/pesquisa/árvore usados por
@@ -118,7 +119,13 @@ Para processo, `alvo` traz `{"processo": "NUP"}`. Todos os campos
 booleanos têm sempre valor; não há `null`. Sem escrita, `presente_depois`
 repete o pertencimento lido antes. Com inclusão comprovada, `confirmado:true`,
 `alterado:true`, `presente_depois:true` (releitura independente).
-Se já presente, `alterado:false` e nenhuma nova escrita. `confirmado`
+Quando mais de um `--documento` é informado, `alvo` traz `{"documentos": [...]}`
+e a resposta inclui `documentos` (com `documento`, `presente_antes` e `presente_depois` por item),
+mantendo o mesmo esquema na inclusão unitária sem `--disponibilizar`.
+Com `--disponibilizar`, a resposta traz ainda `disponibilizar: true`,
+`disponibilizado_antes` e `disponibilizado_depois`, e a confirmação exige
+que o bloco esteja `Disponibilizado` na releitura independente.
+Se já presente (e, com `--disponibilizar`, já disponibilizado), `alterado:false` e nenhuma nova escrita. `confirmado`
 representa a solicitação do usuário; não é prova autônoma de efeito.
 Na prévia documental de alvo ausente, apresentar que a confirmação é
 necessária. Para processo ausente, a confirmação nova é exclusivamente sintética;
@@ -182,8 +189,11 @@ não aceites certificados pelo predicado sintético. O contrato permanece
 
 A escrita `bloco incluir --documento` foi promovida no ensaio de treinamento
 ([relatório](../../docs/validacao-live/2026-11-20-promocao-7-instalacoes.md)):
-seis PASS e um NOT_RUN (PEN4 sem bloco de assinatura). A confirmação
-documental grava também em produção; esta promoção não se estende a
+seis PASS e um NOT_RUN (PEN4 sem bloco de assinatura). Em 14/12/2026, o lote
+multi-`--documento` (`pen1..4`, `go`, `ufrj`) e `--disponibilizar` (`ufrj`, via
+`sbmIncluirDisponibilizar`) também foram validados ao vivo e seguem habilitados
+em produção ([relatório 14/12](../../docs/validacao-live/2026-12-14-avanco-cadastro-e-blocos.md)).
+A confirmação documental grava também em produção; esta promoção não se estende a
 `--processo`. A confirmação processual de alvo presente é somente um
 no-op; a inclusão de alvo ausente permanece indisponível em produção e
 nas instalações públicas de treinamento. Prévia, POST

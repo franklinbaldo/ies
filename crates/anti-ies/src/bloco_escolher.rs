@@ -55,12 +55,15 @@ pub(crate) fn responder(
     }
     if metodo == "POST" {
         let campo = |nome| crate::documentos::campo_formulario_unico(corpo, nome);
-        let (Some(numero), Some(selecionados), Some(botao)) = (
-            campo("selBloco"),
-            campo("hdnDocumentosItensSelecionados"),
-            campo("sbmIncluir"),
-        ) else {
+        let (Some(numero), Some(selecionados)) =
+            (campo("selBloco"), campo("hdnDocumentosItensSelecionados"))
+        else {
             return Resposta::nova(Estado::RequisicaoInvalida);
+        };
+        let disponibilizar = match (campo("sbmIncluir"), campo("sbmIncluirDisponibilizar")) {
+            (Some(v), None) if v == "Incluir" => false,
+            (None, Some(v)) if v == "Incluir e Disponibilizar" => true,
+            _ => return Resposta::nova(Estado::RequisicaoInvalida),
         };
         let marcados: Vec<_> = documentos
             .iter()
@@ -75,31 +78,68 @@ pub(crate) fn responder(
             .map(|d| d.id_documento.as_str())
             .collect::<Vec<_>>()
             .join(",");
-        if !linhas.iter().any(|b| b.numero == numero)
-            || !matches!(
-                marcados.as_slice(),
-                [(marcado, valor)] if marcado.id_documento == documento.id_documento
-                    && *valor == documento.id_documento
-            )
-            || selecionados != documento.id_documento
-            || botao != "Incluir"
+        let marcados_ids = marcados
+            .iter()
+            .map(|(d, _)| d.id_documento.as_str())
+            .collect::<Vec<_>>()
+            .join(",");
+        let Some(linha) = linhas.iter().find(|b| b.numero == numero) else {
+            return Resposta::nova(Estado::RequisicaoInvalida);
+        };
+        if marcados.is_empty()
+            || marcados.iter().any(|(d, valor)| d.id_documento != *valor)
+            || selecionados != marcados_ids
             || campo("hdnDocumentosItens").as_deref() != Some(todos.as_str())
         {
             return Resposta::nova(Estado::RequisicaoInvalida);
         }
-        let item = Item {
-            processo: documento.numero_processo,
-            documento: Some(documento.numero),
-            tipo: Some(documento.tipo),
-            anotacoes: String::new(),
+        let Ok(Some(detalhe_atual)) =
+            bloco_detalhe::ler(banco, instalacao, cenario, Tipo::Assinatura, &numero)
+        else {
+            return Resposta::nova(Estado::DadosInsuficientes);
         };
-        return match bloco_detalhe::incluir_documento(banco, instalacao, cenario, &numero, &item) {
-            Ok(true) => Resposta::redirecionar(format!(
-                "controlador.php?acao=bloco_escolher&acao_origem=bloco_escolher&arvore=1&id_procedimento={id_procedimento}&id_documento={id_documento}&infra_hash={HASH}"
-            )),
-            Ok(false) => Resposta::nova(Estado::RequisicaoInvalida),
-            Err(_) => Resposta::nova(Estado::DadosInsuficientes),
-        };
+        if marcados.iter().any(|(d, _)| {
+            detalhe_atual
+                .itens
+                .iter()
+                .any(|i| i.documento.as_deref() == Some(d.numero.as_str()))
+        }) {
+            return Resposta::nova(Estado::RequisicaoInvalida);
+        }
+        if disponibilizar {
+            let destinos_ok = matches!(
+                iesei::bloco_destino_sintetico::ler(banco, instalacao, cenario, &numero),
+                Ok(Some(cad)) if !cad.destinos.is_empty()
+            );
+            if linha.estado != "Gerado" || !destinos_ok {
+                return Resposta::nova(Estado::RequisicaoInvalida);
+            }
+        }
+        for (doc_marcado, _) in &marcados {
+            let item = Item {
+                processo: doc_marcado.numero_processo.clone(),
+                documento: Some(doc_marcado.numero.clone()),
+                tipo: Some(doc_marcado.tipo.clone()),
+                anotacoes: String::new(),
+            };
+            match bloco_detalhe::incluir_documento(banco, instalacao, cenario, &numero, &item) {
+                Ok(true) => {}
+                Ok(false) => return Resposta::nova(Estado::RequisicaoInvalida),
+                Err(_) => return Resposta::nova(Estado::DadosInsuficientes),
+            }
+        }
+        if disponibilizar {
+            match iesei::bloco_disponibilizar_sintetico::confirmar(
+                banco, instalacao, cenario, &numero,
+            ) {
+                Ok(true) => {}
+                Ok(false) => return Resposta::nova(Estado::RequisicaoInvalida),
+                Err(_) => return Resposta::nova(Estado::DadosInsuficientes),
+            }
+        }
+        return Resposta::redirecionar(format!(
+            "controlador.php?acao=bloco_escolher&acao_origem=bloco_escolher&arvore=1&id_procedimento={id_procedimento}&id_documento={id_documento}&infra_hash={HASH}"
+        ));
     }
     tela_de_escolha(id_procedimento, &documento, &linhas, &documentos)
 }
@@ -147,6 +187,7 @@ fn tela_de_escolha(
 <select id="selBloco" name="selBloco" class="infraSelect">
 {opcoes}</select>
 <button type="submit" name="sbmIncluir" id="sbmIncluir" value="Incluir">Incluir</button>
+<button type="submit" name="sbmIncluirDisponibilizar" id="sbmIncluirDisponibilizar" value="Incluir e Disponibilizar">Incluir e Disponibilizar</button>
 <table>{caixas}</table>
 <input type="hidden" id="hdnDocumentosNroItens" name="hdnDocumentosNroItens" value="{quantos}" />
 <input type="hidden" id="hdnDocumentosItens" name="hdnDocumentosItens" value="{ids}" />

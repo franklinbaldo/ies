@@ -30,3 +30,21 @@ Executado com `./target/debug/ies --json cadastro listar-prioridades` a frio e a
 | `go` | `CGE/GETEC-18153` | `3` | `alta` (`1`), `média` (`2`), `baixa` (`3`) | `4 / 3` | OK (`rc=0`) |
 | `unb` | — | — | — | — | `NOT_RUN` (timeout TLS externo) |
 
+## 2. `ies bloco incluir BLOCO --documento DOC1 --documento DOC2 [--disponibilizar]` (validado ao vivo)
+
+Para cada instalação alcançável foram criados processo temporário, 2 despachos e bloco de assinatura descartável; executou-se prévia sem `--confirmar`, confirmação única com `--confirmar`, releitura independente com `ies --json bloco BLOCO` e repetição idempotente com `--confirmar`, seguida de cancelamento de disponibilização (quando aplicável), retirada dos documentos, exclusão do bloco, exclusão dos documentos e conclusão do processo.
+
+| Origem | `--disponibilizar` (`--para`) | Requisições (prévia / conf.) | Estado final na releitura | Itens comprovados | Idempotência (`alterado:false`) | Resultado |
+| --- | --- | --- | --- | --- | --- | --- |
+| `ufrj` | sim (`ADCENTRAL`) | `5 / 8` | `Disponibilizado` | 2 documentos | OK | OK (`rc=0`) |
+| `go` | não | `5 / 8` | `Gerado` | 2 documentos | OK | OK (`rc=0`) |
+| `pen1` | não | `5 / 8` | `Gerado` | 2 documentos | OK | OK (`rc=0`) |
+| `pen2` | não | `5 / 8` | `Gerado` | 2 documentos | OK | OK (`rc=0`) |
+| `pen3` | não | `5 / 8` | `Gerado` | 2 documentos | OK | OK (`rc=0`) |
+| `pen4` | não | `5 / 8` | `Gerado` | 2 documentos | OK | OK (`rc=0`) |
+| `unb` | — | — | — | — | — | `NOT_RUN` (timeout TLS externo) |
+
+## Liberação para produção
+
+- `ies cadastro listar-prioridades`: operação somente leitura.
+- `ies bloco incluir --documento ... [--disponibilizar]`: utiliza `Escrita::BlocoIncluirDocumento`, com `aprovada_em_treinamento() == true` em `src/origem_de_treinamento.rs` e habilitada para uso em produção após os ensaios acima.
