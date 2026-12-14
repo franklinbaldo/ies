@@ -52,6 +52,10 @@ pub(crate) enum Domain {
     GrupoContato(unidade_grupos_contatos::GrupoContato),
     /// Opera o catálogo de grupos de Acompanhamento Especial
     GrupoAcompanhamento(cli_unidade_aux::GrupoAcompanhamento),
+    /// Opera o catálogo de grupos de favoritos da unidade ativa
+    GrupoFavorito(crate::favoritos::cli::GrupoFavorito),
+    /// Gerencia os favoritos da unidade ativa
+    Favorito(crate::favoritos::cli::Favorito),
     /// Consulta o catálogo de marcadores da unidade
     Marcador(MarcadorArgs),
     /// Diagnostica os arquivos locais ou consulta o Controle do SEI

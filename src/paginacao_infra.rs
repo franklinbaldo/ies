@@ -38,6 +38,7 @@ impl AlcanceDaLista {
     }
 }
 
+#[derive(Clone)]
 pub(crate) struct TelaPaginavel {
     pub(crate) url: String,
     pub(crate) mime: String,

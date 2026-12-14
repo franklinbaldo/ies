@@ -91,7 +91,8 @@ pub(crate) use barra_do_documento::{
     BarraDoDocumento, EdicaoNaBarra, ErroBarraDoDocumento, ler_barra_do_documento,
 };
 pub(crate) use barra_do_processo::{
-    EnderecoDoIncluirDocumento, ErroLinkIncluirDocumento, ler_link_de_incluir_documento,
+    EnderecoDoIncluirDocumento, ErroLinkIncluirDocumento, ancoras_da_barra,
+    ler_link_de_incluir_documento,
 };
 pub(crate) use barra_do_processo::{ErroBarraDoProcesso, ler_oferta_de_bloco};
 pub(crate) use barra_do_processo::{ErroLinkDasAnotacoes, ler_link_das_anotacoes};

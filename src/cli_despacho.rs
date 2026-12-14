@@ -102,6 +102,7 @@ fn despachar_processo(cli: &Cli, processo: &Processo) -> anyhow::Result<()> {
         }
         ProcessoAcao::Relacionar { .. } => processo_relacionar_cli::tentar_relacionar(cli),
         ProcessoAcao::Anexar { .. } => processo_anexar_cli::tentar_anexar(cli),
+        ProcessoAcao::Favoritar(_) => crate::favoritos::protocolo::tentar_favoritar_processo(cli),
     };
     esperar_despacho(resultado)
 }
@@ -151,7 +152,8 @@ fn despachar_documento(cli: &Cli, documento: &Documento) -> anyhow::Result<()> {
         | DocumentoAcao::Salvar { .. }
         | DocumentoAcao::Mover { .. }
         | DocumentoAcao::Cancelar { .. }
-        | DocumentoAcao::Assinar { .. } => {
+        | DocumentoAcao::Assinar { .. }
+        | DocumentoAcao::Favoritar(_) => {
             if documento_tem_opcoes_de_leitura(documento, false) {
                 recusar(UsoInvalido::OpcoesDeLeituraComSubcomando);
             }
@@ -188,6 +190,7 @@ fn despachar_documento(cli: &Cli, documento: &Documento) -> anyhow::Result<()> {
         DocumentoAcao::Mover { .. } => documento_mover_cli::tentar_mover(cli),
         DocumentoAcao::Cancelar { .. } => documento_cancelar_cli::tentar_cancelar(cli),
         DocumentoAcao::Assinar { .. } => documento_assinar_cli::tentar_assinar(cli),
+        DocumentoAcao::Favoritar(_) => crate::favoritos::protocolo::tentar_favoritar_documento(cli),
     };
     esperar_despacho(resultado)
 }
@@ -317,6 +320,8 @@ pub(crate) fn executar(cli: &Cli) -> anyhow::Result<()> {
         Domain::GrupoAcompanhamento(grupo) => {
             cli_unidade_aux::criar_grupo_acompanhamento(cli, grupo)
         }
+        Domain::GrupoFavorito(grupo) => crate::favoritos::cli::executar_grupo(cli, grupo),
+        Domain::Favorito(favorito) => crate::favoritos::cli::executar_favorito(cli, favorito),
         Domain::TextoPadrao(args) => unidade_textos_padrao::executar_texto(cli, args),
         Domain::Marcador(args) => executar_marcador(cli, args),
         Domain::Status(args) => status_cli::mostrar_status(cli.json, args, cli.unidade.as_deref()),

@@ -410,4 +410,6 @@ pub(crate) enum ProcessoAcao {
         #[arg(long)]
         confirmar: bool,
     },
+    /// Adiciona o processo aos Favoritos; sem --confirmar, só prévia
+    Favoritar(crate::favoritos::cli::FavoritarProcesso),
 }

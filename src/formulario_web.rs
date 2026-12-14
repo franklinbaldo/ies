@@ -65,6 +65,8 @@ pub(crate) enum EfeitoAvaliado {
     AlteraCadastroDeGruposDeAcompanhamentoDaUnidade,
     AlteraCadastroDeTextosPadraoDaUnidade,
     AlteraCadastroDeGruposEmailDaUnidade,
+    AlteraCadastroDeFavoritosDaUnidade,
+    AlteraCadastroDeGruposDeFavoritosDaUnidade,
     Desconhecido,
 }
 
