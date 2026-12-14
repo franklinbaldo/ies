@@ -1,19 +1,25 @@
+//! Resolução de destinos, derivação de formulário e releitura para `bloco criar` com `--grupo`/`--para`.
 use super::super::destinos::{self, cadastro::UnidadeAtual};
 use super::super::{EnvioDoControle, FalhaLeitura};
+use super::{campo_descricao, derivar_cadastro_tipado};
 use crate::bloco::{self, TipoBloco};
 use crate::formulario_web::{
-    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
-    OperacaoDeFormulario, ResultadoDoEnvio, SubmissaoDerivada, TelaServida, derivar_submissao,
-    valor_da_lupa,
+    ConferenciaDaUnidade, ConsultaAjax, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
+    OperacaoDeFormulario, ResultadoDoEnvio, SubmissaoDerivada, TelaServida, derivar_consulta_ajax,
+    derivar_submissao, valor_da_lupa,
 };
 use crate::instalacao::Instalacao;
 use crate::pagina_do_controle::codificacao_da_tela;
+use crate::processo_enviar::ler_resposta_da_consulta;
 use crate::transporte;
 
-pub(in crate::bloco_cli) struct OpcoesCriacao<'a> {
-    pub(in crate::bloco_cli) grupo: Option<&'a str>,
-    pub(in crate::bloco_cli) para: &'a [String],
-}
+const CONSULTA_UNIDADE: ConsultaAjax = ConsultaAjax {
+    acao_ajax: crate::acao_do_sei::AcaoAjaxDoSei::UnidadeAutoCompletarOutras,
+    campos: &["palavras_pesquisa"],
+    efeito: EfeitoAvaliado::ConsultaSemEfeitoObservado {
+        evidencia: "PEN3/UnB: POST consultivo; corpo derivado do Todos, não capturado",
+    },
+};
 
 const fn operacao_criar_com_destinos(tipo: TipoBloco) -> OperacaoDeFormulario {
     OperacaoDeFormulario {
@@ -22,7 +28,13 @@ const fn operacao_criar_com_destinos(tipo: TipoBloco) -> OperacaoDeFormulario {
         envio: EnvioDoFormulario::BotaoDeEnvio("sbmCadastrarBloco"),
         campos_ocultos_exigidos: &["hdnUnidades"],
         campos_ocultos_reescritos: &["hdnUnidades"],
-        campos_usuario: &["txtDescricao", "txaDescricao", "selGrupoBloco"],
+        campos_usuario: &[
+            "txtDescricao",
+            "txaDescricao",
+            "selGrupoBloco",
+            "txtUnidade",
+            "selUnidades",
+        ],
         resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
         unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
         efeito: EfeitoAvaliado::AlteraEstadoDoProcesso {
@@ -31,28 +43,73 @@ const fn operacao_criar_com_destinos(tipo: TipoBloco) -> OperacaoDeFormulario {
     }
 }
 
-pub(super) fn derivar_com_destinos(
+pub(super) fn resolver_destinos<V: EnvioDoControle>(
+    envio: &mut V,
+    instalacao: &Instalacao,
+    tela: &TelaServida<'_>,
+    cookie: &str,
+    para: &[String],
+) -> Result<Vec<UnidadeAtual>, FalhaLeitura> {
+    if para.is_empty() {
+        return Ok(Vec::new());
+    }
+    let declarada = destinos::ajax::url_publicada(tela.html).ok_or_else(|| {
+        FalhaLeitura::Destino("Autocomplete de unidade não declarado no cadastro".to_owned())
+    })?;
+    let mut out = Vec::new();
+    for termo in para {
+        let consulta = derivar_consulta_ajax(
+            &CONSULTA_UNIDADE,
+            instalacao,
+            tela,
+            &declarada,
+            &[("palavras_pesquisa", termo.as_str())],
+        )?;
+        let itens = ler_resposta_da_consulta(envio.post(consulta, cookie)?)
+            .map_err(|e| FalhaLeitura::Destino(e.to_string()))?;
+        let escolhido =
+            destinos::escolher(termo, &itens).map_err(|e| FalhaLeitura::Destino(e.to_string()))?;
+        if !out.iter().any(|d: &UnidadeAtual| d.id == escolhido.id) {
+            out.push(escolhido);
+        }
+    }
+    Ok(out)
+}
+
+pub(super) fn derivar_com_opcoes(
     instalacao: &Instalacao,
     tela: &TelaServida<'_>,
     unidade: &str,
     descricao: &str,
     grupo: &str,
-    destinos: &[UnidadeAtual],
     tipo: TipoBloco,
+    destinos_lista: &[UnidadeAtual],
 ) -> Result<SubmissaoDerivada, FalhaLeitura> {
-    let campo = super::campo_descricao(tela.html)?;
+    if destinos_lista.is_empty() {
+        return derivar_cadastro_tipado(instalacao, tela, unidade, descricao, grupo, tipo);
+    }
+    let campo = campo_descricao(tela.html)?;
     let operacao = operacao_criar_com_destinos(tipo);
-    let hdn_unidades = valor_da_lupa(destinos.iter().map(|d| (d.id.as_str(), d.nome.as_str())));
+    let hdn_unidades = valor_da_lupa(
+        destinos_lista
+            .iter()
+            .map(|d| (d.id.as_str(), d.nome.as_str())),
+    );
+    let mut pares: Vec<(&str, &str)> = vec![
+        (campo, descricao),
+        ("selGrupoBloco", grupo),
+        ("txtUnidade", ""),
+        ("hdnUnidades", hdn_unidades.as_str()),
+    ];
+    for d in destinos_lista {
+        pares.push(("selUnidades", d.id.as_str()));
+    }
     Ok(derivar_submissao(
         &operacao,
         instalacao,
         tela,
         Some(unidade),
-        &[
-            (campo, descricao),
-            ("selGrupoBloco", grupo),
-            ("hdnUnidades", &hdn_unidades),
-        ],
+        &pares,
     )?)
 }
 
@@ -75,14 +132,19 @@ pub(super) fn conferir_cadastro<V: EnvioDoControle>(
     if conf.grupo != grupo_esperado {
         return Err(FalhaLeitura::NaoConfirmado);
     }
-    for d in destinos_esperados {
-        if !conf
-            .destinos
-            .iter()
-            .any(|atual| atual.id == d.id && atual.nome == d.nome)
-        {
-            return Err(FalhaLeitura::NaoConfirmado);
-        }
+    let mut esp: Vec<_> = destinos_esperados
+        .iter()
+        .map(|d| (d.id.as_str(), d.nome.as_str()))
+        .collect();
+    let mut lidos: Vec<_> = conf
+        .destinos
+        .iter()
+        .map(|d| (d.id.as_str(), d.nome.as_str()))
+        .collect();
+    esp.sort_unstable();
+    lidos.sort_unstable();
+    if esp != lidos {
+        return Err(FalhaLeitura::NaoConfirmado);
     }
     Ok(conf.destinos)
 }

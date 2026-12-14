@@ -28,6 +28,7 @@ mod disponibilizar;
 mod documentos;
 mod excluir;
 mod filtros;
+mod grupo;
 mod paginacao;
 mod reabrir;
 mod resolucao;
@@ -301,10 +302,8 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
             cli,
             *tipo,
             descricao,
-            criar::OpcoesCriacao {
-                grupo: grupo.as_deref(),
-                para: para.as_slice(),
-            },
+            grupo.as_deref(),
+            para.as_slice(),
             *confirmar,
         ),
         (

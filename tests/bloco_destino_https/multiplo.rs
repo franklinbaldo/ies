@@ -320,7 +320,7 @@ fn alterar_grupo_atualiza_e_limpa_no_cadastro() {
     let lv: Value = serde_json::from_slice(&limpar.stdout).unwrap();
     assert_eq!(lv["mudaria"], true);
     assert_eq!(lv["alterado"], true);
-    assert_eq!(lv["grupo_atual"], "11");
+    assert_eq!(lv["grupo_anterior"], "11");
     assert_eq!(lv["grupo"], "null");
 
     parar.store(true, Ordering::SeqCst);

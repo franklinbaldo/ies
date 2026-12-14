@@ -144,6 +144,10 @@ impl Escrita {
     ///   `--destinatario`, `--assunto`, `--remetente`, `--com-propriedades`) e
     ///   `documento enviar-email` sem `--processo`:
     ///   `docs/validacao-live/2026-12-13-avanco-blocos-atribuicoes-doc-alterar-prod.md`
+    ///   (validado em `pen1`..`pen4`, `ufrj`, `go`; `unb` `NOT_RUN`);
+    /// - `bloco criar --grupo/--para`, `bloco alterar --grupo` e prioridade de
+    ///   processo (`processo criar/alterar --prioridade` e leitura):
+    ///   `docs/validacao-live/2026-12-14-avanco-blocos-prioridade-prod.md`
     ///   (validado em `pen1`..`pen4`, `ufrj`, `go`; `unb` `NOT_RUN`).
     fn aprovada_em_treinamento(self) -> bool {
         matches!(

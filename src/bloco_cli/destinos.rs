@@ -1,5 +1,5 @@
 //! Destino de bloco (#876): prévia e confirmação exclusiva da bancada sintética.
-mod ajax;
+pub(in crate::bloco_cli) mod ajax;
 pub(in crate::bloco_cli) mod cadastro;
 pub(in crate::bloco_cli) mod confirmacao;
 mod submissao;
@@ -33,6 +33,7 @@ pub(in crate::bloco_cli) enum ErroDestino {
     Submissao(#[from] ErroSubmissaoFormulario),
     Consulta(#[from] FalhaDaConsulta),
     Releitura(#[from] confirmacao::ErroReleitura),
+    Grupo(#[from] super::grupo::ErroGrupo),
     CharsetNaoSuportado,
     AutocompleteNaoDeclarado,
     DestinoNaoOferecido,
@@ -71,7 +72,7 @@ struct Previa {
     #[serde(skip_serializing_if = "Option::is_none")]
     descricao: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    grupo_atual: Option<String>,
+    grupo_anterior: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     grupo: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -82,7 +83,7 @@ struct Previa {
     alterado: bool,
 }
 
-fn chave(s: &str) -> String {
+pub(in crate::bloco_cli) fn chave(s: &str) -> String {
     s.split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
@@ -93,7 +94,10 @@ fn normalizar_nl(s: &str) -> String {
     s.replace("\r\n", "\n").replace('\r', "\n")
 }
 
-fn escolher(para: &str, itens: &[(String, String)]) -> Result<UnidadeAtual, ErroDestino> {
+pub(in crate::bloco_cli) fn escolher(
+    para: &str,
+    itens: &[(String, String)],
+) -> Result<UnidadeAtual, ErroDestino> {
     let termo = chave(para);
     let mut exatos = itens.iter().filter(|(_, descricao)| {
         chave(descricao) == termo
@@ -130,7 +134,7 @@ fn projetar(
         retirar_destinos: None,
         descricao_atual: None,
         descricao: None,
-        grupo_atual: None,
+        grupo_anterior: None,
         grupo: None,
         atuais: Some(atuais),
         ja_associada: Some(ja_associada),
@@ -251,10 +255,6 @@ fn executar_via<V: EnvioDoControle>(
             inserir_unico(&mut retirados, alvo);
         }
     }
-    let grupo_alvo = match pedido.grupo {
-        Some(g) => Some(super::filtros::resolver_grupo_cadastro(&html, g)?),
-        None => None,
-    };
     let legado_para_only = pedido.tipo == TipoBloco::Assinatura
         && pedido.para.len() == 1
         && pedido.retirar_para.is_empty()
@@ -264,20 +264,19 @@ fn executar_via<V: EnvioDoControle>(
         let unico = destinos.first().cloned().expect("para presente");
         projetar(numero, unidade, atuais, unico)
     } else {
-        let conf_atual = if pedido.descricao.is_some() || grupo_alvo.is_some() {
-            Some(cadastro::ler_confirmacao(&html, numero)?)
-        } else {
-            None
-        };
         let descricao_atual = if pedido.descricao.is_some() {
-            conf_atual.as_ref().map(|c| c.descricao.clone())
+            Some(cadastro::ler_confirmacao(&html, numero)?.descricao)
         } else {
             None
         };
-        let grupo_atual = if grupo_alvo.is_some() {
-            conf_atual.as_ref().map(|c| c.grupo.clone())
+        let (grupo_anterior, grupo_alvo) = if let Some(grupo_pedido) = pedido.grupo {
+            let opcoes = super::grupo::ler_opcoes(&html)?;
+            let atual = super::grupo::selecionado(&opcoes)
+                .ok_or(super::grupo::ErroGrupo::SeletorDeGrupoAusente)?;
+            let alvo = super::grupo::resolver(&opcoes, grupo_pedido)?;
+            (Some(atual.id.clone()), Some(alvo.id.clone()))
         } else {
-            None
+            (None, None)
         };
         let ja_associada = (!destinos.is_empty()).then(|| {
             destinos
@@ -292,10 +291,10 @@ fn executar_via<V: EnvioDoControle>(
             .descricao
             .zip(descricao_atual.as_ref())
             .is_some_and(|(nova, atual)| normalizar_nl(nova) != normalizar_nl(atual));
-        let mudaria_grupo = grupo_alvo
+        let mudaria_grupo = grupo_anterior
             .as_ref()
-            .zip(grupo_atual.as_ref())
-            .is_some_and(|(novo, atual)| novo != atual);
+            .zip(grupo_alvo.as_ref())
+            .is_some_and(|(atual, alvo)| atual != alvo);
         let destino = if destinos.len() == 1 {
             Some(destinos[0].clone())
         } else {
@@ -318,8 +317,8 @@ fn executar_via<V: EnvioDoControle>(
             retirar_destinos: retirar_campo,
             descricao_atual,
             descricao: pedido.descricao.map(str::to_owned),
-            grupo_atual,
-            grupo: grupo_alvo.clone(),
+            grupo_anterior,
+            grupo: grupo_alvo,
             atuais: (pedido.tipo != TipoBloco::Interno).then_some(atuais),
             ja_associada,
             mudaria: mudaria_para || mudaria_retirar || mudaria_descricao || mudaria_grupo,
@@ -339,8 +338,8 @@ fn executar_via<V: EnvioDoControle>(
         if let Some(nova) = pedido.descricao {
             esperado.descricao = nova.to_owned();
         }
-        if let Some(novo_grupo) = grupo_alvo {
-            esperado.grupo = novo_grupo;
+        if let Some(ref grupo_id) = previa.grupo {
+            esperado.grupo = grupo_id.clone();
         }
         let submissao = submissao::derivar(
             &tela_lista.instalacao,

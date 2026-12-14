@@ -175,37 +175,6 @@ fn ler_snapshot(html: &HtmlServido) -> Result<SnapshotFiltros, FalhaLeitura> {
     })
 }
 
-pub(in crate::bloco_cli) fn resolver_grupo_cadastro(
-    html: &HtmlServido,
-    pedido: &str,
-) -> Result<String, FalhaLeitura> {
-    let dom = arvore(html);
-    let form = crate::formulario_web::localizar_formulario(&dom, "frmBlocoCadastro")?;
-    let sel = form
-        .descendentes()
-        .find(|n| n.atributo("name") == Some("selGrupoBloco") && !n.presente("disabled"))
-        .ok_or(FalhaLeitura::GrupoDeBlocoNaoEncontrado)?;
-    let opcoes: Vec<(String, String)> = sel
-        .elementos("option")
-        .filter(|o| !o.presente("disabled"))
-        .filter_map(|o| {
-            let val = o.atributo("value")?.to_owned();
-            let texto = o.texto().split_whitespace().collect::<Vec<_>>().join(" ");
-            Some((val, texto))
-        })
-        .collect();
-    if pedido.trim().is_empty() {
-        if let Some((val, _)) = opcoes.iter().find(|(v, _)| v == "null") {
-            return Ok(val.clone());
-        }
-        if let Some((val, _)) = opcoes.iter().find(|(v, _)| v.is_empty()) {
-            return Ok(val.clone());
-        }
-        return Err(FalhaLeitura::GrupoDeBlocoNaoEncontrado);
-    }
-    resolver_grupo(&opcoes, pedido)
-}
-
 fn resolver_grupo(opcoes: &[(String, String)], pedido: &str) -> Result<String, FalhaLeitura> {
     let pedido_limpo = pedido.split_whitespace().collect::<Vec<_>>().join(" ");
     let por_nome: Vec<&str> = opcoes
