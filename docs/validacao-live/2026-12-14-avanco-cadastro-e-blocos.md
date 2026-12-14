@@ -1,3 +1,9 @@
+---
+type: SEIObservation
+title: Validação live — Avanço de cadastro listar-prioridades e bloco incluir (14/12/2026)
+description: Registro da validação sintética e ao vivo nas instalações públicas de treinamento (pen1..pen4, ufrj, go; unb NOT_RUN) para cadastro listar-prioridades e extensões de bloco incluir (--documento repetível e --disponibilizar)
+---
+
 # Validação live — Avanço de cadastro e inclusão em blocos (14/12/2026)
 
 Registro incremental da validação em instalações públicas de treinamento do SEI
