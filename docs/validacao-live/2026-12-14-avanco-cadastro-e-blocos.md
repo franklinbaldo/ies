@@ -15,3 +15,18 @@ ampliações de `ies bloco incluir`), antes da consolidação em produção.
 
 1. `ies cadastro listar-prioridades`: descoberta dos valores configurados em `selTipoPrioridade` na unidade ativa para uso com `--prioridade` em `processo criar` e `processo alterar`.
 2. `ies bloco incluir BLOCO`: extensão da inclusão de documentos em bloco de assinatura (`--disponibilizar` via `sbmIncluirDisponibilizar` e seleção múltipla por `--documento` repetível em `frmBlocoEscolher`).
+
+## 1. `ies cadastro listar-prioridades` (validado ao vivo)
+
+Executado com `./target/debug/ies --json cadastro listar-prioridades` a frio e aquecido (reúso do índice):
+
+| Origem | Unidade | Total | Prioridades observadas | Requisições (frio / aquecido) | Resultado |
+| --- | --- | --- | --- | --- | --- |
+| `pen1` | `TESTE` | `0` | `[]` | `4 / 3` | OK (`rc=0`) |
+| `pen2` | `TESTE` | `0` | `[]` | `4 / 3` | OK (`rc=0`) |
+| `pen3` | `TESTE` | `0` | `[]` | `4 / 3` | OK (`rc=0`) |
+| `pen4` | `TESTE` | `0` | `[]` | `4 / 3` | OK (`rc=0`) |
+| `ufrj` | `PR-P` | `6` | PcD, Idoso 60–80, Idoso >80, Doença Grave, ECA, Licença Ambiental | `4 / 3` | OK (`rc=0`) |
+| `go` | `CGE/GETEC-18153` | `3` | `alta` (`1`), `média` (`2`), `baixa` (`3`) | `4 / 3` | OK (`rc=0`) |
+| `unb` | — | — | — | — | `NOT_RUN` (timeout TLS externo) |
+

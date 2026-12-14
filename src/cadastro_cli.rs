@@ -25,6 +25,8 @@ mod hipoteses;
 enum AcaoDoCadastro {
     /// Lista todos os tipos oferecidos em Iniciar Processo para a unidade ativa.
     ListarTiposProcesso,
+    /// Lista as prioridades legais configuradas em `selTipoPrioridade` na unidade ativa.
+    ListarPrioridades,
     /// Lista os tipos de documento interno oferecidos para um processo.
     ListarTiposDocumento {
         /// NUP do processo aberto na unidade ativa.
@@ -45,8 +47,31 @@ enum AcaoDoCadastro {
     },
 }
 
+mod prioridades;
+
 pub(crate) fn executar(cli: &Cli, args: &Cadastro) -> anyhow::Result<()> {
     match &args.acao {
+        AcaoDoCadastro::ListarPrioridades => {
+            com_sessao_referencias(cli, |sessao, indice, referencias| {
+                let colheita = Colheita::das_referencias(indice, referencias);
+                let lista = prioridades::listar(
+                    sessao,
+                    cli.unidade.as_deref(),
+                    &colheita,
+                    &mut EnvioHttps,
+                )?;
+                if cli.json {
+                    let mut resposta = serde_json::to_value(&lista)?;
+                    crate::indice_local::anexar_avisos(&mut resposta, indice);
+                    println!("{resposta}");
+                } else {
+                    for item in lista.prioridades {
+                        println!("{} | {}", item.id, item.nome);
+                    }
+                }
+                Ok(())
+            })
+        }
         AcaoDoCadastro::ListarTiposProcesso => {
             com_sessao_referencias(cli, |sessao, indice, referencias| {
                 let colheita = Colheita::das_referencias(indice, referencias);
