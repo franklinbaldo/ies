@@ -20,6 +20,8 @@ use fixture_tls::{Pasta, identidade};
 #[path = "aies_acompanhamento_cli/rede.rs"]
 mod rede;
 use rede::{aceitar, ler_pedido};
+#[path = "aies_favoritos_cli/escrita.rs"]
+mod escrita;
 
 const ORIGEM: &str = "https://sei.treinamento.unb.br/sei";
 const CENARIO: &str = "favoritos-e-emails-cli";

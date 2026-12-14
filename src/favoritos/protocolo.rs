@@ -19,7 +19,7 @@ use crate::processo::NumeroProcesso;
 use crate::processo_concluir::escrita::{Contador, obter_tela};
 use crate::processo_concluir_cli::com_sessao;
 use crate::processo_obter::{
-    LeituraDasPastas, PedidoDeAndamentos, PedidoDoDocumento, PedidoDoProcesso,
+    EnvioDoProcesso as _, LeituraDasPastas, PedidoDeAndamentos, PedidoDoDocumento, PedidoDoProcesso,
     abrir_documento_na_arvore, abrir_para_escrever,
 };
 use crate::tela_html::arvore;
@@ -133,7 +133,32 @@ fn executar_cadastro(
     rede: &mut Contador<'_, EnvioHttps>,
 ) -> anyhow::Result<CadastroRealizado> {
     let cookie_str = cookie_lido.to_string();
-    let (html_form, mime_form) = obter_tela(rede, &cookie_str, url_gerenciar)?;
+    let inicial = rede.get_sem_seguir(url_gerenciar, &cookie_str)?;
+    let (url_form, html_form, mime_form) = if inicial.resposta.status_code == 302 {
+        let localizacao = inicial
+            .localizacao
+            .as_deref()
+            .context("Redirecionamento sem Location ao gerenciar favorito")?;
+        let url_cadastrar = conferir_endereco_relativo_por(
+            instalacao,
+            localizacao,
+            CADASTRAR,
+            "id_protocolo",
+            id_protocolo,
+        )
+        .map_err(|_| anyhow::anyhow!("Destino inesperado ao gerenciar favorito"))?;
+        let (html, mime) = obter_tela(rede, &cookie_str, &url_cadastrar)?;
+        (url_cadastrar, html, mime)
+    } else {
+        ensure!(
+            inicial.resposta.status_code == 200,
+            "Resposta inesperada ({}) ao gerenciar favorito",
+            inicial.resposta.status_code
+        );
+        let mime = inicial.resposta.mime.clone();
+        let html = crate::transporte::decodificar_resposta(inicial.resposta)?;
+        (url_gerenciar.to_owned(), html, mime)
+    };
     let dados = ler_formulario_novo(&html_form, id_protocolo)?;
     let escolhido = resolver_grupo_select(&dados.opcoes_grupo, grupo)?.clone();
     let desc = match descricao {
@@ -146,11 +171,11 @@ fn executar_cadastro(
         &CADASTRAR_OP,
         instalacao,
         &TelaServida {
-            url: url_gerenciar,
+            url: &url_form,
             html: &html_form,
             codificacao: cod,
         },
-        None,
+        unidade_opt,
         &[
             ("selGrupoProtocoloModelo", &escolhido.valor),
             ("txaDescricao", &desc),

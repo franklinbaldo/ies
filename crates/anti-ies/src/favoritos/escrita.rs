@@ -92,8 +92,13 @@ fn formulario_favorito(
         format!("acao_origem={CADASTRAR}&arvore=1&id_protocolo={id_protocolo}&")
     };
     let action = escapar(&url_acao(acao, &extra));
+    let cabecalho_unidade = if favorito.is_some() {
+        format!("<a id='lnkInfraUnidade'>{}</a>", escapar(unidade))
+    } else {
+        String::new()
+    };
     Resposta::html(format!(
-        "<html><body><a id='lnkInfraUnidade'>{}</a>\
+        "<html><body>{cabecalho_unidade}\
          <form id='frmProtocoloModeloCadastro' method='post' action='{action}'>\
          <input type='hidden' id='hdnInfraTipoPagina' name='hdnInfraTipoPagina' value='{tipo_pagina}'>\
          <input type='hidden' id='hdnIdProtocoloModelo' name='hdnIdProtocoloModelo' value='{}'>\
@@ -102,7 +107,6 @@ fn formulario_favorito(
          <textarea id='txaDescricao' name='txaDescricao'>{}</textarea>\
          <button type='submit' name='{botao}' value='Salvar'>Salvar</button>\
          </form></body></html>",
-        escapar(unidade),
         escapar(id_fav),
         escapar(id_protocolo),
         escapar(desc),
@@ -156,9 +160,25 @@ pub(super) fn responder_escrita(
             if resolver_protocolo(banco, instalacao, cenario, id_protocolo).is_none() {
                 return Resposta::nova(Estado::NaoEncontrado);
             }
-            formulario_favorito(banco, instalacao, cenario, unidade, id_protocolo, None)
+            redirecionar(&url_acao(
+                CADASTRAR,
+                &format!(
+                    "acao_origem={GERENCIAR}&acao_retorno={GERENCIAR}&arvore=1&id_protocolo={id_protocolo}&"
+                ),
+            ))
         }
         Some(CADASTRAR) => {
+            if metodo == "GET" {
+                let Some(id_protocolo) = parametro_unico(alvo, "id_protocolo")
+                    .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
+                else {
+                    return Resposta::nova(Estado::RequisicaoInvalida);
+                };
+                if resolver_protocolo(banco, instalacao, cenario, id_protocolo).is_none() {
+                    return Resposta::nova(Estado::NaoEncontrado);
+                }
+                return formulario_favorito(banco, instalacao, cenario, unidade, id_protocolo, None);
+            }
             if metodo != "POST" {
                 return Resposta::nova(Estado::MetodoNaoPermitido);
             }
