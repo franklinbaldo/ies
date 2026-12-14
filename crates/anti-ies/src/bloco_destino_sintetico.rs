@@ -36,10 +36,74 @@ pub(crate) fn cadastro_observado(
     Ok(cadastro)
 }
 
-fn pagina(acao: &str, numero: &str, cadastro: &Cadastro) -> String {
+pub(crate) fn grupos_unidade(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+) -> Result<Vec<iesei::grupos_bloco::Grupo>, Estado> {
+    let Ok(Some(controle)) = iesei::banco_cassettes::ler(banco, instalacao, cenario) else {
+        return Ok(Vec::new());
+    };
+    iesei::grupos_bloco::listar(
+        banco,
+        iesei::grupos_bloco::Escopo {
+            instalacao,
+            cenario,
+            unidade: controle.unidade.as_str(),
+        },
+    )
+    .map(|opt| opt.unwrap_or_default())
+    .map_err(|_| Estado::DadosInsuficientes)
+}
+
+pub(crate) fn select_grupo_html(
+    selecionado: &str,
+    grupos: &[iesei::grupos_bloco::Grupo],
+) -> String {
+    let mut html = String::from("<select name='selGrupoBloco'>");
+    let nenhum_sel = if selecionado == "null" {
+        " selected"
+    } else {
+        ""
+    };
+    write!(html, "<option value='null'{nenhum_sel}>Nenhum</option>").expect("String");
+    let mut achou = selecionado == "null";
+    for g in grupos {
+        let sel = if g.id == selecionado {
+            achou = true;
+            " selected"
+        } else {
+            ""
+        };
+        write!(
+            html,
+            "<option value='{}'{sel}>{}</option>",
+            escapar(&g.id),
+            escapar(&g.nome)
+        )
+        .expect("String");
+    }
+    if !achou && !selecionado.is_empty() {
+        write!(
+            html,
+            "<option value='{}' selected>Grupo</option>",
+            escapar(selecionado)
+        )
+        .expect("String");
+    }
+    html.push_str("</select>");
+    html
+}
+
+fn pagina(
+    acao: &str,
+    numero: &str,
+    cadastro: &Cadastro,
+    grupos: &[iesei::grupos_bloco::Grupo],
+) -> String {
     let numero = escapar(numero);
     let descricao = escapar(&cadastro.descricao);
-    let grupo = escapar(&cadastro.grupo);
+    let grupo_select = select_grupo_html(&cadastro.grupo, grupos);
     // LF sacrificial para a regra de parsing HTML do textarea.
     let mut html = format!(
         "<html><body><form id='frmBlocoCadastro' method='post' action='controlador.php?acao={acao}&amp;acao_origem={acao}&amp;id_bloco={numero}&amp;infra_hash={INFRA_HASH}'>\
@@ -47,7 +111,7 @@ fn pagina(acao: &str, numero: &str, cadastro: &Cadastro) -> String {
          <input type='text' name='txtUnidade' id='txtUnidade'>\
          <input type='hidden' name='hdnIdUnidade' id='hdnIdUnidade' value=''>\
          <textarea id='txtDescricao' name='txtDescricao'>\n{descricao}</textarea>\
-         <select name='selGrupoBloco'><option value='{grupo}' selected>Grupo</option></select>\
+         {grupo_select}\
          <input type='hidden' name='hdnUnidades' id='hdnUnidades' value=''>\
          <button type='submit' name='sbmAlterarBloco' value='Salvar'>Salvar</button>\
          <select name='selUnidades' id='selUnidades' multiple>"
@@ -103,8 +167,12 @@ pub(crate) fn responder(
         }
         return confirmar_post(corpo, banco, instalacao, cenario, tipo, acao, numero);
     }
+    let grupos = match grupos_unidade(banco, instalacao, cenario) {
+        Ok(g) => g,
+        Err(estado) => return Resposta::nova(estado),
+    };
     match cadastro_observado(banco, instalacao, cenario, tipo, numero) {
-        Ok(Some(cadastro)) => Resposta::html(pagina(acao, numero, &cadastro)),
+        Ok(Some(cadastro)) => Resposta::html(pagina(acao, numero, &cadastro, &grupos)),
         _ => Resposta::nova(Estado::DadosInsuficientes),
     }
 }
@@ -192,7 +260,7 @@ fn pedido_post(corpo: &str, tipo: Tipo, numero: &str) -> Option<Cadastro> {
 
 // Reutiliza o catálogo sintético de unidades já persistido, sem criar outra
 // tabela ou duplicar o parser de formulário. Escopo = unidade observada.
-fn catalogo(
+pub(crate) fn catalogo(
     banco: &Connection,
     instalacao: &Instalacao,
     cenario: &str,

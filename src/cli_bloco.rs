@@ -32,6 +32,12 @@ pub(crate) enum BlocoAcao {
         tipo: bloco::TipoBloco,
         #[arg(long, value_parser = clap::builder::NonEmptyStringValueParser::new())]
         descricao: String,
+        /// Nome ou ID exato do grupo de blocos (`selGrupoBloco`)
+        #[arg(long)]
+        grupo: Option<String>,
+        /// Sigla, nome ou rótulo completo exato da unidade de destino (repetível; para assinatura e reuniao)
+        #[arg(long, value_parser = crate::processo_enviar_cli::sigla_de_destino)]
+        para: Vec<String>,
         #[arg(long)]
         confirmar: bool,
     },
@@ -52,6 +58,9 @@ pub(crate) enum BlocoAcao {
         /// Nova descrição do bloco
         #[arg(long, group = "alteracao", value_parser = clap::builder::NonEmptyStringValueParser::new())]
         descricao: Option<String>,
+        /// Novo grupo de blocos (`selGrupoBloco`: nome, ID, ou `Nenhum`/vazio para limpar)
+        #[arg(long, group = "alteracao")]
+        grupo: Option<String>,
         /// Confirma a alteração por POST único e releitura
         #[arg(long)]
         confirmar: bool,

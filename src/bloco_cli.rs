@@ -28,6 +28,7 @@ mod disponibilizar;
 mod documentos;
 mod excluir;
 mod filtros;
+mod grupo;
 mod paginacao;
 mod reabrir;
 mod resolucao;
@@ -290,9 +291,18 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
             Some(BlocoAcao::Criar {
                 tipo,
                 descricao,
+                grupo,
+                para,
                 confirmar,
             }),
-        ) => criar::executar(cli, *tipo, descricao, *confirmar),
+        ) => criar::executar(
+            cli,
+            *tipo,
+            descricao,
+            grupo.as_deref(),
+            para.as_slice(),
+            *confirmar,
+        ),
         (
             None,
             Some(BlocoAcao::Alterar {
@@ -301,6 +311,7 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
                 para,
                 retirar_para,
                 descricao,
+                grupo,
                 confirmar,
             }),
         ) => destinos::executar(
@@ -311,6 +322,7 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
                 para: para.as_slice(),
                 retirar_para: retirar_para.as_slice(),
                 descricao: descricao.as_deref(),
+                grupo: grupo.as_deref(),
             },
             *confirmar,
         ),
@@ -532,6 +544,7 @@ mod tests {
                     para,
                     retirar_para,
                     descricao,
+                    grupo,
                     confirmar,
                 }),
             ..
@@ -544,6 +557,7 @@ mod tests {
         assert_eq!(para, ["DESTINO"]);
         assert!(retirar_para.is_empty());
         assert!(descricao.is_none());
+        assert!(grupo.is_none());
         assert!(!confirmar);
     }
 

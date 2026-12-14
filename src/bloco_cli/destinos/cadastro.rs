@@ -6,8 +6,8 @@ use std::collections::HashSet;
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub(in crate::bloco_cli) struct UnidadeAtual {
-    pub(super) id: String,
-    pub(super) nome: String,
+    pub(in crate::bloco_cli) id: String,
+    pub(in crate::bloco_cli) nome: String,
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -91,7 +91,7 @@ fn ler_literal(html: &HtmlServido, numero: &str) -> Result<Vec<UnidadeAtual>, Er
 pub(in crate::bloco_cli) struct CadastroConfirmacao {
     pub(super) campo_descricao: &'static str,
     pub(super) descricao: String,
-    pub(super) grupo: String,
+    pub(in crate::bloco_cli) grupo: String,
     pub(in crate::bloco_cli) destinos: Vec<UnidadeAtual>,
 }
 
