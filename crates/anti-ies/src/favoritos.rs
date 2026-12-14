@@ -8,7 +8,14 @@ use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
 use std::fmt::Write as _;
 
+mod escrita;
+pub(crate) mod grupos;
+
 pub(crate) const LISTAR: &str = "protocolo_modelo_listar";
+pub(crate) const GERENCIAR: &str = "protocolo_modelo_gerenciar";
+pub(crate) const CADASTRAR: &str = "protocolo_modelo_cadastrar";
+pub(crate) const ALTERAR: &str = "protocolo_modelo_alterar";
+pub(crate) const EXCLUIR: &str = "protocolo_modelo_excluir";
 const CONTEXTO: &str = "infra_sistema=100000100&infra_unidade_atual=110000001";
 const TAMANHO_PAGINA: usize = 50;
 
@@ -57,8 +64,15 @@ pub(crate) fn responder(
     instalacao: &Instalacao,
     cenario: &str,
 ) -> Resposta {
-    if parametro_unico(alvo, "acao") != Some(LISTAR) {
-        return Resposta::nova(Estado::NaoEncontrado);
+    match parametro_unico(alvo, "acao") {
+        Some(LISTAR) => {}
+        Some(GERENCIAR | CADASTRAR | ALTERAR | EXCLUIR) => {
+            let Some(sigla) = unidade(banco, instalacao, cenario) else {
+                return Resposta::nova(Estado::DadosInsuficientes);
+            };
+            return escrita::responder_escrita(metodo, alvo, corpo, banco, instalacao, cenario, &sigla);
+        }
+        _ => return Resposta::nova(Estado::NaoEncontrado),
     }
     let indice = match metodo {
         "GET" => 0,
@@ -86,9 +100,15 @@ fn renderizar(unidade: &str, linhas: &[FavoritoSimulado], indice: usize) -> Stri
     let fim = (inicio + TAMANHO_PAGINA).min(total);
     let tamanho = fim - inicio;
     let action = escapar(&url_acao(LISTAR, &format!("acao_origem={LISTAR}&")));
+    let grupos_url = escapar(&url_acao(
+        grupos::LISTAR,
+        &format!("acao_origem={LISTAR}&acao_retorno={LISTAR}&"),
+    ));
+    let excluir_action = url_acao(EXCLUIR, &format!("acao_origem={LISTAR}&"));
     let mut html = format!(
         "<html><body><a id='lnkInfraUnidade'>{}</a>\
          <form id='frmProtocoloModeloLista' method='post' action='{action}'>\
+         <button id='btnGrupo' type='button' value='Grupos' onclick=\"location.href='{grupos_url}'\">Grupos</button>\
          <select id='selGrupoProtocoloModelo' name='selGrupoProtocoloModelo'>\
          <option value='null' selected>Todos</option></select>",
         escapar(unidade)
@@ -114,6 +134,13 @@ fn renderizar(unidade: &str, linhas: &[FavoritoSimulado], indice: usize) -> Stri
             let data = escapar(&fav.data);
             let descricao = escapar(&fav.descricao);
             let grupo = escapar(&fav.grupo);
+            let editar = escapar(&url_acao(
+                ALTERAR,
+                &format!(
+                    "acao_origem={LISTAR}&acao_retorno={LISTAR}&id_protocolo_modelo={}&",
+                    fav.id
+                ),
+            ));
             write!(
                 html,
                 "<tr><td><input class='infraCheckbox' type='checkbox' value='{id}'></td>\
@@ -123,7 +150,8 @@ fn renderizar(unidade: &str, linhas: &[FavoritoSimulado], indice: usize) -> Stri
                  <td data-label='Data'>{data}</td>\
                  <td data-label='Descrição'>{descricao}</td>\
                  <td data-label='Grupo'>{grupo}</td>\
-                 <td data-label='Ações'></td></tr>"
+                 <td data-label='Ações'><a href='{editar}'>Alterar</a>\
+                 <a href='#ID-{id}' onclick=\"acaoExcluir('{id}','{protocolo}');\">Excluir</a></td></tr>"
             )
             .expect("formatação String");
         }
@@ -139,7 +167,11 @@ fn renderizar(unidade: &str, linhas: &[FavoritoSimulado], indice: usize) -> Stri
         "<input type='hidden' id='hdnInfraTipoPagina' name='hdnInfraTipoPagina' value='1'>\
          <input type='hidden' id='hdnInfraNroItens' name='hdnInfraNroItens' value='{tamanho}'>\
          <input type='hidden' id='hdnInfraItemId' name='hdnInfraItemId' value=''>\
-         <input type='hidden' id='hdnInfraPaginaAtual' name='hdnInfraPaginaAtual' value='{indice}'>"
+         <input type='hidden' id='hdnInfraItensSelecionados' name='hdnInfraItensSelecionados' value=''>\
+         <input type='hidden' id='hdnInfraPaginaAtual' name='hdnInfraPaginaAtual' value='{indice}'>\
+         <script>function acaoExcluir(id,desc){{document.getElementById('hdnInfraItemId').value=id;\
+         document.getElementById('frmProtocoloModeloLista').action='{excluir_action}';\
+         document.getElementById('frmProtocoloModeloLista').submit();}}</script>"
     )
     .expect("formatação String");
     if indice > 0 {

@@ -64,8 +64,18 @@ pub(super) fn rotear(
         crate::reaberturas::LISTAR | crate::reaberturas::EXCLUIR => {
             crate::reaberturas::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
-        crate::favoritos::LISTAR => {
+        crate::favoritos::LISTAR
+        | crate::favoritos::GERENCIAR
+        | crate::favoritos::CADASTRAR
+        | crate::favoritos::ALTERAR
+        | crate::favoritos::EXCLUIR => {
             crate::favoritos::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
+        crate::favoritos::grupos::LISTAR
+        | crate::favoritos::grupos::CADASTRAR
+        | crate::favoritos::grupos::ALTERAR
+        | crate::favoritos::grupos::EXCLUIR => {
+            crate::favoritos::grupos::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         _ => return None,
     };
