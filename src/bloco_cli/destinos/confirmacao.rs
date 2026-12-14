@@ -171,7 +171,7 @@ pub(super) fn enviar_e_conferir<V: EnvioDoControle>(
 
 #[derive(Debug, thiserror::Error)]
 #[error("ErroReleitura {{ cadastro: {cadastro:?}, detalhe: {detalhe:?} }}")]
-pub(super) struct ErroReleitura {
+pub(in crate::bloco_cli) struct ErroReleitura {
     cadastro: Option<Box<ErroDestino>>,
     detalhe: Option<Box<FalhaLeitura>>,
 }

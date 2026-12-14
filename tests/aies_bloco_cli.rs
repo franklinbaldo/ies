@@ -506,3 +506,6 @@ mod anotar;
 
 #[path = "aies_bloco_cli/processo_acoes.rs"]
 mod processo_acoes;
+
+#[path = "aies_bloco_cli/grupo.rs"]
+mod grupo;

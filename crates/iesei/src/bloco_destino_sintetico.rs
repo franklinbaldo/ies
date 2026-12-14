@@ -280,8 +280,25 @@ pub fn alterar_tipado(
     if !gerado {
         return Ok(Confirmacao::EstadoNaoGerado);
     }
-    if atual.grupo != enviado.grupo || enviado.descricao.trim().is_empty() {
+    if enviado.grupo.trim().is_empty() || enviado.descricao.trim().is_empty() {
         return Ok(Confirmacao::FormularioObsoleto);
+    }
+    if atual.grupo != enviado.grupo && enviado.grupo != "null" {
+        let valido = match crate::banco_cassettes::ler(&tx, instalacao, cenario) {
+            Ok(Some(controle)) => crate::grupos_bloco::listar(
+                &tx,
+                crate::grupos_bloco::Escopo {
+                    instalacao,
+                    cenario,
+                    unidade: controle.unidade.as_str(),
+                },
+            )?
+            .is_some_and(|lista| lista.iter().any(|g| g.id == enviado.grupo)),
+            _ => false,
+        };
+        if !valido {
+            return Ok(Confirmacao::FormularioObsoleto);
+        }
     }
     if tipo == blocos::Tipo::Interno && !enviado.destinos.is_empty() {
         return Ok(Confirmacao::DestinoInvalido);
@@ -306,6 +323,45 @@ pub fn alterar_tipado(
                 return Ok(Confirmacao::DestinoInvalido);
             }
             destinos_norm.push(cand.clone());
+        }
+    }
+    if atual.grupo != enviado.grupo {
+        let tabela = if tipo == blocos::Tipo::Assinatura {
+            "sim_bloco_cadastro_sintetico"
+        } else {
+            "sim_bloco_cadastro_tipado"
+        };
+        tx.execute(
+            &format!(
+                "UPDATE {tabela} SET grupo=?5
+                 WHERE origem=?1 AND cenario=?2 AND tipo=?3 AND numero=?4"
+            ),
+            params![
+                instalacao.url_base(),
+                cenario,
+                tipo.nome(),
+                numero,
+                enviado.grupo
+            ],
+        )?;
+        if enviado.grupo == "null" {
+            tx.execute(
+                "DELETE FROM sim_bloco_linha_grupo
+                 WHERE origem=?1 AND cenario=?2 AND tipo=?3 AND numero=?4",
+                params![instalacao.url_base(), cenario, tipo.nome(), numero],
+            )?;
+        } else {
+            tx.execute(
+                "INSERT OR REPLACE INTO sim_bloco_linha_grupo(origem,cenario,tipo,numero,id_grupo)
+                 VALUES(?1,?2,?3,?4,?5)",
+                params![
+                    instalacao.url_base(),
+                    cenario,
+                    tipo.nome(),
+                    numero,
+                    enviado.grupo
+                ],
+            )?;
         }
     }
     if normalizar_textarea(&atual.descricao) != normalizar_textarea(&enviado.descricao) {

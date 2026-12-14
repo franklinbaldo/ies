@@ -269,8 +269,37 @@ pub fn acrescentar(
     tipo: Tipo,
     descricao: &str,
 ) -> rusqlite::Result<String> {
-    if descricao.trim().is_empty() {
+    acrescentar_com_opcoes(banco, instalacao, cenario, tipo, descricao, "null", &[])
+}
+
+/// Cria identidade sintética no cadastro de bloco de página única com grupo e destinos iniciais.
+/// # Errors
+/// Recusa cadastro ausente/parcial e propaga falha SQLite sem gravar parcialmente.
+pub fn acrescentar_com_opcoes(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    tipo: Tipo,
+    descricao: &str,
+    grupo: &str,
+    destinos: &[crate::bloco_destino_sintetico::Destino],
+) -> rusqlite::Result<String> {
+    if descricao.trim().is_empty()
+        || grupo.trim().is_empty()
+        || (tipo == Tipo::Interno && !destinos.is_empty())
+    {
         return Err(rusqlite::Error::InvalidQuery);
+    }
+    let mut vistos = std::collections::HashSet::new();
+    for d in destinos {
+        if d.id.is_empty()
+            || d.nome.is_empty()
+            || d.id.contains(['¥', '±'])
+            || d.nome.contains(['¥', '±'])
+            || !vistos.insert(d.id.as_str())
+        {
+            return Err(rusqlite::Error::InvalidQuery);
+        }
     }
     let tx = rusqlite::Transaction::new_unchecked(banco, rusqlite::TransactionBehavior::Immediate)?;
     let foto = ler(&tx, instalacao, cenario, tipo)?.ok_or(rusqlite::Error::InvalidQuery)?;
@@ -318,6 +347,13 @@ pub fn acrescentar(
          VALUES(?1,?2,?3,?4,0,NULL,NULL)",
         params![instalacao.url_base(), cenario, tipo.nome(), id],
     )?;
+    if grupo != "null" {
+        tx.execute(
+            "INSERT OR REPLACE INTO sim_bloco_linha_grupo(origem,cenario,tipo,numero,id_grupo)
+             VALUES(?1,?2,?3,?4,?5)",
+            params![instalacao.url_base(), cenario, tipo.nome(), id, grupo],
+        )?;
+    }
     // A criação não depende de um Controle resumido para existir.
     // A autoridade da geradora, ao contrário, depende de observação válida.
     if instalacao.url_base() == "https://sei.test/sei" {
@@ -326,9 +362,17 @@ pub fn acrescentar(
             if tipo == Tipo::Assinatura {
                 tx.execute(
                     "INSERT INTO sim_bloco_cadastro_sintetico(origem,cenario,tipo,numero,grupo)
-                     VALUES(?1,?2,?3,?4,'null')",
-                    params![instalacao.url_base(), cenario, tipo.nome(), id],
+                     VALUES(?1,?2,?3,?4,?5)",
+                    params![instalacao.url_base(), cenario, tipo.nome(), id, grupo],
                 )?;
+                for (pos, d) in destinos.iter().enumerate() {
+                    let pos = i64::try_from(pos).map_err(|_| rusqlite::Error::InvalidQuery)?;
+                    tx.execute(
+                        "INSERT INTO sim_bloco_destino_sintetico(origem,cenario,tipo,numero,posicao,id,nome)
+                         VALUES(?1,?2,?3,?4,?5,?6,?7)",
+                        params![instalacao.url_base(), cenario, tipo.nome(), id, pos, d.id, d.nome],
+                    )?;
+                }
                 match crate::banco_cassettes::ler(&tx, instalacao, cenario) {
                     Ok(Some(controle)) if !controle.unidade.as_str().contains('\0') => {
                         tx.execute(
@@ -345,9 +389,17 @@ pub fn acrescentar(
             } else {
                 tx.execute(
                     "INSERT INTO sim_bloco_cadastro_tipado(origem,cenario,tipo,numero,grupo)
-                     VALUES(?1,?2,?3,?4,'null')",
-                    params![instalacao.url_base(), cenario, tipo.nome(), id],
+                     VALUES(?1,?2,?3,?4,?5)",
+                    params![instalacao.url_base(), cenario, tipo.nome(), id, grupo],
                 )?;
+                for (pos, d) in destinos.iter().enumerate() {
+                    let pos = i64::try_from(pos).map_err(|_| rusqlite::Error::InvalidQuery)?;
+                    tx.execute(
+                        "INSERT INTO sim_bloco_destino_tipado(origem,cenario,tipo,numero,posicao,id,nome)
+                         VALUES(?1,?2,?3,?4,?5,?6,?7)",
+                        params![instalacao.url_base(), cenario, tipo.nome(), id, pos, d.id, d.nome],
+                    )?;
+                }
             }
         }
     }
