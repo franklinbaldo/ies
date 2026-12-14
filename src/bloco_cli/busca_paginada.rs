@@ -58,7 +58,7 @@ pub(super) fn procurar_bloco_outras_paginas<V: EnvioDoControle>(
             }))
         };
     if pagina_inicial != 1 {
-        let (p1, u, h, m) = post_pagina(
+        let (p1, u, h, m) = match post_pagina(
             &cur_url,
             &cur_html,
             &cur_mime,
@@ -72,7 +72,11 @@ pub(super) fn procurar_bloco_outras_paginas<V: EnvioDoControle>(
             sessao,
             envio,
             requisicoes,
-        )?;
+        ) {
+            Ok(res) => res,
+            Err(FalhaLeitura::Bloco(ErroBloco::PaginaDeBlocosNaoOferecida)) => return Ok(None),
+            Err(erro) => return Err(erro),
+        };
         tamanho_pagina = p1.lista.itens.len();
         cur_url = u;
         cur_html = h;
@@ -89,7 +93,7 @@ pub(super) fn procurar_bloco_outras_paginas<V: EnvioDoControle>(
             if pagina == pagina_inicial {
                 continue;
             }
-            let (pn, u, h, m) = post_pagina(
+            let (pn, u, h, m) = match post_pagina(
                 &cur_url,
                 &cur_html,
                 &cur_mime,
@@ -103,7 +107,11 @@ pub(super) fn procurar_bloco_outras_paginas<V: EnvioDoControle>(
                 sessao,
                 envio,
                 requisicoes,
-            )?;
+            ) {
+                Ok(res) => res,
+                Err(FalhaLeitura::Bloco(ErroBloco::PaginaDeBlocosNaoOferecida)) => break,
+                Err(erro) => return Err(erro),
+            };
             cur_url = u;
             cur_html = h;
             cur_mime = m;
