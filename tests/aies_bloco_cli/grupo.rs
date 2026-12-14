@@ -153,7 +153,7 @@ fn criar_bloco_com_grupo_e_para_persiste_e_confere_em_assinatura_e_reuniao() {
     let proxy = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let porta = proxy.local_addr().unwrap().port();
 
-    let esperados = 4 + 9 + 8;
+    let esperados = 4 + 7 + 6;
     let sim = thread::spawn(move || {
         let mut banco = Connection::open_in_memory().unwrap();
         let origem = Instalacao::interpretar(ORIGEM).unwrap();

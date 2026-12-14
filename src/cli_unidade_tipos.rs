@@ -224,6 +224,23 @@ pub(crate) enum UnidadeAcao {
         #[arg(long, value_name = "AAAA-MM", value_parser = unidade_retornos_web::mes_da_cli)]
         mes: Option<unidade_retornos::MesAno>,
     },
+    /// Lista processos atribuídos por usuário via Controle (`procedimento_atribuicao_listar`)
+    ListarAtribuicoes {
+        /// Sigla/login, nome ou ID do usuário atribuído publicado no Controle
+        #[arg(long)]
+        usuario: Option<String>,
+        /// Pede a página N das atribuições do usuário (1-based; exige `--usuario`)
+        #[arg(
+            long,
+            value_name = "N",
+            value_parser = clap::value_parser!(u32).range(1..),
+            requires = "usuario"
+        )]
+        pagina: Option<u32>,
+        /// Lê todas as páginas publicadas para `--usuario` até o fim e restaura a página 1
+        #[arg(long, conflicts_with = "pagina", requires = "usuario")]
+        todas: bool,
+    },
     /// Lista os processos sobrestados na unidade ativa
     #[command(visible_alias = "listar-sobrestados")]
     Sobrestados {

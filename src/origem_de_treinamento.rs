@@ -139,6 +139,12 @@ impl Escrita {
     ///   `--nivel restrito --hipotese-legal`, `--copia-editavel`, `--modelo`):
     ///   `docs/validacao-live/2026-12-13-avanco-cadastro-catalogos-e-relacionada-prod.md`
     ///   (validado na UFRJ `FCC`, `unb` `NOT_RUN`);
+    /// - `bloco criar`/`alterar`/`listar` (`--grupo`, `--para`, filtros),
+    ///   `unidade listar-atribuicoes`, `documento alterar` (`--interessado`,
+    ///   `--destinatario`, `--assunto`, `--remetente`, `--com-propriedades`) e
+    ///   `documento enviar-email` sem `--processo`:
+    ///   `docs/validacao-live/2026-12-13-avanco-blocos-atribuicoes-doc-alterar-prod.md`
+    ///   (validado em `pen1`..`pen4`, `ufrj`, `go`; `unb` `NOT_RUN`);
     /// - `bloco criar --grupo/--para`, `bloco alterar --grupo` e prioridade de
     ///   processo (`processo criar/alterar --prioridade` e leitura):
     ///   `docs/validacao-live/2026-12-14-avanco-blocos-prioridade-prod.md`

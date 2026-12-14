@@ -1,15 +1,15 @@
 //! Resolução de destinos, derivação de formulário e releitura para `bloco criar` com `--grupo`/`--para`.
-use super::super::abertura::Abertura;
 use super::super::destinos::{self, cadastro::UnidadeAtual};
-use super::super::{Colheita, EnvioDoControle, FalhaLeitura, ReferenciasDaSessao};
+use super::super::{EnvioDoControle, FalhaLeitura};
 use super::{campo_descricao, derivar_cadastro_tipado};
-use crate::bloco::TipoBloco;
+use crate::bloco::{self, TipoBloco};
 use crate::formulario_web::{
     ConferenciaDaUnidade, ConsultaAjax, EfeitoAvaliado, EnvioDoFormulario, EstadoDoProcesso,
     OperacaoDeFormulario, ResultadoDoEnvio, SubmissaoDerivada, TelaServida, derivar_consulta_ajax,
-    derivar_submissao,
+    derivar_submissao, valor_da_lupa,
 };
 use crate::instalacao::Instalacao;
+use crate::pagina_do_controle::codificacao_da_tela;
 use crate::processo_enviar::ler_resposta_da_consulta;
 use crate::transporte;
 
@@ -21,12 +21,12 @@ const CONSULTA_UNIDADE: ConsultaAjax = ConsultaAjax {
     },
 };
 
-fn operacao_criar_com_destinos(tipo: TipoBloco) -> OperacaoDeFormulario {
+const fn operacao_criar_com_destinos(tipo: TipoBloco) -> OperacaoDeFormulario {
     OperacaoDeFormulario {
         acao: tipo.acao_cadastrar(),
         formulario: "frmBlocoCadastro",
         envio: EnvioDoFormulario::BotaoDeEnvio("sbmCadastrarBloco"),
-        campos_ocultos_exigidos: &[],
+        campos_ocultos_exigidos: &["hdnUnidades"],
         campos_ocultos_reescritos: &["hdnUnidades"],
         campos_usuario: &[
             "txtDescricao",
@@ -49,12 +49,13 @@ pub(super) fn resolver_destinos<V: EnvioDoControle>(
     tela: &TelaServida<'_>,
     cookie: &str,
     para: &[String],
-) -> anyhow::Result<Vec<UnidadeAtual>> {
+) -> Result<Vec<UnidadeAtual>, FalhaLeitura> {
     if para.is_empty() {
         return Ok(Vec::new());
     }
-    let declarada = destinos::ajax::url_publicada(tela.html)
-        .ok_or_else(|| anyhow::anyhow!("Autocomplete de unidade não declarado no cadastro"))?;
+    let declarada = destinos::ajax::url_publicada(tela.html).ok_or_else(|| {
+        FalhaLeitura::Destino("Autocomplete de unidade não declarado no cadastro".to_owned())
+    })?;
     let mut out = Vec::new();
     for termo in para {
         let consulta = derivar_consulta_ajax(
@@ -64,8 +65,10 @@ pub(super) fn resolver_destinos<V: EnvioDoControle>(
             &declarada,
             &[("palavras_pesquisa", termo.as_str())],
         )?;
-        let itens = ler_resposta_da_consulta(envio.post(consulta, cookie)?)?;
-        let escolhido = destinos::escolher(termo, &itens)?;
+        let itens = ler_resposta_da_consulta(envio.post(consulta, cookie)?)
+            .map_err(|e| FalhaLeitura::Destino(e.to_string()))?;
+        let escolhido =
+            destinos::escolher(termo, &itens).map_err(|e| FalhaLeitura::Destino(e.to_string()))?;
         if !out.iter().any(|d: &UnidadeAtual| d.id == escolhido.id) {
             out.push(escolhido);
         }
@@ -87,11 +90,11 @@ pub(super) fn derivar_com_opcoes(
     }
     let campo = campo_descricao(tela.html)?;
     let operacao = operacao_criar_com_destinos(tipo);
-    let hdn_unidades = destinos_lista
-        .iter()
-        .map(|d| format!("{}±{}", d.id, d.nome))
-        .collect::<Vec<_>>()
-        .join("¥");
+    let hdn_unidades = valor_da_lupa(
+        destinos_lista
+            .iter()
+            .map(|d| (d.id.as_str(), d.nome.as_str())),
+    );
     let mut pares: Vec<(&str, &str)> = vec![
         (campo, descricao),
         ("selGrupoBloco", grupo),
@@ -110,31 +113,26 @@ pub(super) fn derivar_com_opcoes(
     )?)
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn conferir_cadastro_persistido<V: EnvioDoControle>(
-    sessao: &ReferenciasDaSessao,
-    colheita: &Colheita<'_>,
+pub(super) fn conferir_cadastro<V: EnvioDoControle>(
     envio: &mut V,
-    tipo: TipoBloco,
-    unidade: &str,
-    id: &str,
+    instalacao: &Instalacao,
     cookie: &str,
-    grupo: &str,
-    destinos_lista: &[UnidadeAtual],
-) -> anyhow::Result<()> {
-    let mut abertura_conf = Abertura::nova(sessao, colheita, envio);
-    let (_, aberta) = abertura_conf.lista(tipo, Some(unidade))?;
-    let url_alt = aberta
-        .lista
-        .url_de_alteracao_tipada(&aberta.tela.instalacao, &aberta.tela.url, id, tipo)
-        .map_err(FalhaLeitura::from)?;
-    let resp_alt = abertura_conf.envio.get(&url_alt, cookie)?;
-    let html_alt = transporte::decodificar_resposta(resp_alt)?;
-    let conf = destinos::cadastro::ler_confirmacao(&html_alt, id)?;
-    if conf.grupo != grupo {
-        return Err(FalhaLeitura::NaoConfirmado.into());
+    (url_lista, lista): (&str, &bloco::ListaComLinks),
+    (id, tipo): (&str, TipoBloco),
+    grupo_esperado: &str,
+    destinos_esperados: &[UnidadeAtual],
+) -> Result<Vec<UnidadeAtual>, FalhaLeitura> {
+    let url = lista.url_de_alteracao_tipada(instalacao, url_lista, id, tipo)?;
+    let resposta = envio.get(&url, cookie)?;
+    let _ = codificacao_da_tela(&resposta.mime).ok_or(FalhaLeitura::NaoConfirmado)?;
+    let html =
+        transporte::decodificar_resposta(resposta).map_err(|_| FalhaLeitura::NaoConfirmado)?;
+    let conf =
+        destinos::cadastro::ler_confirmacao(&html, id).map_err(|_| FalhaLeitura::NaoConfirmado)?;
+    if conf.grupo != grupo_esperado {
+        return Err(FalhaLeitura::NaoConfirmado);
     }
-    let mut esp: Vec<_> = destinos_lista
+    let mut esp: Vec<_> = destinos_esperados
         .iter()
         .map(|d| (d.id.as_str(), d.nome.as_str()))
         .collect();
@@ -146,7 +144,7 @@ pub(super) fn conferir_cadastro_persistido<V: EnvioDoControle>(
     esp.sort_unstable();
     lidos.sort_unstable();
     if esp != lidos {
-        return Err(FalhaLeitura::NaoConfirmado.into());
+        return Err(FalhaLeitura::NaoConfirmado);
     }
-    Ok(())
+    Ok(conf.destinos)
 }

@@ -147,3 +147,39 @@ fn documento_email_reusa_arvore_assinada_e_rele_historico() {
     assert!(eventos_prev_quentes.contains(&"GET procedimento_visualizar".to_owned()));
     assert!(eventos_prev_quentes.contains(&"GET documento_enviar_email".to_owned()));
 }
+
+#[test]
+fn documento_email_resolve_processo_pela_arvore_sem_flag_processo() {
+    let args = [
+        "--json",
+        "documento",
+        "enviar-email",
+        DOC_A,
+        "--de",
+        "unidade@example.test",
+        "--para",
+        "destino@example.test",
+        "--assunto",
+        "Ensaio sem processo explicito",
+        "--mensagem",
+        "Sem envio externo.",
+        "--confirmar",
+    ];
+    let (saida, trilha) = apoio::executar_email_indice_frio(true, &args);
+    assert_eq!(
+        saida.status.code(),
+        Some(0),
+        "{}; trilha={trilha:?}",
+        String::from_utf8_lossy(&saida.stderr)
+    );
+    let valor = json(&saida);
+    assert_eq!(valor["processo"], NUP_A);
+    assert_eq!(valor["numero"], DOC_A);
+    assert_eq!(valor["estado"], "confirmado");
+    assert_eq!(valor["correspondencia"], "2");
+    assert!(
+        trilha
+            .iter()
+            .any(|evento| evento == "POST documento_enviar_email")
+    );
+}

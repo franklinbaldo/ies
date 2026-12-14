@@ -113,5 +113,6 @@ pub(super) fn controle_com_menus(
     let resposta =
         crate::estatisticas_unidade::acrescentar_menu(resposta, banco, instalacao, cenario);
     let resposta = crate::reaberturas::acrescentar_menu(resposta, banco, instalacao, cenario);
-    crate::favoritos::acrescentar_menu(resposta, banco, instalacao, cenario)
+    let resposta = crate::favoritos::acrescentar_menu(resposta, banco, instalacao, cenario);
+    crate::processo_atribuicao::lista::acrescentar_links(resposta, banco, instalacao, cenario)
 }

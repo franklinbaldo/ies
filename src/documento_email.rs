@@ -33,9 +33,6 @@ pub(crate) fn tentar_enviar(cli: &Cli) -> Option<anyhow::Result<()>> {
         confirmar,
     } = args;
     Some((|| {
-        let processo = processo
-            .as_ref()
-            .context("Informe --processo NUP para enviar o documento")?;
         let destinatarios = anexos::juntar_destinatarios(para)?;
         let email = web::Email {
             de,
@@ -59,7 +56,7 @@ pub(crate) fn tentar_enviar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 sessao,
                 &PedidoDoDocumento {
                     numero,
-                    processo: Some(processo),
+                    processo: processo.as_ref(),
                     unidade: cli.unidade.as_deref(),
                     anexo: PedidoDoAnexo::default(),
                 },

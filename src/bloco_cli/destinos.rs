@@ -149,6 +149,39 @@ fn inserir_unico(lista: &mut Vec<UnidadeAtual>, item: UnidadeAtual) {
     }
 }
 
+pub(in crate::bloco_cli) fn resolver_destinos_cadastro<V: EnvioDoControle>(
+    envio: &mut V,
+    instalacao: &crate::instalacao::Instalacao,
+    tela: &TelaServida<'_>,
+    cookie: &str,
+    pedidos: &[String],
+    atuais: &[UnidadeAtual],
+) -> Result<Vec<UnidadeAtual>, ErroDestino> {
+    let mut destinos = Vec::new();
+    if pedidos.is_empty() {
+        return Ok(destinos);
+    }
+    let declarada = ajax::url_publicada(tela.html).ok_or(ErroDestino::AutocompleteNaoDeclarado)?;
+    for para in pedidos {
+        let consulta = derivar_consulta_ajax(
+            &CONSULTA,
+            instalacao,
+            tela,
+            &declarada,
+            &[("palavras_pesquisa", para.as_str())],
+        )?;
+        let itens = ler_resposta_da_consulta(envio.post(consulta, cookie)?)?;
+        let escolhido = escolher(para, &itens)?;
+        let efetivo = atuais
+            .iter()
+            .find(|atual| atual.id == escolhido.id)
+            .cloned()
+            .unwrap_or(escolhido);
+        inserir_unico(&mut destinos, efetivo);
+    }
+    Ok(destinos)
+}
+
 fn executar_via<V: EnvioDoControle>(
     mut abertura: Abertura<'_, '_, V>,
     unidade_esperada: Option<&str>,
@@ -200,27 +233,14 @@ fn executar_via<V: EnvioDoControle>(
         html: &html,
         codificacao,
     };
-    let mut destinos = Vec::new();
-    if !pedido.para.is_empty() {
-        let declarada = ajax::url_publicada(&html).ok_or(ErroDestino::AutocompleteNaoDeclarado)?;
-        for para in pedido.para {
-            let consulta = derivar_consulta_ajax(
-                &CONSULTA,
-                &tela_lista.instalacao,
-                &tela,
-                &declarada,
-                &[("palavras_pesquisa", para.as_str())],
-            )?;
-            let itens = ler_resposta_da_consulta(abertura.envio.post(consulta, cookie)?)?;
-            let escolhido = escolher(para, &itens)?;
-            let efetivo = atuais
-                .iter()
-                .find(|atual| atual.id == escolhido.id)
-                .cloned()
-                .unwrap_or(escolhido);
-            inserir_unico(&mut destinos, efetivo);
-        }
-    }
+    let destinos = resolver_destinos_cadastro(
+        abertura.envio,
+        &tela_lista.instalacao,
+        &tela,
+        cookie,
+        pedido.para,
+        &atuais,
+    )?;
     let mut retirados = Vec::new();
     if !pedido.retirar_para.is_empty() {
         let pares: Vec<(String, String)> = atuais

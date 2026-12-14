@@ -18,20 +18,26 @@ pub(super) struct PedidoAlteracao<'a> {
     pub(super) data: Option<String>,
     pub(super) nivel: Option<NivelDeCriacao>,
     pub(super) hipotese_legal: Option<&'a str>,
+    pub(super) participantes: super::participantes::PedidoParticipantes<'a>,
 }
 
 pub(super) struct Alvos<'a> {
     pub(super) pedido: PedidoAlteracao<'a>,
     pub(super) id_hipotese_resolvida: Option<String>,
     pub(super) nivel_pedido_texto: Option<String>,
+    pub(super) participantes: super::participantes::PlanoParticipantes,
 }
 
 pub(super) fn normalizar_quebras(texto: &str) -> String {
     texto.replace("\r\n", "\n").replace('\r', "\n")
 }
 
-fn normalizar_espacos(texto: &str) -> String {
-    texto.split_whitespace().collect::<Vec<_>>().join(" ")
+pub(super) fn normalizar_espacos(texto: &str) -> String {
+    texto
+        .replace('\u{a0}', " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 pub(super) fn formatar_nivel(nivel: NivelDeAcesso, hipotese: Option<&(String, String)>) -> String {
@@ -43,6 +49,10 @@ pub(super) fn formatar_nivel(nivel: NivelDeAcesso, hipotese: Option<&(String, St
     }
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Recebe todas as dimensões opcionais de alteração cadastral do documento"
+)]
 pub(super) fn validar_pedido<'a>(
     descricao: Option<&'a str>,
     observacao: Option<&'a str>,
@@ -51,6 +61,7 @@ pub(super) fn validar_pedido<'a>(
     data: Option<crate::unidade_retornos::DataCivil>,
     nivel: Option<NivelDeCriacao>,
     hipotese_legal: Option<&'a str>,
+    participantes_args: &'a super::participantes::AlterarParticipantesArgs,
 ) -> anyhow::Result<PedidoAlteracao<'a>> {
     if let Some(d) = descricao {
         ensure!(!d.as_bytes().contains(&0), "DescricaoDeDocumentoInvalida");
@@ -72,6 +83,7 @@ pub(super) fn validar_pedido<'a>(
         (Some(NivelDeCriacao::Publico), Some(_)) => bail!("HipoteseExigeNivelRestrito"),
         _ => {}
     }
+    let participantes = super::participantes::PedidoParticipantes::de_args(participantes_args)?;
     Ok(PedidoAlteracao {
         descricao,
         observacao: obs,
@@ -80,6 +92,7 @@ pub(super) fn validar_pedido<'a>(
         data: data.map(|d| d.to_string()),
         nivel,
         hipotese_legal,
+        participantes,
     })
 }
 
@@ -310,6 +323,7 @@ pub(super) fn conferir_releitura_estendida(
     if let Some(nivel) = alvos.pedido.nivel {
         antes.nivel_de_acesso = nivel.como_acesso();
     }
+    super::participantes::aplicar_esperado_na_releitura(&mut antes, &alvos.participantes);
     ensure!(antes == depois, "{incerta}");
     let depois_hipotese =
         ler_hipotese_selecionada(nova_html, documento, processo).context(incerta)?;
@@ -377,4 +391,5 @@ pub(super) fn montar_json(
         );
         mapa.insert("nivel".into(), Value::String(nivel_pedido.clone()));
     }
+    super::participantes::montar_json(mapa, antes, &alvos.participantes);
 }

@@ -2,7 +2,7 @@
 type: CommandContract
 title: Enviar documento por correio eletrônico
 operation: documento.enviar_email
-command: ies documento --processo NUP enviar-email NUMERO --de ENDERECO --para ENDERECO [--para ENDERECO ...] [--cco] --assunto TEXTO --mensagem TEXTO [--confirmar]
+command: ies documento [--processo NUP] enviar-email NUMERO --de ENDERECO --para ENDERECO [--para ENDERECO ...] [--cco] --assunto TEXTO --mensagem TEXTO [--confirmar]
 effect: write
 implementation: complete
 ---

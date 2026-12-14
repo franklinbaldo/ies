@@ -12,7 +12,7 @@ Parte do [contrato da CLI](../cli.md).
   (leitura Web por menu observado; contratos
   [listar](bloco-listar.md) e [obter](bloco-obter.md); #256).
 - `ies bloco criar [--tipo assinatura|interno|reuniao] --descricao TEXTO [--grupo GRUPO] [--para DESTINO ...] [--confirmar]`
-  (criação de bloco de assinatura, interno ou de reunião com padrão `assinatura`; `--grupo` seleciona `selGrupoBloco` por nome ou ID exato e `--para` repetível inclui unidades de destino em `assinatura` e `reuniao`, recusado em `interno`; validado em treinamento nas 6 instalações alcançáveis e liberado em produção).
+  (criação de bloco de assinatura, interno ou de reunião com padrão `assinatura`; `--grupo` seleciona `selGrupoBloco` por nome ou ID exato e `--para` repetível inclui unidades de destino em `assinatura` e `reuniao` via `unidade_auto_completar_outras`, recusado em `interno`; validado em treinamento nas 6 instalações alcançáveis e liberado em produção).
 - `ies [--unidade ORIGEM] bloco alterar BLOCO [--tipo assinatura|interno|reuniao] [--para DESTINO ...] [--retirar-para DESTINO ...] [--descricao TEXTO] [--grupo GRUPO] [--confirmar]`
   (prévia e confirmação em produção e bancada para blocos de assinatura,
   internos — `--descricao` e `--grupo` — e de reunião; acréscimo ou retirada de

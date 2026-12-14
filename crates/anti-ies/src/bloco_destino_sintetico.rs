@@ -9,7 +9,7 @@ use iesei::{
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 use std::fmt::Write as _;
 
-const ORIGEM: &str = "https://sei.test/sei";
+pub(crate) const ORIGEM: &str = "https://sei.test/sei";
 
 fn tipo_e_acao(alvo: &str) -> Option<(Tipo, &'static str)> {
     match parametro_unico(alvo, "acao") {
@@ -218,21 +218,10 @@ fn campos_post(corpo: &str) -> Option<[String; 7]> {
     Some([id, txt, hdn, descricao, grupo, unidades, botao])
 }
 
-fn pedido_post(corpo: &str, tipo: Tipo, numero: &str) -> Option<Cadastro> {
+pub(crate) fn parse_unidades(
+    unidades: &str,
+) -> Option<Vec<iesei::bloco_destino_sintetico::Destino>> {
     use iesei::bloco_destino_sintetico::Destino;
-    let [id, txt, hdn, descricao, grupo, unidades, botao] = campos_post(corpo)?;
-    if id != numero
-        || !txt.is_empty()
-        || !hdn.is_empty()
-        || botao != "Salvar"
-        || grupo.is_empty()
-        || descricao.trim().is_empty()
-    {
-        return None;
-    }
-    if tipo == Tipo::Interno && !unidades.is_empty() {
-        return None;
-    }
     let mut destinos = Vec::new();
     if !unidades.is_empty() {
         for item in unidades.split('¥') {
@@ -251,6 +240,51 @@ fn pedido_post(corpo: &str, tipo: Tipo, numero: &str) -> Option<Cadastro> {
             });
         }
     }
+    Some(destinos)
+}
+
+pub(crate) fn grupo_permitido(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    grupo: &str,
+) -> bool {
+    if grupo == "null" {
+        return true;
+    }
+    iesei::banco_cassettes::ler(banco, instalacao, cenario)
+        .ok()
+        .flatten()
+        .and_then(|c| {
+            iesei::grupos_bloco::listar(
+                banco,
+                iesei::grupos_bloco::Escopo {
+                    instalacao,
+                    cenario,
+                    unidade: c.unidade.as_str(),
+                },
+            )
+            .ok()
+            .flatten()
+        })
+        .is_some_and(|grupos| grupos.iter().any(|g| g.id == grupo))
+}
+
+fn pedido_post(corpo: &str, tipo: Tipo, numero: &str) -> Option<Cadastro> {
+    let [id, txt, hdn, descricao, grupo, unidades, botao] = campos_post(corpo)?;
+    if id != numero
+        || !txt.is_empty()
+        || !hdn.is_empty()
+        || botao != "Salvar"
+        || grupo.is_empty()
+        || descricao.trim().is_empty()
+    {
+        return None;
+    }
+    if tipo == Tipo::Interno && !unidades.is_empty() {
+        return None;
+    }
+    let destinos = parse_unidades(&unidades)?;
     Some(Cadastro {
         descricao,
         grupo,
@@ -356,13 +390,21 @@ fn confirmar_post(
     let Some(pedido) = pedido_post(corpo, tipo, numero) else {
         return Resposta::nova(Estado::RequisicaoInvalida);
     };
+    let grupo_existente = cadastro_observado(banco, instalacao, cenario, tipo, numero)
+        .ok()
+        .flatten()
+        .is_some_and(|c| c.grupo == pedido.grupo);
+    if !grupo_existente && !grupo_permitido(banco, instalacao, cenario, &pedido.grupo) {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    }
     let catalogo = if tipo == Tipo::Interno {
         Vec::new()
     } else {
-        let Ok(Some(oferecidos)) = catalogo(banco, instalacao, cenario) else {
+        let Ok(oferecidos) = catalogo(banco, instalacao, cenario) else {
             return Resposta::nova(Estado::DadosInsuficientes);
         };
         oferecidos
+            .unwrap_or_default()
             .into_iter()
             .map(|m| bloco_destino_sintetico::Destino {
                 id: m.id,

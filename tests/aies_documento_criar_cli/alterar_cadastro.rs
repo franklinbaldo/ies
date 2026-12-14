@@ -270,3 +270,196 @@ fn altera_numero_e_data_do_documento_com_releitura_e_limpeza() {
         .unwrap();
     assert_eq!(data_invalida.status.code(), Some(2));
 }
+
+#[test]
+fn altera_interessados_destinatarios_e_assuntos_com_releitura_e_noop() {
+    let pasta = Pasta::nova();
+    let cadastrar = criar(true);
+    let incluir = [
+        "--json",
+        "documento",
+        "--processo",
+        NUP,
+        "alterar",
+        "1000002",
+        "--interessado",
+        "Entidade distinta",
+        "--destinatario",
+        "Entidade sentinela",
+        "--assunto",
+        "000.01",
+        "--confirmar",
+    ];
+    let repetir_noop = [
+        "--json",
+        "documento",
+        "--processo",
+        NUP,
+        "alterar",
+        "1000002",
+        "--interessado",
+        "Entidade distinta",
+        "--assunto",
+        "000.01",
+        "--confirmar",
+    ];
+    let editar_desc_preservando = [
+        "--json",
+        "documento",
+        "--processo",
+        NUP,
+        "alterar",
+        "1000002",
+        "--descricao",
+        "Descricao com listas",
+        "--confirmar",
+    ];
+    let ler_props = [
+        "--json",
+        "documento",
+        "--processo",
+        NUP,
+        "1000002",
+        "--com-propriedades",
+    ];
+    let trocar_e_retirar = [
+        "--json",
+        "documento",
+        "--processo",
+        NUP,
+        "alterar",
+        "1000002",
+        "--retirar-interessado",
+        "020",
+        "--retirar-destinatario",
+        "Entidade sentinela",
+        "--retirar-assunto",
+        "000.01",
+        "--assunto",
+        "000.02",
+        "--confirmar",
+    ];
+    let (saidas, trilha, estado) = executar_jornada(
+        &pasta,
+        false,
+        FalhaEdicao::Nenhuma,
+        false,
+        true,
+        |_, _| {},
+        |comando, _| {
+            [
+                comando(&cadastrar),
+                comando(&incluir),
+                comando(&repetir_noop),
+                comando(&editar_desc_preservando),
+                comando(&ler_props),
+                comando(&trocar_e_retirar),
+            ]
+        },
+    );
+    for (idx, saida) in saidas.iter().enumerate() {
+        assert!(
+            saida.status.success(),
+            "etapa {idx}: stderr={} trilha={trilha:?}",
+            String::from_utf8_lossy(&saida.stderr)
+        );
+    }
+
+    let inc = json(&saidas[1]);
+    assert_eq!(inc["estado"], "confirmado");
+    assert_eq!(inc["interessados"][0]["id"], "020");
+    assert_eq!(inc["destinatarios"][0]["id"], "022");
+    assert_eq!(inc["assuntos"][0]["id"], "21");
+
+    let noop = json(&saidas[2]);
+    assert_eq!(noop["estado"], "sem_alteracao");
+    assert_eq!(noop["requisicoes"], 1, "{trilha:?}");
+
+    let props = json(&saidas[4])["documentos"][0]["propriedades"].clone();
+    assert_eq!(props["descricao"], "Descricao com listas");
+    assert_eq!(props["interessados"][0]["id"], "020");
+    assert_eq!(props["destinatarios"][0]["id"], "022");
+    assert_eq!(props["assuntos"][0]["id"], "21");
+
+    let troca = json(&saidas[5]);
+    assert_eq!(troca["estado"], "confirmado");
+    assert_eq!(troca["interessados"], serde_json::json!([]));
+    assert_eq!(troca["destinatarios"], serde_json::json!([]));
+    assert_eq!(troca["assuntos"][0]["id"], "022");
+
+    let id_doc = estado
+        .documentos
+        .iter()
+        .find(|d| d.numero_sei == "1000002")
+        .expect("doc 1000002")
+        .id;
+    let part =
+        documentos::participantes::ler(&estado.banco, &estado.instalacao, CENARIO, 'I', id_doc)
+            .unwrap();
+    assert!(part.interessados.is_empty());
+    assert!(part.destinatarios.is_empty());
+    assert_eq!(part.assuntos.len(), 1);
+    assert_eq!(part.assuntos[0].id, "022");
+}
+
+#[test]
+fn recusa_remetente_oculto_e_contato_ambiguo_sem_post() {
+    let pasta = Pasta::nova();
+    let cadastrar = criar(true);
+    let remetente_oculto = [
+        "--json",
+        "documento",
+        "--processo",
+        NUP,
+        "alterar",
+        "1000002",
+        "--remetente",
+        "Entidade distinta",
+    ];
+    let contato_ambiguo = [
+        "--json",
+        "documento",
+        "--processo",
+        NUP,
+        "alterar",
+        "1000002",
+        "--interessado",
+        "Entidade & <A> + %",
+    ];
+    let (saidas, trilha, _) = executar_jornada(
+        &pasta,
+        false,
+        FalhaEdicao::Nenhuma,
+        false,
+        true,
+        |_, _| {},
+        |comando, _| {
+            [
+                comando(&cadastrar),
+                comando(&remetente_oculto),
+                comando(&contato_ambiguo),
+            ]
+        },
+    );
+    assert!(saidas[0].status.success());
+    assert_eq!(saidas[1].status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&saidas[1].stderr).contains("RemetenteSemEdicao"),
+        "{}",
+        String::from_utf8_lossy(&saidas[1].stderr)
+    );
+    assert_eq!(saidas[2].status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&saidas[2].stderr).contains("ContatoAmbiguo"),
+        "{}",
+        String::from_utf8_lossy(&saidas[2].stderr)
+    );
+    assert_eq!(
+        trilha
+            .iter()
+            .filter(|e| e.starts_with("POST documento_alterar:"))
+            .count(),
+        0,
+        "{trilha:?}"
+    );
+}

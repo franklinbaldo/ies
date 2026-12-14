@@ -372,6 +372,45 @@ pub fn alterar_tipado(
             params![instalacao.url_base(), cenario, tipo.nome(), numero, desc],
         )?;
     }
+    if atual.grupo != enviado.grupo {
+        let tabela_cadastro = if tipo == blocos::Tipo::Assinatura {
+            "sim_bloco_cadastro_sintetico"
+        } else {
+            "sim_bloco_cadastro_tipado"
+        };
+        tx.execute(
+            &format!(
+                "UPDATE {tabela_cadastro} SET grupo=?5
+                 WHERE origem=?1 AND cenario=?2 AND tipo=?3 AND numero=?4"
+            ),
+            params![
+                instalacao.url_base(),
+                cenario,
+                tipo.nome(),
+                numero,
+                enviado.grupo
+            ],
+        )?;
+        if enviado.grupo == "null" {
+            tx.execute(
+                "DELETE FROM sim_bloco_linha_grupo
+                 WHERE origem=?1 AND cenario=?2 AND tipo=?3 AND numero=?4",
+                params![instalacao.url_base(), cenario, tipo.nome(), numero],
+            )?;
+        } else {
+            tx.execute(
+                "INSERT OR REPLACE INTO sim_bloco_linha_grupo(origem,cenario,tipo,numero,id_grupo)
+                 VALUES(?1,?2,?3,?4,?5)",
+                params![
+                    instalacao.url_base(),
+                    cenario,
+                    tipo.nome(),
+                    numero,
+                    enviado.grupo
+                ],
+            )?;
+        }
+    }
     if tipo != blocos::Tipo::Interno && atual.destinos != destinos_norm {
         let tabela = if tipo == blocos::Tipo::Assinatura {
             "sim_bloco_destino_sintetico"

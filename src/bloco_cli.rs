@@ -49,6 +49,8 @@ pub(crate) enum FalhaLeitura {
     FiltroDeBlocoNaoOferecido,
     GrupoDeBlocoNaoEncontrado,
     GrupoDeBlocoAmbiguo,
+    #[error("{0}")]
+    Destino(String),
     #[error("nao_confirmado")]
     NaoConfirmado,
 }
@@ -65,6 +67,7 @@ pub(crate) struct Lido {
     pub(crate) leitura: Leitura,
     pub(crate) url_lista: Option<String>,
     pub(crate) controle: Option<crate::transporte::envio_post::TelaDoControle>,
+    #[allow(dead_code)]
     escopo_criacao: bool,
 }
 
@@ -426,6 +429,9 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
                 estados,
                 grupo,
                 palavras,
+                prioridade,
+                revisao,
+                comentario,
                 pagina,
                 todas,
             }),
@@ -438,6 +444,9 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
                 estados,
                 grupo: grupo.as_deref(),
                 palavras: palavras.as_deref(),
+                prioridade: *prioridade,
+                revisao: *revisao,
+                comentario: *comentario,
             },
             *pagina,
             *todas,
@@ -466,6 +475,9 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
                 estados: &[],
                 grupo: None,
                 palavras: None,
+                prioridade: false,
+                revisao: false,
+                comentario: false,
             },
             bloco.pagina,
             bloco.todas,

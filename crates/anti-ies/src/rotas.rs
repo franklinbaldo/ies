@@ -192,6 +192,9 @@ pub(crate) fn responder(
         Some("procedimento_atribuicao_cadastrar") if eh_controlador_sei(alvo) => {
             processo_atribuicao::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
+        Some("procedimento_atribuicao_listar") if eh_controlador_sei(alvo) => {
+            processo_atribuicao::lista::responder(metodo, alvo, corpo, banco, instalacao, cenario)
+        }
         Some("controle_prazo_definir") if eh_controlador_sei(alvo) => {
             prazo_processo::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
