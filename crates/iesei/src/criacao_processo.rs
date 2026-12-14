@@ -141,6 +141,8 @@ pub struct Criado {
     pub nivel: i64,
     pub hipotese_id: Option<String>,
     pub hipotese_nome: Option<String>,
+    pub prioridade_id: Option<String>,
+    pub prioridade_nome: Option<String>,
 }
 
 // A sequência da criação e o MAX+1 da duplicação compartilham o espaço de IDs.
@@ -292,6 +294,8 @@ pub fn criar_com_metadados(
         nivel: 0,
         hipotese_id: None,
         hipotese_nome: None,
+        prioridade_id: None,
+        prioridade_nome: None,
     })
 }
 
@@ -309,7 +313,8 @@ pub fn ler_criado(
     let cadastro = banco
         .query_row(
             "SELECT c.id, c.id_procedimento, p.nup, t.id_tipo, t.nome,
-                    c.especificacao, c.observacoes, c.nivel, c.hipotese_id, c.hipotese_nome
+                    c.especificacao, c.observacoes, c.nivel, c.hipotese_id, c.hipotese_nome,
+                    c.prioridade_id, c.prioridade_nome
              FROM processo_criado c
              JOIN sim_processo p ON p.origem=c.origem AND p.cenario=c.cenario
                AND p.id_procedimento=c.id_procedimento
@@ -330,6 +335,8 @@ pub fn ler_criado(
                         nivel: r.get(7)?,
                         hipotese_id: r.get(8)?,
                         hipotese_nome: r.get(9)?,
+                        prioridade_id: r.get(10)?,
+                        prioridade_nome: r.get(11)?,
                         assuntos: Vec::new(),
                         interessados: Vec::new(),
                     },
@@ -365,6 +372,29 @@ pub fn ler_criado(
         })?
         .collect::<rusqlite::Result<_>>()?;
     Ok(Some(criado))
+}
+
+/// Atualiza a prioridade de processo sintético existente.
+///
+/// # Errors
+/// Propaga falhas de escrita do SQLite.
+pub fn definir_prioridade(
+    banco: &Connection,
+    instalacao: &Instalacao,
+    cenario: &str,
+    id_procedimento: &str,
+    prioridade: Option<(&str, &str)>,
+) -> rusqlite::Result<()> {
+    let (id, nome) = match prioridade {
+        Some((id, nome)) => (Some(id), Some(nome)),
+        None => (None, None),
+    };
+    banco.execute(
+        "UPDATE processo_criado SET prioridade_id=?1, prioridade_nome=?2
+         WHERE origem=?3 AND cenario=?4 AND id_procedimento=?5",
+        params![id, nome, instalacao.url_base(), cenario, id_procedimento],
+    )?;
+    Ok(())
 }
 
 #[cfg(test)]

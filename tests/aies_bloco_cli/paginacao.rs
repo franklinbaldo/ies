@@ -5,7 +5,7 @@ use super::{
     banco_cassettes, blocos, certificado, iniciar_tunel, json, thread,
 };
 
-fn rodar_cli(
+pub(super) fn rodar_cli(
     args: &[&str],
     pasta: &Pasta,
     controle: &std::path::Path,
@@ -38,7 +38,7 @@ fn rodar_cli(
         .expect("binário ies")
 }
 
-fn registrar_paginas_multi_tipo(banco: &mut Connection, instalacao: &Instalacao) {
+pub(super) fn registrar_paginas_multi_tipo(banco: &mut Connection, instalacao: &Instalacao) {
     for (pagina, inicio, fim, nums) in [
         (1usize, 1usize, 2usize, ["2195", "2196"]),
         (2, 3, 4, ["2197", "2198"]),

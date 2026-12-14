@@ -135,10 +135,12 @@ pub(crate) fn executar(cli: &Cli, acao: &UnidadeAcao) -> anyhow::Result<()> {
             todas,
             grupo,
         } => acompanhamentos::executar(unidade, cli.json, *pagina, *todas, grupo.as_deref()),
-        UnidadeAcao::ListarGruposAcompanhamento => {
-            grupos_acompanhamento::executar(unidade, cli.json)
+        UnidadeAcao::ListarGruposAcompanhamento { pagina, todas } => {
+            grupos_acompanhamento::executar(unidade, cli.json, *pagina, *todas)
         }
-        UnidadeAcao::ListarGruposBloco => crate::grupos_bloco_cli::executar(unidade, cli.json),
+        UnidadeAcao::ListarGruposBloco { pagina, todas } => {
+            crate::grupos_bloco_cli::executar(unidade, cli.json, *pagina, *todas)
+        }
         UnidadeAcao::Atual => crate::unidade_atual_cli::mostrar_unidade_atual(unidade, cli.json),
         UnidadeAcao::ListarLixeira { pagina, todas } => {
             crate::unidade_lixeira::executar(cli, *pagina, *todas)
@@ -190,8 +192,8 @@ pub(crate) fn executar(cli: &Cli, acao: &UnidadeAcao) -> anyhow::Result<()> {
                 crate::unidade_sobrestados::listar(unidade, cli.json, *pagina)
             }
         }
-        UnidadeAcao::ListarGruposContatos => {
-            crate::unidade_grupos_contatos::listar(unidade, cli.json)
+        UnidadeAcao::ListarGruposContatos { pagina, todas } => {
+            crate::unidade_grupos_contatos::listar(unidade, cli.json, *pagina, *todas)
         }
         UnidadeAcao::ListarProcessos {
             saida,
@@ -214,8 +216,8 @@ pub(crate) fn executar(cli: &Cli, acao: &UnidadeAcao) -> anyhow::Result<()> {
                 alcance,
             )
         }
-        UnidadeAcao::ListarTextosPadrao => {
-            crate::unidade_textos_padrao::executar(unidade, cli.json)
+        UnidadeAcao::ListarTextosPadrao { pagina, todas } => {
+            crate::unidade_textos_padrao::executar(unidade, cli.json, *pagina, *todas)
         }
         UnidadeAcao::Colunas { definir, confirmar } => colunas(cli, definir.as_ref(), *confirmar),
         UnidadeAcao::Trocar { sigla, confirmar } => {

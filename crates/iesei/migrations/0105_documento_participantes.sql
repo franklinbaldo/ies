@@ -20,4 +20,4 @@ CREATE TABLE IF NOT EXISTS sim_documento_remetente (
     PRIMARY KEY (origem, cenario, natureza, id_documento)
 );
 
-PRAGMA user_version = 104;
+PRAGMA user_version = 105;

@@ -16,6 +16,9 @@ mod falha_cli;
 use falha_cli::falha;
 use fluxo::{Cenario, executar_fluxo};
 
+#[path = "aies_bloco_cli/detalhe_paginacao.rs"]
+mod detalhe_paginacao;
+
 #[path = "aies_bloco_cli/grupo_criar.rs"]
 mod grupo_criar;
 

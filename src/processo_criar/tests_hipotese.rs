@@ -89,6 +89,7 @@ fn restrito(confirmar: bool) -> PedidoCriar<'static> {
         nivel: crate::dominio::NivelDeCriacao::Restrito,
         unidade: None,
         hipotese_legal: None,
+        prioridade: None,
         confirmar,
     }
 }

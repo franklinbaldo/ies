@@ -53,6 +53,7 @@ enum ErroAlterar {
     Interessado(#[from] crate::processo_criar_interessados::ErroInteressado),
     Assunto(#[from] assunto::ErroAssunto),
     Hipotese(#[from] crate::processo_criar_hipotese::ErroHipotese),
+    Prioridade(#[from] super::prioridade::ErroPrioridade),
     AlteracaoNaoOferecida,
     Tela(#[from] FalhaDaTela),
     CharsetNaoSuportado,

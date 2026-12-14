@@ -21,6 +21,7 @@ pub(crate) use assuntos::{
 mod interessados;
 pub(crate) use interessados::autocompletar as autocompletar_interessado;
 mod hipotese;
+mod prioridade;
 pub(crate) use hipotese::{consultar as consultar_hipotese, nome as nome_hipotese};
 
 const HASH: &str = protocolo_sintetico::INFRA_HASH;
@@ -95,10 +96,12 @@ fn cadastro(tipo: &TipoDeProcesso) -> Resposta {
          <input type='radio' id='optRestrito' name='rdoNivelAcesso' value='1'>\
          <select name='selAssuntos'><option value='{}'>{}</option></select>\
          <select name='selHipoteseLegal'><option value='31'>Base Legal Teste</option></select>\
+         {}\
          </form><script>\nobjAjaxHipoteseLegal = new infraAjaxMontarSelect('selHipoteseLegal','controlador_ajax.php?acao_ajax=hipotese_legal_select_nome_base_legal&infra_hash={HASH}');\nobjAutoCompletarAssuntoRI1223 = new infraAjaxAutoCompletar('hdnIdAssunto','txtAssunto','controlador_ajax.php?acao_ajax=assunto_auto_completar_RI1223&infra_hash={HASH}');\n</script></body></html>",
         escapar(&tipo.id),
         escapar(&tipo.id_assunto),
         escapar(&tipo.assunto),
+        prioridade::select_html(None),
     ))
 }
 
@@ -159,6 +162,13 @@ fn confirmar(corpo: &str, banco: &Connection, instalacao: &Instalacao, cenario: 
         // Resolucao de interessados nao faz parte desta fatia.
         return Resposta::nova(Estado::RequisicaoInvalida);
     }
+    let Ok(prioridade) = prioridade::resolver_enviada(campo_unico(&campos, "selTipoPrioridade"))
+    else {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    };
+    if goias && prioridade.is_some() {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    }
     let observacoes = if campos.iter().any(|(n, _)| n == "txaObservacoes") {
         let Some(obs) = campo_unico(&campos, "txaObservacoes")
             .filter(|o| !o.contains('\0') && o.encode_utf16().count() <= 1000)
@@ -193,10 +203,24 @@ fn confirmar(corpo: &str, banco: &Connection, instalacao: &Instalacao, cenario: 
         &assuntos_extras,
         &observacoes,
     ) {
-        Ok(criado) => Resposta::redirecionar(format!(
-            "controlador.php?acao=procedimento_trabalhar&id_procedimento={}&infra_hash={HASH}",
-            criado.id_procedimento
-        )),
+        Ok(criado) => {
+            if let Some(prio) = prioridade
+                && criacao_processo::definir_prioridade(
+                    banco,
+                    instalacao,
+                    cenario,
+                    &criado.id_procedimento,
+                    Some(prio),
+                )
+                .is_err()
+            {
+                return Resposta::nova(Estado::DadosInsuficientes);
+            }
+            Resposta::redirecionar(format!(
+                "controlador.php?acao=procedimento_trabalhar&id_procedimento={}&infra_hash={HASH}",
+                criado.id_procedimento
+            ))
+        }
         Err(criacao_processo::ErroCriacaoProcesso::DadoInvalido) => {
             Resposta::nova(Estado::RequisicaoInvalida)
         }
@@ -280,6 +304,7 @@ fn propriedades_html_com_contexto(
         ),
         _ => return Resposta::nova(Estado::DadosInsuficientes),
     };
+    let prioridade_html = prioridade::select_html(criado.prioridade_id.as_deref());
     // Data fixa do relógio sintético (mesmo ano do NUP simulado).
     Resposta::html(format!(
         "<html><body><form id='frmProcedimentoCadastro' method='post' \
@@ -291,6 +316,7 @@ fn propriedades_html_com_contexto(
          <input type='hidden' id='hdnFlagProcedimentoCadastro' name='hdnFlagProcedimentoCadastro' value='1'>\
          <input type='hidden' id='hdnSinIndividual' name='hdnSinIndividual' value='N'>\
          <select id='selTipoProcedimento' name='selTipoProcedimento'>{opcoes_tipo}</select>\
+         {prioridade_html}\
          <input type='text' id='txtDescricao' name='txtDescricao' value='{descricao}'>\
          <input type='hidden' id='hdnAssuntos' name='hdnAssuntos' value=''>\
          <input type='hidden' id='hdnInteressadosProcedimento' name='hdnInteressadosProcedimento' value=''>\

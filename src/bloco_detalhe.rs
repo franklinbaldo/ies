@@ -32,6 +32,8 @@ pub(crate) struct BlocoDetalhado {
     pub(crate) total_declarado: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) faixa_observada: Option<Faixa>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) pagina_atual: Option<usize>,
     pub(crate) itens: Vec<ItemDoBloco>,
 }
 fn texto(tag: crate::tela_html::Elemento<'_>) -> String {
@@ -233,6 +235,7 @@ fn ler_detalhe_via(
             estado,
             total_declarado: 0,
             faixa_observada: None,
+            pagina_atual: None,
             itens: Vec::new(),
         });
     }
@@ -280,6 +283,7 @@ fn ler_detalhe_via(
         estado,
         total_declarado,
         faixa_observada,
+        pagina_atual: None,
         itens,
     })
 }

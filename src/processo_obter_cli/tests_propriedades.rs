@@ -37,6 +37,8 @@ fn com_propriedades() -> ProcessoAberto {
         nivel_de_acesso: NivelDeAcesso::Restrito,
         id_hipotese_legal: Some("7".into()),
         hipotese_legal: Some("Hipotese Sintetica".into()),
+        id_prioridade: None,
+        prioridade: None,
         data_de_geracao: "01/02/2026".into(),
         fonte: FonteDasPropriedades::Consultar,
     }));

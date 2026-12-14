@@ -57,10 +57,12 @@ fn resolve_o_mesmo_bloco_com_quatro_gets_quando_as_tres_listas_foram_colhidas() 
     let indice = IndiceLocal::em(arquivos.pasta.join("indice").join("ies.sqlite3"));
     let colheita = Colheita::das_referencias(&indice, &arquivos.sessao);
     let ler = |rede: &mut EnvioFalso| {
-        resolucao::ler_bloco_por_numero(
+        resolucao::ler_bloco_por_numero_alcance(
             abertura::Abertura::nova(&arquivos.sessao, &colheita, rede),
             Some("PPI"),
             "2195",
+            None,
+            false,
         )
         .unwrap()
     };
@@ -124,10 +126,12 @@ fn bloco_obter_preserva_listas_ja_conferidas_quando_reconsulta_controle() {
         let indice = IndiceLocal::em(arquivos.pasta.join("indice").join("ies.sqlite3"));
         let colheita = Colheita::das_referencias(&indice, &arquivos.sessao);
         let ler = |rede: &mut EnvioFalso| {
-            resolucao::ler_bloco_por_numero(
+            resolucao::ler_bloco_por_numero_alcance(
                 abertura::Abertura::nova(&arquivos.sessao, &colheita, rede),
                 Some("PPI"),
                 "2195",
+                None,
+                false,
             )
             .unwrap()
         };

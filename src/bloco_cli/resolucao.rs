@@ -81,19 +81,39 @@ pub(crate) fn ler_detalhe_da_lista_via<V: EnvioDoControle>(
     })
 }
 
-pub(super) fn ler_bloco_por_numero<V: EnvioDoControle>(
+pub(super) fn ler_bloco_por_numero_alcance<V: EnvioDoControle>(
     abertura: Abertura<'_, '_, V>,
     unidade_esperada: Option<&str>,
     numero: &str,
+    pagina: Option<u32>,
+    todas: bool,
 ) -> Result<Lido, FalhaLeitura> {
-    ler_bloco_por_numero_tipos(abertura, unidade_esperada, numero, &TipoBloco::TODOS)
+    ler_bloco_por_numero_tipos_alcance(
+        abertura,
+        unidade_esperada,
+        numero,
+        &TipoBloco::TODOS,
+        pagina,
+        todas,
+    )
 }
 
 pub(super) fn ler_bloco_por_numero_tipos<V: EnvioDoControle>(
+    abertura: Abertura<'_, '_, V>,
+    unidade_esperada: Option<&str>,
+    numero: &str,
+    tipos: &[TipoBloco],
+) -> Result<Lido, FalhaLeitura> {
+    ler_bloco_por_numero_tipos_alcance(abertura, unidade_esperada, numero, tipos, None, false)
+}
+
+pub(super) fn ler_bloco_por_numero_tipos_alcance<V: EnvioDoControle>(
     mut abertura: Abertura<'_, '_, V>,
     unidade_esperada: Option<&str>,
     numero: &str,
     tipos: &[TipoBloco],
+    pagina: Option<u32>,
+    todas: bool,
 ) -> Result<Lido, FalhaLeitura> {
     let esperada = unidade_esperada.map(|v| v.split_whitespace().collect::<Vec<_>>().join(" "));
     let esperada = esperada.as_deref();
@@ -101,7 +121,7 @@ pub(super) fn ler_bloco_por_numero_tipos<V: EnvioDoControle>(
     if let Some((unidade, identidade)) =
         resolver_no_indice(&mut abertura, esperada, numero, tipos, &mut listas_lidas)?
     {
-        return concluir(abertura, unidade, identidade, numero);
+        return concluir(abertura, unidade, identidade, numero, pagina, todas);
     }
     let (controle, unidade) = abertura.controle(esperada)?;
     let mut identidade = None;
@@ -116,14 +136,30 @@ pub(super) fn ler_bloco_por_numero_tipos<V: EnvioDoControle>(
             lida.tipo == tipo && lida.unidade == unidade && lida.aberta.tela.url == url_lista
         });
         if let Some(anterior) = anterior {
-            observar(&mut identidade, &anterior.aberta, tipo, numero, &unidade)?;
+            observar(
+                &mut abertura,
+                &mut identidade,
+                &anterior.aberta,
+                tipo,
+                numero,
+                &unidade,
+                !anterior.procurado_outras_paginas,
+            )?;
         } else {
             let aberta = abertura.publicada(&controle.instalacao, &url_lista, tipo, &unidade)?;
-            observar(&mut identidade, &aberta, tipo, numero, &unidade)?;
+            observar(
+                &mut abertura,
+                &mut identidade,
+                &aberta,
+                tipo,
+                numero,
+                &unidade,
+                true,
+            )?;
         }
     }
     let identidade = identidade.ok_or(ErroBloco::BlocoNaoEncontradoNaPagina)?;
-    let mut lido = concluir(abertura, unidade, identidade, numero)?;
+    let mut lido = concluir(abertura, unidade, identidade, numero, pagina, todas)?;
     lido.controle = Some(controle);
     Ok(lido)
 }
@@ -140,6 +176,7 @@ struct ListaLida {
     tipo: TipoBloco,
     unidade: String,
     aberta: ListaAberta,
+    procurado_outras_paginas: bool,
 }
 
 /// Um índice parcial não prova quais menus estão disponíveis. Mesmo com as
@@ -170,54 +207,103 @@ fn resolver_no_indice<V: EnvioDoControle>(
         let Some((_, aberta)) = abertura.guardada(tipo, Some(&unidade))? else {
             return Ok(None);
         };
-        observar(&mut identidade, &aberta, tipo, numero, &unidade)?;
+        observar(
+            abertura,
+            &mut identidade,
+            &aberta,
+            tipo,
+            numero,
+            &unidade,
+            true,
+        )?;
         listas_lidas.push(ListaLida {
             tipo,
             unidade: unidade.clone(),
             aberta,
+            procurado_outras_paginas: true,
         });
     }
     let identidade = identidade.ok_or(ErroBloco::BlocoNaoEncontradoNaPagina)?;
     Ok(Some((unidade, identidade)))
 }
 
-fn observar(
+fn observar<V: EnvioDoControle>(
+    abertura: &mut Abertura<'_, '_, V>,
     identidade: &mut Option<Identidade>,
     aberta: &ListaAberta,
     tipo: TipoBloco,
     numero: &str,
     unidade: &str,
+    procurar_outras: bool,
 ) -> Result<(), FalhaLeitura> {
     let lista = &aberta.lista;
-    let Some(item) = lista.lista.itens.iter().find(|item| item.numero == numero) else {
-        return Ok(());
-    };
-    if identidade.is_some() {
-        return Err(FalhaLeitura::IdentidadeDoBlocoAmbigua);
-    }
     let tela = &aberta.tela;
-    let url = bloco::resolver_link(
-        &tela.instalacao,
-        &tela.url,
-        lista.href_do_bloco(numero)?,
-        AcaoDoSei::RelBlocoProtocoloListar,
-        Some(numero),
-    )?;
-    *identidade = Some(Identidade {
+    if let Some(item) = lista.lista.itens.iter().find(|item| item.numero == numero) {
+        if identidade.is_some() {
+            return Err(FalhaLeitura::IdentidadeDoBlocoAmbigua);
+        }
+        let url = bloco::resolver_link(
+            &tela.instalacao,
+            &tela.url,
+            lista.href_do_bloco(numero)?,
+            AcaoDoSei::RelBlocoProtocoloListar,
+            Some(numero),
+        )?;
+        *identidade = Some(Identidade {
+            tipo,
+            url,
+            url_lista: super::conferir_escopo_da_lista(
+                tela,
+                &tela.html,
+                "frmBlocoLista",
+                tipo.acao(),
+                unidade,
+            )
+            .map(|()| tela.url.clone()),
+            estado: item.estado,
+            instalacao: tela.instalacao.clone(),
+        });
+        return Ok(());
+    }
+    if !procurar_outras {
+        return Ok(());
+    }
+    let localizado = super::busca_paginada::procurar_bloco_outras_paginas(
+        aberta,
         tipo,
-        url,
-        url_lista: super::conferir_escopo_da_lista(
-            tela,
-            &tela.html,
-            "frmBlocoLista",
-            tipo.acao(),
-            unidade,
-        )
-        .map(|()| tela.url.clone()),
-        estado: item.estado,
-        instalacao: tela.instalacao.clone(),
-    });
+        numero,
+        unidade,
+        abertura.sessao,
+        abertura.envio,
+        &mut abertura.requisicoes,
+    )?;
+    if let Some(localizado) = localizado {
+        if identidade.is_some() {
+            return Err(FalhaLeitura::IdentidadeDoBlocoAmbigua);
+        }
+        *identidade = Some(Identidade {
+            tipo,
+            url: localizado.url,
+            url_lista: None,
+            estado: localizado.estado,
+            instalacao: tela.instalacao.clone(),
+        });
+    }
     Ok(())
+}
+
+fn mapear_erro_paginacao_detalhe(err: anyhow::Error) -> FalhaLeitura {
+    let texto = format!("{err:#}");
+    match err.downcast::<crate::transporte::FalhaTransporte>() {
+        Ok(transporte) => FalhaLeitura::Transporte(transporte),
+        Err(err) => match err.downcast::<bloco_detalhe::ErroBlocoDetalhe>() {
+            Ok(det) => FalhaLeitura::Detalhe(det),
+            Err(_) if texto.contains("não existe") => {
+                FalhaLeitura::Bloco(ErroBloco::PaginaDeBlocosNaoOferecida)
+            }
+            Err(_) => FalhaLeitura::Bloco(ErroBloco::FaixaDeBlocosIncoerente),
+        },
+    }
 }
 
 fn concluir<V: EnvioDoControle>(
@@ -225,6 +311,8 @@ fn concluir<V: EnvioDoControle>(
     unidade: String,
     identidade: Identidade,
     numero: &str,
+    pagina: Option<u32>,
+    todas: bool,
 ) -> Result<Lido, FalhaLeitura> {
     let Identidade {
         tipo,
@@ -233,9 +321,48 @@ fn concluir<V: EnvioDoControle>(
         estado,
         instalacao,
     } = identidade;
-    let (html, _) = abertura.get(&instalacao, &url)?;
-    let detalhe =
+    let (html, mime) = abertura.get(&instalacao, &url)?;
+    let mut detalhe =
         bloco_detalhe::ler_detalhe(&html, numero, tipo, estado).map_err(FalhaLeitura::Detalhe)?;
+    if pagina.is_some() || todas {
+        let legenda = crate::legenda::Legenda {
+            total: detalhe.total_declarado,
+            faixa: detalhe.faixa_observada,
+        };
+        let primeira = crate::visao_do_controle::TelaAtual { url, mime, html };
+        let primeiros = std::mem::take(&mut detalhe.itens);
+        let alcance = crate::paginacao_infra_lista::ler_alcance(
+            crate::paginacao_infra_lista::PedidoPaginacao {
+                acao: AcaoDoSei::RelBlocoProtocoloListar,
+                formulario: "frmRelBlocoProtocoloLista",
+            },
+            &instalacao,
+            abertura.sessao.cookie(),
+            &unidade,
+            primeira,
+            legenda,
+            primeiros,
+            pagina,
+            todas,
+            |html_pag| {
+                let d = bloco_detalhe::ler_detalhe(html_pag, numero, tipo, estado)?;
+                Ok((
+                    crate::legenda::Legenda {
+                        total: d.total_declarado,
+                        faixa: d.faixa_observada,
+                    },
+                    d.itens,
+                ))
+            },
+            |item| item.documento.as_deref().unwrap_or(item.processo.as_str()),
+            abertura.envio,
+        )
+        .map_err(mapear_erro_paginacao_detalhe)?;
+        abertura.requisicoes += usize::from(alcance.requisicoes);
+        detalhe.faixa_observada = alcance.faixa_observada;
+        detalhe.pagina_atual = alcance.pagina_atual;
+        detalhe.itens = alcance.itens;
+    }
     Ok(Lido {
         unidade,
         requisicoes: abertura.requisicoes,

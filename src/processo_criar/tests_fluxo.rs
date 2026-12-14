@@ -53,6 +53,7 @@ pub(super) fn pedido(confirmar: bool) -> PedidoCriar<'static> {
         nivel: crate::dominio::NivelDeCriacao::Publico,
         unidade: None,
         hipotese_legal: None,
+        prioridade: None,
         confirmar,
     }
 }
@@ -240,6 +241,7 @@ fn interessado_nao_resolvido_nao_cria() {
         nivel: crate::dominio::NivelDeCriacao::Publico,
         unidade: None,
         hipotese_legal: None,
+        prioridade: None,
         confirmar: true,
     };
     let respostas = vec![ok(tela_controle()), ok(lista(false)), ok(cadastro())];
@@ -277,6 +279,7 @@ fn previa_com_interessado_unico_conferido_por_ajax() {
         nivel: crate::dominio::NivelDeCriacao::Publico,
         unidade: None,
         hipotese_legal: None,
+        prioridade: None,
         confirmar: false,
     };
     let cadastro = cadastro().replace(

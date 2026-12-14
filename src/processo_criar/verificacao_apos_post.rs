@@ -50,8 +50,13 @@ pub(super) fn verificar<V: EnvioDoControle>(
     let observacao_confere = feito.observacao.as_ref().is_none_or(|esperada| {
         crate::propriedades_processo::normalizar_quebras(&propriedades.observacoes) == *esperada
     });
+    let prioridade_confere = feito
+        .id_prioridade
+        .as_ref()
+        .is_none_or(|esperada| propriedades.id_prioridade.as_deref() == Some(esperada.as_str()));
     if propriedades.id_tipo != feito.id_tipo
         || propriedades.id_hipotese_legal.as_deref() != feito.hipotese_legal.as_deref()
+        || !prioridade_confere
         || propriedades.tipo != feito.tipo
         || propriedades.especificacao != pedido.especificacao
         || propriedades.nivel_de_acesso != pedido.nivel.como_acesso()

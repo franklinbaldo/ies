@@ -103,6 +103,7 @@ pub(crate) enum ErroCriar {
     EscolhaInesperada,
     Interessado(ErroInteressado),
     Assunto(#[from] crate::propriedades_processo::ErroAssunto),
+    Prioridade(#[from] crate::propriedades_processo::prioridade::ErroPrioridade),
     Hipotese(ErroHipotese),
     Fotografia(reconciliacao::ErroFotografia),
     Conferencia(reconciliacao::desfechos::ErroConferencia),

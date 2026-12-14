@@ -37,6 +37,9 @@ pub(super) fn json_das_propriedades(lidas: &PropriedadesLidas) -> Value {
     if let Some(hipotese) = &lidas.hipotese_legal {
         objeto.insert("hipotese_legal".to_owned(), json!(hipotese));
     }
+    if let Some(prioridade) = &lidas.prioridade {
+        objeto.insert("prioridade".to_owned(), json!(prioridade));
+    }
     objeto.insert("data_de_geracao".to_owned(), json!(lidas.data_de_geracao));
     objeto.insert("fonte".to_owned(), json!(lidas.fonte.acao().como_na_url()));
     Value::Object(objeto)
@@ -65,12 +68,18 @@ pub(super) fn inserir_ids_das_propriedades(valor: &mut Value, propriedades: &Pro
         Value::Array(interessados),
     );
     objeto.insert("assuntos_identificados".to_owned(), Value::Array(assuntos));
+    if let Some(id_prioridade) = &lidas.id_prioridade {
+        objeto.insert("id_prioridade".to_owned(), json!(id_prioridade));
+    }
 }
 
 pub(super) fn humano_dos_ids(propriedades: &Propriedades, texto: &mut String) {
     let Propriedades::Lidas(lidas) = propriedades else {
         return;
     };
+    if let (Some(id), Some(prioridade)) = (&lidas.id_prioridade, &lidas.prioridade) {
+        let _ = write!(texto, "\n- prioridade ID {id}: {prioridade}");
+    }
     for i in &lidas.interessados {
         let _ = write!(texto, "\n- interessado ID {}: {}", i.id, i.nome);
     }
@@ -168,6 +177,9 @@ pub(super) fn humano_das_propriedades(propriedades: &Propriedades, texto: &mut S
     );
     if let Some(hipotese) = &lidas.hipotese_legal {
         let _ = write!(texto, "\nHipótese legal: {hipotese}");
+    }
+    if let Some(prioridade) = &lidas.prioridade {
+        let _ = write!(texto, "\nPrioridade: {prioridade}");
     }
     let _ = write!(texto, "\nEspecificação: {}", lidas.especificacao);
     for a in &lidas.assuntos {

@@ -2,7 +2,7 @@
 type: CommandContract
 title: Listar os textos padrão da unidade
 operation: unidade.listar_textos_padrao
-command: ies unidade listar-textos-padrao [--unidade SIGLA] [--json]
+command: ies unidade listar-textos-padrao [--pagina N | --todas] [--unidade SIGLA] [--json]
 effect: read
 implementation: partial
 ---
@@ -12,8 +12,12 @@ implementation: partial
 Com uma sessão ativa no SEI, execute:
 
 ```sh
-ies unidade listar-textos-padrao --json
+ies unidade listar-textos-padrao [--pagina N | --todas] --json
 ```
+
+Sem `--pagina`, percorre todas as páginas publicadas (como `--todas`) e
+restaura a página inicial. Com `--pagina N` (1-based), navega pelo
+paginador Infra até a página pedida e publica `pagina_atual` em `--json`.
 
 O comando segue o link de Textos Padrão do menu da unidade. São dois GETs
 quando precisa abrir o Controle e um GET quando o índice já tem uma oferta

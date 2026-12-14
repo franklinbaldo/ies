@@ -48,6 +48,13 @@ pub(crate) struct PaginacaoCompleta<T> {
     pub(crate) requisicoes: u8,
 }
 
+pub(crate) struct PaginacaoAlcance<T> {
+    pub(crate) itens: Vec<T>,
+    pub(crate) faixa_observada: Option<Faixa>,
+    pub(crate) pagina_atual: Option<usize>,
+    pub(crate) requisicoes: u8,
+}
+
 struct Pagina<T> {
     tela: TelaAtual,
     indice: usize,
@@ -393,6 +400,117 @@ where
         }),
         paginas,
         pagina_do_item,
+        requisicoes,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn ler_alcance<T, V, F, K>(
+    pedido: PedidoPaginacao,
+    instalacao: &Instalacao,
+    cookie: &CookieDaSessao,
+    unidade: &str,
+    primeira_tela: TelaAtual,
+    primeira_legenda: Legenda,
+    primeiros_itens: Vec<T>,
+    pagina: Option<u32>,
+    _todas: bool,
+    ler_pagina: F,
+    id_do_item: K,
+    envio: &mut V,
+) -> anyhow::Result<PaginacaoAlcance<T>>
+where
+    V: EnvioDoControle,
+    F: Fn(&HtmlServido) -> anyhow::Result<(Legenda, Vec<T>)>,
+    K: Fn(&T) -> &str,
+{
+    let Some(pagina) = pagina else {
+        let completa = ler_todas(
+            pedido,
+            instalacao,
+            cookie,
+            unidade,
+            primeira_tela,
+            primeira_legenda,
+            primeiros_itens,
+            ler_pagina,
+            id_do_item,
+            envio,
+        )?;
+        return Ok(PaginacaoAlcance {
+            itens: completa.itens,
+            faixa_observada: completa.faixa_observada,
+            pagina_atual: None,
+            requisicoes: completa.requisicoes,
+        });
+    };
+    let destino = usize::try_from(pagina.saturating_sub(1))?;
+    let total = primeira_legenda.total;
+    let Some(faixa) = primeira_legenda.faixa else {
+        ensure!(
+            !crate::paginacao_controle::controles_de_paginacao(&primeira_tela.html),
+            "Catálogo paginado sem faixa declarada"
+        );
+        ensure!(
+            pagina == 1,
+            "Página {pagina} solicitada não existe no catálogo"
+        );
+        return Ok(PaginacaoAlcance {
+            itens: primeiros_itens,
+            faixa_observada: None,
+            pagina_atual: Some(1),
+            requisicoes: 0,
+        });
+    };
+    let ctx = Contexto {
+        pedido,
+        instalacao,
+        cookie,
+        unidade,
+        total,
+        ler_pagina,
+    };
+    let mut atual = conferir_forma(
+        pedido.formulario,
+        primeira_tela,
+        Legenda {
+            total,
+            faixa: Some(faixa),
+        },
+        primeiros_itens,
+    )?;
+    if atual.faixa.inicio == 1 && atual.faixa.fim > 0 {
+        let ultima = total.div_ceil(atual.faixa.fim);
+        ensure!(
+            usize::try_from(pagina)? <= ultima,
+            "Página {pagina} solicitada não existe no catálogo"
+        );
+    }
+    let mut requisicoes = 0u8;
+    if destino > atual.indice {
+        while atual.indice < destino {
+            ensure!(
+                atual.faixa.fim < total,
+                "Página {pagina} solicitada não existe no catálogo"
+            );
+            let proximo = {
+                let dom = arvore(&atual.tela.html);
+                let form = crate::formulario_web::localizar_formulario(&dom, pedido.formulario)?;
+                if destino_direto(form, destino) {
+                    destino
+                } else {
+                    atual.indice + 1
+                }
+            };
+            atual = mover(&ctx, &atual, proximo, envio, &mut requisicoes)?;
+        }
+    } else if destino < atual.indice {
+        atual = regressar(&ctx, atual, destino, envio, &mut requisicoes)?;
+    }
+    Ok(PaginacaoAlcance {
+        itens: atual.itens,
+        faixa_observada: Some(atual.faixa),
+        pagina_atual: Some(atual.indice + 1),
         requisicoes,
     })
 }
