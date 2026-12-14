@@ -263,14 +263,14 @@ pub(crate) fn hrefs_da_barra(html: &str) -> Result<Vec<String>, ErroBarraDoProce
 }
 
 /// Uma `<a>` da barra: `href` e `onclick`, entidades decodificadas.
-pub(super) struct AncoraDaBarra {
-    pub(super) href: Option<String>,
-    pub(super) onclick: Option<String>,
+pub(crate) struct AncoraDaBarra {
+    pub(crate) href: Option<String>,
+    pub(crate) onclick: Option<String>,
 }
 
 /// As tags `<a>` da barra do nó `PROCESSO`, na ordem servida; sem barra,
 /// nenhuma.
-pub(super) fn ancoras_da_barra(html: &str) -> Result<Vec<AncoraDaBarra>, ErroBarraDoProcesso> {
+pub(crate) fn ancoras_da_barra(html: &str) -> Result<Vec<AncoraDaBarra>, ErroBarraDoProcesso> {
     let Some(texto) = barra_da_raiz(html)? else {
         return Ok(Vec::new());
     };

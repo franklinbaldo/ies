@@ -23,31 +23,33 @@ use std::collections::HashSet;
 use std::io::Read;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-struct Favorito {
-    id: String,
-    protocolo: String,
-    tipo: String,
-    usuario: String,
-    data: String,
-    descricao: String,
-    grupo: String,
+pub(crate) struct Favorito {
+    pub(crate) id: String,
+    pub(crate) protocolo: String,
+    pub(crate) tipo: String,
+    pub(crate) usuario: String,
+    pub(crate) data: String,
+    pub(crate) descricao: String,
+    pub(crate) grupo: String,
+    #[serde(skip)]
+    pub(crate) alterar: Option<String>,
 }
 
 #[derive(Serialize)]
-struct Lista {
-    unidade: String,
-    requisicoes: usize,
-    total_declarado: usize,
+pub(crate) struct Lista {
+    pub(crate) unidade: String,
+    pub(crate) requisicoes: usize,
+    pub(crate) total_declarado: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
-    faixa_observada: Option<Faixa>,
+    pub(crate) faixa_observada: Option<Faixa>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pagina_atual: Option<usize>,
-    itens: Vec<Favorito>,
+    pub(crate) pagina_atual: Option<usize>,
+    pub(crate) itens: Vec<Favorito>,
 }
 
-const LISTAR: AcaoDoSei = AcaoDoSei::ProtocoloModeloListar;
-const FORMULARIO: &str = "frmProtocoloModeloLista";
-const PAGINAR: OperacaoDeFormulario = OperacaoDeFormulario {
+pub(crate) const LISTAR: AcaoDoSei = AcaoDoSei::ProtocoloModeloListar;
+pub(crate) const FORMULARIO: &str = "frmProtocoloModeloLista";
+pub(crate) const PAGINAR: OperacaoDeFormulario = OperacaoDeFormulario {
     acao: LISTAR,
     formulario: FORMULARIO,
     envio: EnvioDoFormulario::SubmitPorScript,
@@ -65,7 +67,7 @@ fn texto(no: Elemento<'_>) -> String {
     no.texto().split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn link_da_lista(html: &HtmlServido, origem: &str) -> anyhow::Result<String> {
+pub(crate) fn link_da_lista(html: &HtmlServido, origem: &str) -> anyhow::Result<String> {
     let dom = arvore(html);
     let instalacao = Instalacao::interpretar(origem).context("Origem inválida para favoritos")?;
     let mut encontrados = Vec::new();
@@ -150,7 +152,7 @@ fn tabela_vazia_valida(form: Elemento<'_>, html: &HtmlServido) -> anyhow::Result
     Ok(campo_oculto(form, "hdnInfraNroItens")? == "0")
 }
 
-fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Favorito>)> {
+pub(crate) fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Favorito>)> {
     let dom = arvore(html);
     let form = crate::formulario_web::localizar_formulario(&dom, FORMULARIO)?;
     let mut tabelas = form.elementos("table");
@@ -241,6 +243,15 @@ fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Favorito>)> {
         };
         let protocolo = celula(col_protocolo)?;
         ensure!(!protocolo.is_empty(), "Protocolo ausente no favorito");
+        let mut alteracoes = linha
+            .elementos("a")
+            .filter_map(|a| a.atributo("href"))
+            .filter(|href| menciona_acao(href, AcaoDoSei::ProtocoloModeloAlterar));
+        let alterar = alteracoes.next().map(str::to_owned);
+        ensure!(
+            alteracoes.next().is_none(),
+            "Link de alteração de favorito repetido"
+        );
         itens.push(Favorito {
             id: id.to_owned(),
             protocolo,
@@ -249,6 +260,7 @@ fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Favorito>)> {
             data: celula(col_data)?,
             descricao: celula(col_descricao)?,
             grupo: celula(col_grupo)?,
+            alterar,
         });
     }
     let quantidade = match &legenda.faixa {
@@ -265,7 +277,7 @@ fn ler_pagina(html: &HtmlServido) -> anyhow::Result<(Legenda, Vec<Favorito>)> {
     Ok((legenda, itens))
 }
 
-fn ler_guardada(
+pub(crate) fn ler_guardada(
     instalacao: &Instalacao,
     html: &HtmlServido,
     url: &str,
@@ -289,7 +301,7 @@ fn ler_guardada(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn ler_via_com_alcance<R: Read, P: Read>(
+pub(crate) fn ler_via_com_alcance<R: Read, P: Read>(
     url_controle: &str,
     origem: &str,
     cookie: &CookieDaSessao,

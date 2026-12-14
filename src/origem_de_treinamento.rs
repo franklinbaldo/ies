@@ -99,6 +99,13 @@ pub(crate) enum Escrita {
     BlocoReabrir,
     BlocoExcluir,
     BlocoDevolver,
+    GrupoFavoritoCriar,
+    GrupoFavoritoAlterar,
+    GrupoFavoritoExcluir,
+    ProcessoFavoritar,
+    DocumentoFavoritar,
+    FavoritoAlterar,
+    FavoritoExcluir,
     BlocoAssinar,
     DocumentoCriarTextoPadrao,
     DocumentoCriarModelo,
@@ -224,6 +231,13 @@ impl Escrita {
                 | Self::DocumentoCriarModelo
                 | Self::DocumentoCriarRelacionada
                 | Self::ProcessoAlterar
+                | Self::GrupoFavoritoCriar
+                | Self::GrupoFavoritoAlterar
+                | Self::GrupoFavoritoExcluir
+                | Self::ProcessoFavoritar
+                | Self::DocumentoFavoritar
+                | Self::FavoritoAlterar
+                | Self::FavoritoExcluir
         )
     }
 }

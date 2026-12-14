@@ -383,4 +383,6 @@ pub(crate) enum DocumentoAcao {
         #[arg(long, requires = "cargo")]
         confirmar: bool,
     },
+    /// Adiciona o documento aos Favoritos; sem --confirmar, só prévia
+    Favoritar(crate::favoritos::cli::FavoritarDocumento),
 }

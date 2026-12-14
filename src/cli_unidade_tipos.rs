@@ -116,6 +116,15 @@ pub(crate) enum UnidadeAcao {
         #[arg(long, conflicts_with = "pagina")]
         todas: bool,
     },
+    /// Lista os grupos de favoritos publicados para a unidade ativa
+    ListarGruposFavorito {
+        /// Número da página (1-based)
+        #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+        pagina: Option<u32>,
+        /// Lê todas as páginas publicadas até o fim e restaura a página inicial
+        #[arg(long, conflicts_with = "pagina")]
+        todas: bool,
+    },
     /// Lista os processos da unidade na visão detalhada, com colunas
     ListarProcessos {
         /// Exporta a lista verificada para novo arquivo privado

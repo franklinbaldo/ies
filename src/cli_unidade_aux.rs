@@ -127,6 +127,9 @@ pub(crate) fn executar(cli: &Cli, acao: &UnidadeAcao) -> anyhow::Result<()> {
         UnidadeAcao::ListarFavoritos { pagina, todas } => {
             crate::unidade_favoritos::executar(unidade, cli.json, *pagina, *todas)
         }
+        UnidadeAcao::ListarGruposFavorito { pagina, todas } => {
+            crate::favoritos::grupos::listar(unidade, cli.json, *pagina, *todas)
+        }
         UnidadeAcao::ListarGruposEmail { pagina, todas } => {
             grupos_email::executar(unidade, cli.json, *pagina, *todas)
         }

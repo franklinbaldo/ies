@@ -693,3 +693,47 @@ fn prioridade_em_processo_nao_recusa_por_origem_fora_do_treinamento() {
         );
     }
 }
+
+#[test]
+fn favoritos_e_grupos_nao_recusam_por_origem_fora_do_treinamento() {
+    for args in [
+        &[
+            "--json",
+            "grupo-favorito",
+            "criar",
+            "--nome",
+            "Grupo Teste",
+            "--confirmar",
+        ][..],
+        &[
+            "--json",
+            "grupo-favorito",
+            "alterar",
+            "1",
+            "--nome",
+            "Grupo Editado",
+            "--confirmar",
+        ][..],
+        &["--json", "grupo-favorito", "excluir", "1", "--confirmar"][..],
+        &["--json", "processo", "favoritar", NUP, "--confirmar"][..],
+        &["--json", "documento", "favoritar", "0000001", "--confirmar"][..],
+        &[
+            "--json",
+            "favorito",
+            "alterar",
+            "1",
+            "--descricao",
+            "Desc Teste",
+            "--confirmar",
+        ][..],
+        &["--json", "favorito", "excluir", "1", "--confirmar"][..],
+    ] {
+        let saida = executar(args);
+        assert_eq!(saida.status.code(), Some(1), "{args:?}");
+        let erro = String::from_utf8_lossy(&saida.stderr);
+        assert!(
+            !erro.contains("OrigemForaDoTreinamento"),
+            "{args:?}: {erro}"
+        );
+    }
+}

@@ -72,6 +72,7 @@ mod dominio;
 mod erro_publico;
 mod erro_web;
 mod esquema_cli;
+mod favoritos;
 mod formulario_web;
 mod foto_documento;
 mod grupo_envio_cli;

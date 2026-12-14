@@ -118,6 +118,7 @@ legado do Todos faz parte do contrato público por pressuposição.
 - [`ies grupo-bloco criar`](cli/grupo-bloco-criar.md) cadastra um grupo de blocos.
 - [`ies grupo-bloco alterar`](cli/grupo-bloco-alterar.md) renomeia o mesmo grupo.
 - [`ies grupo-bloco excluir`](cli/grupo-bloco-excluir.md) exclui um grupo da unidade.
+- [Favoritos](cli/favorito-listar.md) ([alterar](cli/favorito-alterar.md), [excluir](cli/favorito-excluir.md), [processo](cli/processo-favoritar.md), [doc](cli/documento-favoritar.md)) e grupos ([`unidade`](cli/unidade-listar-grupos-favorito.md), [listar](cli/grupo-favorito-listar.md), [criar](cli/grupo-favorito-criar.md), [alterar](cli/grupo-favorito-alterar.md), [excluir](cli/grupo-favorito-excluir.md)).
 - `ies unidade trocar SIGLA [--confirmar]` (troca a unidade da sessão para
   toda a conta, com prévia e verificação pelo Controle novo;
   [contrato](cli/unidade-trocar.md))

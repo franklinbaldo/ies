@@ -131,6 +131,11 @@ fn arvore(
         ),
         Situacao::Cancelado { .. } => String::new(),
     };
+    let favoritar = if lista_visivel && matches!(situacao, Situacao::Disponivel) {
+        ofertas::link_favoritar(id)
+    } else {
+        String::new()
+    };
     format!(
         r#"<html><head><script>
 var Nos = new Array();
@@ -140,7 +145,7 @@ Nos[0].acoes = '';
 Nos[0].src = '';
 Nos[0].html = '';
 Nos[1] = new infraArvoreNo("DOCUMENTO","{id}","{p}","{tela}","ifrVisualizacao","{rotulo}","{dica}","svg/{icone}.svg","svg/{icone}.svg","svg/{icone}.svg",true,false,null,null,"noVisitado","{numero}");
-Nos[1].acoes = '{link_lista}{editor}{incluir_em_bloco}{cancelar}{ciencia_acao}';
+Nos[1].acoes = '{link_lista}{editor}{incluir_em_bloco}{cancelar}{ciencia_acao}{favoritar}';
 Nos[1].src = '{src}';
 Nos[1].html = '';
 {lista_ciencia}</script></head><body><div id="divArvore"></div><form id="frmArvore"></form></body></html>"#
