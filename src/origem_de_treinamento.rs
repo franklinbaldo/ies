@@ -138,7 +138,13 @@ impl Escrita {
     /// - expansão de `documento criar-relacionada` (`--descricao`, `--observacao`,
     ///   `--nivel restrito --hipotese-legal`, `--copia-editavel`, `--modelo`):
     ///   `docs/validacao-live/2026-12-13-avanco-cadastro-catalogos-e-relacionada-prod.md`
-    ///   (validado na UFRJ `FCC`, `unb` `NOT_RUN`).
+    ///   (validado na UFRJ `FCC`, `unb` `NOT_RUN`);
+    /// - `bloco criar`/`alterar`/`listar` (`--grupo`, `--para`, filtros),
+    ///   `unidade listar-atribuicoes`, `documento alterar` (`--interessado`,
+    ///   `--destinatario`, `--assunto`, `--remetente`, `--com-propriedades`) e
+    ///   `documento enviar-email` sem `--processo`:
+    ///   `docs/validacao-live/2026-12-13-avanco-blocos-atribuicoes-doc-alterar-prod.md`
+    ///   (validado em `pen1`..`pen4`, `ufrj`, `go`; `unb` `NOT_RUN`).
     fn aprovada_em_treinamento(self) -> bool {
         matches!(
             self,

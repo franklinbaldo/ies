@@ -128,9 +128,10 @@ impl PlanoParticipantes {
                     .map_or_else(|| "remetente (limpo)".to_owned(), |r| r.rotulo.clone()),
             );
         }
-        for lista in [&self.assuntos, &self.interessados, &self.destinatarios]
+        if let Some(lista) = [&self.assuntos, &self.interessados, &self.destinatarios]
             .into_iter()
             .flatten()
+            .next()
         {
             if let Some(ultimo) = lista.last() {
                 return Some(ultimo.rotulo.clone());
@@ -249,9 +250,14 @@ fn planejar_lista(
     Ok(resultado)
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Recebe ação da tela, transporte e estado prévio do formulário para validar e preparar alterações"
+)]
 pub(super) fn preparar(
     rede: &mut Contador<'_, EnvioHttps>,
     instalacao: &Instalacao,
+    acao: crate::acao_do_sei::AcaoDoSei,
     tela: &TelaServida<'_>,
     cookie: &str,
     (documento, processo): (&str, &str),
@@ -272,6 +278,7 @@ pub(super) fn preparar(
             "divInteressados",
             "selInteressados",
             "hdnInteressados",
+            true,
             "InteressadosSemEdicao",
         )?;
         let novos = planejar_lista(
@@ -303,12 +310,17 @@ pub(super) fn preparar(
     }
 
     if pedido.mudou_destinatarios() {
+        ensure!(
+            acao == crate::acao_do_sei::AcaoDoSei::DocumentoAlterar,
+            "DestinatariosSemEdicao"
+        );
         verificar_visibilidade_e_select(
             tela.html,
             form,
             "divDestinatarios",
             "selDestinatarios",
             "hdnDestinatarios",
+            false,
             "DestinatariosSemEdicao",
         )?;
         let novos = planejar_lista(
@@ -346,6 +358,7 @@ pub(super) fn preparar(
             "divAssuntos",
             "selAssuntos",
             "hdnAssuntos",
+            true,
             "AssuntosSemEdicao",
         )?;
         let novos = planejar_lista(
@@ -377,7 +390,7 @@ pub(super) fn preparar(
     }
 
     if let Some(rem) = pedido.remetente {
-        verificar_remetente_editavel(tela.html, form)?;
+        verificar_remetente_editavel(acao, tela.html, form)?;
         let alvo = if rem.trim().is_empty() {
             None
         } else if let Some(atual) = &antes.remetente

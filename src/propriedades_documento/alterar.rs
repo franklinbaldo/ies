@@ -322,6 +322,7 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
         let plano_part = participantes::preparar(
             &mut rede,
             &instalacao,
+            aberto.acao,
             &tela,
             &aberto.cookie,
             (alvo.1, alvo.0),

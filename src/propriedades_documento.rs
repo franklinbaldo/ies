@@ -14,7 +14,7 @@ pub(crate) use anexo::ler_anexo_publicado;
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum PropriedadesDocumento {
     NaoPedidas,
-    Lidas(PropriedadesLidas),
+    Lidas(Box<PropriedadesLidas>),
 }
 
 /// Destino e ação de cadastro que a própria barra do SEI publicou.

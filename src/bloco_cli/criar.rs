@@ -226,6 +226,10 @@ pub(super) fn criar_via_tipado<V: EnvioDoControle>(
     )
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Recebe sessão, tipo, descrição, opções de bloco, colheita e transporte injetado"
+)]
 pub(super) fn criar_com_opcoes<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     unidade_esperada: Option<&str>,

@@ -62,7 +62,9 @@ fn dado_div_remetente_oculta_quando_verifica_edicao_entao_recusa_remetente() {
     let dom = arvore(&html);
     let form =
         crate::propriedades_documento::alterar::cadastro_do_documento(&dom, "21", "10").unwrap();
-    let err = verificar_remetente_editavel(&html, form).unwrap_err();
+    let err =
+        verificar_remetente_editavel(crate::acao_do_sei::AcaoDoSei::DocumentoAlterar, &html, form)
+            .unwrap_err();
     assert!(err.to_string().contains("RemetenteSemEdicao"), "{err}");
 }
 
@@ -98,7 +100,12 @@ fn aplica_remetente_e_lupa_em_cadastro_recebido() {
     let dom = arvore(&html);
     let form =
         crate::propriedades_documento::alterar::cadastro_do_documento(&dom, "21", "10").unwrap();
-    verificar_remetente_editavel(&html, form).unwrap();
+    verificar_remetente_editavel(
+        crate::acao_do_sei::AcaoDoSei::DocumentoAlterarRecebido,
+        &html,
+        form,
+    )
+    .unwrap();
 
     let mut campos = vec![
         ("txtRemetente".to_owned(), String::new()),

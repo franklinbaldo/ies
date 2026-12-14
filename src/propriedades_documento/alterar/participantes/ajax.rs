@@ -24,10 +24,12 @@ pub(super) fn verificar_visibilidade_e_select(
     div_id: &str,
     select_id: &str,
     oculto_name: &str,
+    considerar_css: bool,
     erro: &str,
 ) -> anyhow::Result<()> {
-    if super::super::regra_css_oculta(html.as_str(), &format!("#{div_id}"))
-        || super::super::regra_css_oculta(html.as_str(), &format!("#{select_id}"))
+    if (considerar_css
+        && (super::super::regra_css_oculta(html.as_str(), &format!("#{div_id}"))
+            || super::super::regra_css_oculta(html.as_str(), &format!("#{select_id}"))))
         || form.com_id(div_id).any(inline_oculta)
     {
         bail!("{erro}");
@@ -49,12 +51,13 @@ pub(super) fn verificar_visibilidade_e_select(
 }
 
 pub(super) fn verificar_remetente_editavel(
+    acao: crate::acao_do_sei::AcaoDoSei,
     html: &HtmlServido,
     form: Elemento<'_>,
 ) -> anyhow::Result<()> {
-    if super::super::regra_css_oculta(html.as_str(), "#divRemetente")
-        || super::super::regra_css_oculta(html.as_str(), "#txtRemetente")
+    if acao != crate::acao_do_sei::AcaoDoSei::DocumentoAlterarRecebido
         || form.com_id("divRemetente").any(inline_oculta)
+        || super::super::regra_css_oculta(html.as_str(), "#txtRemetente")
     {
         bail!("RemetenteSemEdicao");
     }
@@ -74,7 +77,7 @@ pub(super) fn verificar_remetente_editavel(
     Ok(())
 }
 
-fn proximo_arg_js<'a>(mut s: &'a str) -> Option<(&'a str, &'a str)> {
+fn proximo_arg_js(mut s: &str) -> Option<(&str, &str)> {
     s = s.trim_start();
     let aspa = s.as_bytes().first().copied()?;
     if aspa != b'\'' && aspa != b'"' {
@@ -182,7 +185,8 @@ pub(super) fn resolver_contato(
     url: &str,
     pedido: &str,
 ) -> anyhow::Result<ItemCadastroDocumento> {
-    let itens = consultar_autocomplete(
+    let alvo = norm(pedido);
+    let mut itens = consultar_autocomplete(
         rede,
         instalacao,
         tela,
@@ -191,11 +195,29 @@ pub(super) fn resolver_contato(
         url,
         pedido,
     )?;
-    let alvo = norm(pedido);
-    let encontrados: Vec<_> = itens
-        .into_iter()
-        .filter(|(_, rotulo)| norm(rotulo) == alvo)
-        .collect();
+    let filtrar = |lista: Vec<(String, String)>| -> Vec<(String, String)> {
+        lista
+            .into_iter()
+            .filter(|(_, rotulo)| norm(rotulo) == alvo)
+            .collect()
+    };
+    let mut encontrados = filtrar(itens);
+    if encontrados.is_empty()
+        && let Some((prefixo, sufixo)) = pedido.trim().rsplit_once(" (")
+        && sufixo.ends_with(')')
+        && !prefixo.trim().is_empty()
+    {
+        itens = consultar_autocomplete(
+            rede,
+            instalacao,
+            tela,
+            cookie,
+            AcaoAjaxDoSei::ContatoAutoCompletarContextoRi1225,
+            url,
+            prefixo.trim(),
+        )?;
+        encontrados = filtrar(itens);
+    }
     match encontrados.as_slice() {
         [(id, rotulo)] => Ok(ItemCadastroDocumento {
             id: id.clone(),
