@@ -501,6 +501,9 @@ pub(crate) fn redirecionamento_da_inclusao(
     })
 }
 
+mod lote;
+pub(crate) use lote::{PedidoEmLote, PreviaDocumentalEmLote, prever_lote};
+
 #[cfg(test)]
 #[path = "bloco_incluir/tests.rs"]
 mod tests;

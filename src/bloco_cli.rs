@@ -457,13 +457,15 @@ pub(crate) fn executar(cli: &Cli, bloco: &Bloco) -> anyhow::Result<()> {
                 bloco,
                 documento,
                 processo,
+                disponibilizar,
                 confirmar,
             }),
         ) => crate::bloco_incluir_cli::executar(
             cli,
             &bloco.to_string(),
-            documento.as_ref(),
+            documento,
             processo.as_deref(),
+            *disponibilizar,
             *confirmar,
         ),
         (Some(numero), None) => executar_leitura(

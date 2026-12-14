@@ -372,3 +372,54 @@ fn cli_lista_tipos_externos_extensoes_conferencias_e_hipoteses_legais() {
         "listagens não podem postar criação: {trilha:?}"
     );
 }
+
+#[test]
+fn cli_lista_prioridades_legais() {
+    let (saidas, trilha) = executar_jornada(|comando| {
+        [
+            comando(&["--json", "cadastro", "listar-prioridades"]),
+            comando(&["--json", "cadastro", "listar-prioridades"]),
+            comando(&[
+                "--json",
+                "--unidade",
+                "OUTRA",
+                "cadastro",
+                "listar-prioridades",
+            ]),
+        ]
+    });
+    assert!(
+        saidas[0].status.success(),
+        "frio falhou: {}",
+        String::from_utf8_lossy(&saidas[0].stderr)
+    );
+    assert!(
+        saidas[1].status.success(),
+        "quente falhou: {}",
+        String::from_utf8_lossy(&saidas[1].stderr)
+    );
+    assert!(!saidas[2].status.success());
+
+    let frio: Value = serde_json::from_slice(&saidas[0].stdout).unwrap();
+    let quente: Value = serde_json::from_slice(&saidas[1].stdout).unwrap();
+    let esperado = serde_json::json!([
+        {"id": "1", "nome": "Pessoa com Deficiência - PcD"},
+        {"id": "2", "nome": "Idoso com mais de 80 anos - ESPECIAL"},
+    ]);
+    assert_eq!(frio["unidade"], "TESTE");
+    assert_eq!(frio["prioridades"], esperado);
+    assert_eq!(frio["total"], 2);
+    assert_eq!(frio["requisicoes"], 3);
+    assert_eq!(quente["unidade"], "TESTE");
+    assert_eq!(quente["prioridades"], esperado);
+    assert_eq!(quente["total"], 2);
+    assert_eq!(quente["requisicoes"], 2);
+    assert_eq!(
+        trilha
+            .iter()
+            .filter(|p| p.starts_with("POST procedimento_gerar:"))
+            .count(),
+        0,
+        "listar-prioridades não pode postar criação: {trilha:?}"
+    );
+}
