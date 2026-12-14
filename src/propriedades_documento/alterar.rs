@@ -22,6 +22,8 @@ use serde_json::json;
 mod abertura;
 pub(crate) use abertura::guardar_oferta;
 mod edicao;
+mod participantes;
+pub(crate) use participantes::AlterarParticipantesArgs;
 
 #[cfg(test)]
 const ACAO: AcaoDoSei = AcaoDoSei::DocumentoAlterar;
@@ -68,7 +70,13 @@ const fn operacao(acao: AcaoDoSei) -> OperacaoDeFormulario {
         formulario: "frmDocumentoCadastro",
         envio: EnvioDoFormulario::SubmitPorScript,
         campos_ocultos_exigidos: &[FLAG, "hdnIdDocumento", "hdnIdProcedimento"],
-        campos_ocultos_reescritos: &[FLAG],
+        campos_ocultos_reescritos: &[
+            FLAG,
+            "hdnInteressados",
+            "hdnDestinatarios",
+            "hdnAssuntos",
+            "hdnIdRemetente",
+        ],
         campos_usuario: CAMPOS,
         resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
         unidade: ConferenciaDaUnidade::NaTelaDeOrigemDoLink,
@@ -106,41 +114,7 @@ fn opcoes(select: Elemento<'_>) -> Vec<String> {
         .collect()
 }
 
-fn conferir_lupas(form: Elemento<'_>) -> anyhow::Result<()> {
-    for (select, oculto) in [
-        ("selInteressados", "hdnInteressados"),
-        ("selDestinatarios", "hdnDestinatarios"),
-        ("selAssuntos", "hdnAssuntos"),
-    ] {
-        if let Some(lista) = form.com_id(select).next() {
-            let mut pares = Vec::new();
-            for opcao in lista.elementos("option") {
-                let id = opcao
-                    .atributo("value")
-                    .filter(|v| !v.is_empty())
-                    .context("ItemDeCadastroSemIdentidade")?;
-                pares.push((id, opcao.texto()));
-            }
-            if !pares.is_empty() {
-                let publicado = form
-                    .elementos("input")
-                    .find(|no| no.atributo("name") == Some(oculto))
-                    .and_then(|no| no.atributo("value"));
-                let esperado = crate::formulario_web::valor_da_lupa(
-                    pares.iter().map(|(id, rotulo)| (*id, rotulo.as_str())),
-                );
-                ensure!(
-                    publicado == Some(esperado.as_str()),
-                    "ListaDeCadastroNaoConfirmada"
-                );
-            }
-        }
-    }
-    Ok(())
-}
-
 fn campos(form: Elemento<'_>, alvos: &edicao::Alvos<'_>) -> anyhow::Result<Vec<(String, String)>> {
-    conferir_lupas(form)?;
     let mut campos = vec![(FLAG.to_owned(), "2".to_owned())];
     for no in form.descendentes().filter(|no| !no.presente("disabled")) {
         let Some(nome) = no.atributo("name") else {
@@ -195,6 +169,7 @@ fn campos(form: Elemento<'_>, alvos: &edicao::Alvos<'_>) -> anyhow::Result<Vec<(
         );
     }
     edicao::ajustar_nivel_e_hipotese(form, &mut campos, alvos);
+    participantes::aplicar_no_formulario(form, &mut campos, &alvos.participantes);
     Ok(campos)
 }
 
@@ -296,6 +271,7 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 data,
                 nivel,
                 hipotese_legal,
+                participantes,
                 confirmar,
             }),
         processo,
@@ -319,6 +295,7 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
             *data,
             *nivel,
             hipotese_legal.as_deref(),
+            participantes,
         )?;
         let instalacao = Instalacao::interpretar(sessao.origem).context("InstalacaoInvalida")?;
         let pedido = PedidoDoDocumento {
@@ -334,22 +311,33 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
         let antes = &aberto.propriedades;
         let antes_hipotese = super::ler_hipotese_selecionada(&aberto.html, alvo.1, alvo.0)?;
         let nivel_anterior = edicao::formatar_nivel(antes.nivel_de_acesso, antes_hipotese.as_ref());
-        let (alterar, nivel_pedido_texto) =
+        let (alterar_campos, nivel_pedido_texto) =
             edicao::precisa_alterar(&pedido_alteracao, antes, &nivel_anterior);
+        let tela = TelaServida {
+            url: &aberto.url,
+            html: &aberto.html,
+            codificacao: codificacao_da_tela(&aberto.mime)
+                .context("CharsetDeCadastroInesperado")?,
+        };
+        let plano_part = participantes::preparar(
+            &mut rede,
+            &instalacao,
+            &tela,
+            &aberto.cookie,
+            (alvo.1, alvo.0),
+            antes,
+            &pedido_alteracao.participantes,
+        )?;
+        let alterar = alterar_campos || plano_part.alterar;
         let mut alvos = edicao::Alvos {
             pedido: pedido_alteracao,
             id_hipotese_resolvida: None,
             nivel_pedido_texto,
+            participantes: plano_part,
         };
         let estado = if !alterar {
             "sem_alteracao"
         } else {
-            let tela = TelaServida {
-                url: &aberto.url,
-                html: &aberto.html,
-                codificacao: codificacao_da_tela(&aberto.mime)
-                    .context("CharsetDeCadastroInesperado")?,
-            };
             alvos.id_hipotese_resolvida = edicao::preparar_nivel(
                 &mut rede,
                 &instalacao,
@@ -416,6 +404,7 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
             crate::indice_local::anexar_avisos(&mut valor, indice);
             println!("{valor}");
         } else {
+            let resumo_part = alvos.participantes.resumo_curto();
             let resumo = alvos
                 .pedido
                 .descricao
@@ -424,6 +413,7 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 .or(alvos.pedido.data.as_deref())
                 .or(alvos.pedido.observacao.as_deref())
                 .or(alvos.nivel_pedido_texto.as_deref())
+                .or(resumo_part.as_deref())
                 .unwrap_or("");
             println!(
                 "Alteração cadastral do documento {} ({estado}): {resumo}",
@@ -442,10 +432,12 @@ fn derivar(
     unidade: Option<&str>,
     descricao: &str,
 ) -> anyhow::Result<SubmissaoDerivada> {
+    let args = AlterarParticipantesArgs::default();
     let alvos = edicao::Alvos {
-        pedido: edicao::validar_pedido(Some(descricao), None, None, None, None, None, None)?,
+        pedido: edicao::validar_pedido(Some(descricao), None, None, None, None, None, None, &args)?,
         id_hipotese_resolvida: None,
         nivel_pedido_texto: None,
+        participantes: participantes::PlanoParticipantes::default(),
     };
     derivar_alvos(instalacao, ACAO, tela, alvo, unidade, &alvos)
 }

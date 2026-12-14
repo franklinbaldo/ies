@@ -4,6 +4,7 @@ use crate::instalacao::Instalacao;
 use rusqlite::{Connection, OptionalExtension, params};
 
 pub mod exclusao;
+pub mod participantes;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Processo {

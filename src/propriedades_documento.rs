@@ -25,6 +25,12 @@ pub(crate) struct LinkDoCadastro {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub(crate) struct ItemCadastroDocumento {
+    pub(crate) id: String,
+    pub(crate) rotulo: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub(crate) struct PropriedadesLidas {
     pub(crate) fonte: AcaoDoSei,
     pub(crate) tipo: String,
@@ -36,6 +42,14 @@ pub(crate) struct PropriedadesLidas {
     pub(crate) nome_na_arvore: String,
     pub(crate) observacoes: String,
     pub(crate) nivel_de_acesso: crate::dominio::NivelDeAcesso,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) interessados: Vec<ItemCadastroDocumento>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) destinatarios: Vec<ItemCadastroDocumento>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) assuntos: Vec<ItemCadastroDocumento>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) remetente: Option<ItemCadastroDocumento>,
 }
 
 /// O cadastro do documento (barra, formulário, anexo) fora da forma observada:
@@ -196,6 +210,10 @@ pub(crate) fn ler_formulario(
     } else {
         tipo
     };
+    let interessados = ler_itens_select(form, "selInteressados")?;
+    let destinatarios = ler_itens_select(form, "selDestinatarios")?;
+    let assuntos = ler_itens_select(form, "selAssuntos")?;
+    let remetente = ler_remetente(form)?;
     Ok(PropriedadesLidas {
         fonte: AcaoDoSei::DocumentoAlterar,
         tipo,
@@ -205,7 +223,56 @@ pub(crate) fn ler_formulario(
         nome_na_arvore: valor(campo(form, "txtNomeArvore")?)?,
         observacoes: texto(campo(form, "txaObservacoes")?),
         nivel_de_acesso: nivel(form)?,
+        interessados,
+        destinatarios,
+        assuntos,
+        remetente,
     })
+}
+
+fn espacos(texto: &str) -> String {
+    texto
+        .replace('\u{a0}', " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn ler_itens_select(
+    form: Tag<'_>,
+    id: &str,
+) -> Result<Vec<ItemCadastroDocumento>, ErroPropriedadesDocumento> {
+    let nos: Vec<_> = form.com_id(id).collect();
+    match nos.as_slice() {
+        [] => Ok(Vec::new()),
+        [select] => Ok(select
+            .elementos("option")
+            .filter_map(|op| {
+                let id_opt = op
+                    .atributo("value")
+                    .filter(|v| !v.is_empty() && *v != "null")?;
+                Some(ItemCadastroDocumento {
+                    id: id_opt.to_owned(),
+                    rotulo: espacos(&op.texto()),
+                })
+            })
+            .collect()),
+        _ => Err(ErroPropriedadesDocumento::CampoCadastroDocumentoRepetido),
+    }
+}
+
+fn ler_remetente(
+    form: Tag<'_>,
+) -> Result<Option<ItemCadastroDocumento>, ErroPropriedadesDocumento> {
+    let rotulo = valor_opcional(form, "txtRemetente")?.map(|t| espacos(&t));
+    let id = valor_opcional(form, "hdnIdRemetente")?;
+    match rotulo {
+        Some(rot) if !rot.is_empty() => Ok(Some(ItemCadastroDocumento {
+            id: id.unwrap_or_default(),
+            rotulo: rot,
+        })),
+        _ => Ok(None),
+    }
 }
 
 pub(crate) fn ler_hipotese_selecionada(
@@ -247,8 +314,28 @@ pub(crate) fn linha_humana(props: &PropriedadesDocumento) -> Option<String> {
                 crate::dominio::NivelDeAcesso::Restrito => "restrito",
                 crate::dominio::NivelDeAcesso::Sigiloso => "sigiloso",
             };
+            let mut extras = String::new();
+            let juntar = |lista: &[ItemCadastroDocumento]| {
+                lista
+                    .iter()
+                    .map(|i| i.rotulo.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+            if let Some(rem) = &p.remetente {
+                extras.push_str(&format!("; remetente {}", rem.rotulo));
+            }
+            if !p.interessados.is_empty() {
+                extras.push_str(&format!("; interessados {}", juntar(&p.interessados)));
+            }
+            if !p.destinatarios.is_empty() {
+                extras.push_str(&format!("; destinatários {}", juntar(&p.destinatarios)));
+            }
+            if !p.assuntos.is_empty() {
+                extras.push_str(&format!("; assuntos {}", juntar(&p.assuntos)));
+            }
             Some(format!(
-                "Cadastro: tipo {}; descrição {}; nome na árvore {}; observações {}; acesso {}.",
+                "Cadastro: tipo {}; descrição {}; nome na árvore {}; observações {}; acesso {}{extras}.",
                 p.tipo, p.descricao, p.nome_na_arvore, p.observacoes, nivel
             ))
         }
