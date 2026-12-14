@@ -70,7 +70,9 @@ pub(crate) fn responder(
             let Some(sigla) = unidade(banco, instalacao, cenario) else {
                 return Resposta::nova(Estado::DadosInsuficientes);
             };
-            return escrita::responder_escrita(metodo, alvo, corpo, banco, instalacao, cenario, &sigla);
+            return escrita::responder_escrita(
+                metodo, alvo, corpo, banco, instalacao, cenario, &sigla,
+            );
         }
         _ => return Resposta::nova(Estado::NaoEncontrado),
     }

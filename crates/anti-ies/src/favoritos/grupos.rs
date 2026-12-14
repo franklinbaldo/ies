@@ -85,7 +85,8 @@ fn renderizar_lista(unidade: &str, grupos: &[GrupoFavoritoSimulado], indice: usi
     let total = grupos.len();
     let (inicio, fim) = crate::infra_paginacao::intervalo(total, indice);
     let tamanho = fim - inicio;
-    let legenda = crate::infra_paginacao::legenda("Lista de Grupos de Favoritos", total, inicio, fim);
+    let legenda =
+        crate::infra_paginacao::legenda("Lista de Grupos de Favoritos", total, inicio, fim);
     let action = escapar(&url_acao(LISTAR, &format!("acao_origem={LISTAR}&")));
     let novo = escapar(&url_acao(
         CADASTRAR,
@@ -129,7 +130,9 @@ fn renderizar_lista(unidade: &str, grupos: &[GrupoFavoritoSimulado], indice: usi
         }
         html.push_str("</table>");
     } else {
-        html.push_str("<label class='infraLabelTabelaNenhumRegistro'>Nenhum registro encontrado.</label>");
+        html.push_str(
+            "<label class='infraLabelTabelaNenhumRegistro'>Nenhum registro encontrado.</label>",
+        );
     }
     html.push_str("</div>");
     write!(
@@ -169,7 +172,8 @@ pub(crate) fn responder(
             let Ok(grupos) = favoritos::listar_grupos(banco, instalacao, cenario, &sigla) else {
                 return Resposta::nova(Estado::DadosInsuficientes);
             };
-            let Some(indice) = crate::infra_paginacao::pagina_do_pedido(metodo, corpo, grupos.len())
+            let Some(indice) =
+                crate::infra_paginacao::pagina_do_pedido(metodo, corpo, grupos.len())
             else {
                 return Resposta::nova(Estado::RequisicaoInvalida);
             };
@@ -209,7 +213,8 @@ pub(crate) fn responder(
                 let Some(id) = parametro_unico(alvo, "id_grupo_protocolo_modelo") else {
                     return Resposta::nova(Estado::RequisicaoInvalida);
                 };
-                let Ok(grupos) = favoritos::listar_grupos(banco, instalacao, cenario, &sigla) else {
+                let Ok(grupos) = favoritos::listar_grupos(banco, instalacao, cenario, &sigla)
+                else {
                     return Resposta::nova(Estado::DadosInsuficientes);
                 };
                 let Some(grupo) = grupos.into_iter().find(|g| g.id == id) else {

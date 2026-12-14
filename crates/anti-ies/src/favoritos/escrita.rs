@@ -48,14 +48,7 @@ fn formulario_favorito(
         return Resposta::nova(Estado::DadosInsuficientes);
     };
     let (acao, tipo_pagina, botao, id_fav, desc, grupo_atual) = favorito.map_or(
-        (
-            CADASTRAR,
-            "2",
-            "sbmCadastrarProtocoloModelo",
-            "",
-            "",
-            "",
-        ),
+        (CADASTRAR, "2", "sbmCadastrarProtocoloModelo", "", "", ""),
         |f| {
             (
                 ALTERAR,
@@ -177,7 +170,14 @@ pub(super) fn responder_escrita(
                 if resolver_protocolo(banco, instalacao, cenario, id_protocolo).is_none() {
                     return Resposta::nova(Estado::NaoEncontrado);
                 }
-                return formulario_favorito(banco, instalacao, cenario, unidade, id_protocolo, None);
+                return formulario_favorito(
+                    banco,
+                    instalacao,
+                    cenario,
+                    unidade,
+                    id_protocolo,
+                    None,
+                );
             }
             if metodo != "POST" {
                 return Resposta::nova(Estado::MetodoNaoPermitido);

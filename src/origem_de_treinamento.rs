@@ -221,6 +221,13 @@ impl Escrita {
                 | Self::DocumentoCriarModelo
                 | Self::DocumentoCriarRelacionada
                 | Self::ProcessoAlterar
+                | Self::GrupoFavoritoCriar
+                | Self::GrupoFavoritoAlterar
+                | Self::GrupoFavoritoExcluir
+                | Self::ProcessoFavoritar
+                | Self::DocumentoFavoritar
+                | Self::FavoritoAlterar
+                | Self::FavoritoExcluir
         )
     }
 }

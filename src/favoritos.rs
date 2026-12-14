@@ -25,7 +25,9 @@ pub(crate) fn validar_nome_grupo(texto: &str) -> Result<String, String> {
         return Err("O nome do grupo de favoritos não pode ser vazio".to_owned());
     }
     if limpo.chars().any(char::is_control) {
-        return Err("O nome do grupo de favoritos não pode conter caracteres de controle".to_owned());
+        return Err(
+            "O nome do grupo de favoritos não pode conter caracteres de controle".to_owned(),
+        );
     }
     if limpo.encode_utf16().count() > 50 {
         return Err("O nome do grupo de favoritos excede 50 caracteres UTF-16".to_owned());

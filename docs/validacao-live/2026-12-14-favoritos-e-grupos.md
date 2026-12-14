@@ -36,6 +36,24 @@ Base explícita: `origin/main` (`674d9b1`).
 3. **Liberação em produção**:
    - Após suíte local (`clippy`, testes unitários e E2E com `anti-ies` + SQLite, matriz de requisições) e validação ao vivo com prévia, confirmação única e releitura independente em todas as instalações alcançáveis, promover as novas variantes de `Escrita` para produção em `src/origem_de_treinamento.rs`.
 
-## Validação ao vivo (a preencher durante os ensaios)
+## Validação ao vivo (concluída em 14/12/2026)
 
-_Em andamento._
+Todas as 6 instalações públicas alcançáveis (`pen1`–`pen4`, `ufrj`, `go`) executaram o ciclo completo pela CLI (`grupo-favorito listar/criar/alterar`, `unidade listar-grupos-favorito`, `processo favoritar`, `documento favoritar`, `favorito listar/alterar/excluir`, `grupo-favorito excluir`) com prévia, `--confirmar`, POST único e releitura independente, sem resíduos após a limpeza. A instalação `unb` permaneceu `NOT_RUN` por timeout de conexão externa.
+
+| Instalação | Unidade | Processo / Doc ensaiados | Contagem de requisições (prévia / confirmação) | Estado final após limpeza | Status |
+| --- | --- | --- | --- | --- | --- |
+| `pen1` | `TESTE` | `15414.659772/2026-13` / `0012610` | `grupo-favorito`: listar `3`, criar `4`/`8`, alterar `4`/`8`, excluir `3`/`3`; `processo favoritar`: `4`/`9`; `documento favoritar`: `3`/`8`; `favorito`: listar `2`, alterar `3`/`6`, excluir `2`/`5` | Sem itens `IES_FAV_*` (`ok: true`) | `PASS` |
+| `pen2` | `TESTE` | `98290.000146/2026-89` / `0002157` | `grupo-favorito`: listar `3`, criar `4`/`8`, alterar `4`/`8`, excluir `3`/`3`; `processo favoritar`: `4`/`9`; `documento favoritar`: `3`/`8`; `favorito`: listar `2`, alterar `3`/`6`, excluir `2`/`5` | Sem itens `IES_FAV_*` (`ok: true`) | `PASS` |
+| `pen3` | `TESTE` | `98290.000068/2026-12` / `0000996` | `grupo-favorito`: listar `3`, criar `4`/`8`, alterar `4`/`8`, excluir `3`/`3`; `processo favoritar`: `4`/`9`; `documento favoritar`: `3`/`8`; `favorito`: listar `2`, alterar `3`/`6`, excluir `2`/`5` | Sem itens `IES_FAV_*` (`ok: true`) | `PASS` |
+| `pen4` | `TESTE` | `19.16.6288.0000241/2026-29` / `0000832` | `grupo-favorito`: listar `3`, criar `4`/`8`, alterar `4`/`8`, excluir `3`/`3`; `processo favoritar`: `4`/`9`; `documento favoritar`: `3`/`8`; `favorito`: listar `2`, alterar `3`/`6`, excluir `2`/`5` | Sem itens `IES_FAV_*` (`ok: true`) | `PASS` |
+| `ufrj` | `PR-P` | `99079.901790/2026-43` / `0003154` | `grupo-favorito`: listar `3`, criar `4`/`8`, alterar `4`/`8`, excluir `3`/`3`; `processo favoritar`: `4`/`9`; `documento favoritar`: `3`/`8`; `favorito`: listar `2`, alterar `3`/`6`, excluir `2`/`5` (`fav1` `75` re-excluído em `5` reqs após erro transitório `Rede` na prévia) | Sem itens `IES_FAV_*` (`1` grupo e `1` favorito originais preservados) | `PASS` |
+| `go` | `CGE/GETEC-18153` | `202600005006353` / `8447308` | `grupo-favorito`: listar `3`, criar `4`/`8`, alterar `4`/`8`, excluir `3`/`3`; `processo favoritar`: `4`/`9`; `documento favoritar`: `3`/`8`; `favorito`: listar `2`, alterar `3`/`6`, excluir `2`/`5` | Sem itens `IES_FAV_*` (`ok: true`) | `PASS` |
+| `unb` | — | — | — | — | `NOT_RUN` |
+
+Observações confirmadas ao vivo em SEI 4.1.5 (`ufrj`) e SEI 5.0.x (`pen1`–`pen4`, `go`):
+- `GET protocolo_modelo_gerenciar` retorna `302 Location: controlador.php?acao=protocolo_modelo_cadastrar&...`, que entrega o formulário `frmProtocoloModeloCadastro` com `hdnInfraTipoPagina=2` (sem link `lnkInfraUnidade`), diferente do modo alteração `protocolo_modelo_alterar` (`tipo_pagina=1`).
+
+## Promoção para produção
+
+Promovidas as 7 variantes em [`src/origem_de_treinamento.rs`](../../src/origem_de_treinamento.rs): `GrupoFavoritoCriar`, `GrupoFavoritoAlterar`, `GrupoFavoritoExcluir`, `ProcessoFavoritar`, `DocumentoFavoritar`, `FavoritoAlterar` e `FavoritoExcluir`. Diretório temporário `/tmp/ies-probe` removido após a validação.
+

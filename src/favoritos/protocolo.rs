@@ -4,7 +4,9 @@ use super::{
     validar_descricao,
 };
 use crate::acao_do_sei::AcaoDoSei;
-use crate::arvore_processo::{ancoras_da_barra, barra_do_no, endereco::conferir_endereco_relativo_por};
+use crate::arvore_processo::{
+    ancoras_da_barra, barra_do_no, endereco::conferir_endereco_relativo_por,
+};
 use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::menciona_acao;
 use crate::documento::NumeroDocumento;
@@ -19,8 +21,8 @@ use crate::processo::NumeroProcesso;
 use crate::processo_concluir::escrita::{Contador, obter_tela};
 use crate::processo_concluir_cli::com_sessao;
 use crate::processo_obter::{
-    EnvioDoProcesso as _, LeituraDasPastas, PedidoDeAndamentos, PedidoDoDocumento, PedidoDoProcesso,
-    abrir_documento_na_arvore, abrir_para_escrever,
+    EnvioDoProcesso as _, LeituraDasPastas, PedidoDeAndamentos, PedidoDoDocumento,
+    PedidoDoProcesso, abrir_documento_na_arvore, abrir_para_escrever,
 };
 use crate::tela_html::arvore;
 use crate::transporte;
@@ -38,7 +40,11 @@ const CADASTRAR_OP: OperacaoDeFormulario = OperacaoDeFormulario {
     acao: CADASTRAR,
     formulario: FORMULARIO,
     envio: EnvioDoFormulario::BotaoDeEnvio("sbmCadastrarProtocoloModelo"),
-    campos_ocultos_exigidos: &["hdnInfraTipoPagina", "hdnIdProtocoloModelo", "hdnIdProtocolo"],
+    campos_ocultos_exigidos: &[
+        "hdnInfraTipoPagina",
+        "hdnIdProtocoloModelo",
+        "hdnIdProtocolo",
+    ],
     campos_ocultos_reescritos: &[],
     campos_usuario: &["selGrupoProtocoloModelo", "txaDescricao"],
     resultado: ResultadoDoEnvio::ConferidoPorLeituraPosterior,
@@ -60,10 +66,14 @@ fn link_gerenciar_na_barra(
         .filter(|href| menciona_acao(href, GERENCIAR))
         .collect();
     match links.as_slice() {
-        [href] => {
-            conferir_endereco_relativo_por(instalacao, href, GERENCIAR, "id_protocolo", id_protocolo)
-                .map_err(|_| anyhow::anyhow!("Link protocolo_modelo_gerenciar inválido na barra"))
-        }
+        [href] => conferir_endereco_relativo_por(
+            instalacao,
+            href,
+            GERENCIAR,
+            "id_protocolo",
+            id_protocolo,
+        )
+        .map_err(|_| anyhow::anyhow!("Link protocolo_modelo_gerenciar inválido na barra")),
         [] => anyhow::bail!("Ação Adicionar aos Favoritos não oferecida para o protocolo"),
         [_, ..] => anyhow::bail!("Link protocolo_modelo_gerenciar repetido na barra"),
     }
@@ -214,8 +224,7 @@ fn executar_cadastro(
     let indice_vazio = crate::indice_local::IndiceLocal::desligado();
     let sem_cache = Colheita::das_referencias(&indice_vazio, sessao_ref);
     let depois = releitura_lista(sessao_ref, Some(&unidade_confirmada), &sem_cache)?;
-    let total_reqs =
-        usize::from(rede.feitas()) + antes.requisicoes + 1 + depois.requisicoes;
+    let total_reqs = usize::from(rede.feitas()) + antes.requisicoes + 1 + depois.requisicoes;
     let novo = depois
         .itens
         .iter()

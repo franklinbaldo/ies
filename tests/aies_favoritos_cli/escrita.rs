@@ -82,7 +82,13 @@ fn ciclo_completo_grupos_e_favoritos_processo_e_documento() {
         origem,
         &[
             &["grupo-favorito", "listar", "--json"],
-            &["grupo-favorito", "criar", "--nome", "Prioritarios", "--json"],
+            &[
+                "grupo-favorito",
+                "criar",
+                "--nome",
+                "Prioritarios",
+                "--json",
+            ],
             &[
                 "grupo-favorito",
                 "criar",

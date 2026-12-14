@@ -90,9 +90,9 @@ fn executar_post_unico<P: Read>(
     match tentar_submissao_via(submissao, cookie, post) {
         Ok(resp) => Ok(resp),
         Err(FalhaNaTentativa::AntesDoTransporte(erro)) => Err(erro.into()),
-        Err(FalhaNaTentativa::RecusaExplicitaDoSei(msg)) => {
-            Err(crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(msg).into())
-        }
+        Err(FalhaNaTentativa::RecusaExplicitaDoSei(msg)) => Err(
+            crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(msg).into(),
+        ),
         Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Err(erro.into()),
     }
 }
@@ -418,7 +418,7 @@ pub(crate) fn excluir(
     }
     let href_excluir = acao_excluir_do_html(tela_alvo.html.as_str(), EXCLUIR.como_na_url())
         .context("Script acaoExcluir para grupo de favoritos ausente")?;
-    let url_excluir = validar_url_acao(&instalacao, sessao.origem(), &href_excluir, EXCLUIR)?;
+    let _url_excluir = validar_url_acao(&instalacao, sessao.origem(), &href_excluir, EXCLUIR)?;
     let cod = codificacao_da_tela(&tela_alvo.mime)
         .context("Codificação da lista de grupos desconhecida")?;
     let submissao = derivar_submissao_com_action(
@@ -431,7 +431,7 @@ pub(crate) fn excluir(
         },
         Some(&unidade),
         &[("hdnInfraItemId", id), ("hdnInfraItensSelecionados", "")],
-        Some(&url_excluir),
+        Some(&href_excluir),
     )?;
     reqs += 1;
     let _resp = executar_post_unico(submissao, sessao.cookie(), enviar_post)?;

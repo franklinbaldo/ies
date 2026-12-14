@@ -4,8 +4,7 @@ use crate::acao_do_sei::AcaoDoSei;
 use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::menciona_acao;
 use crate::formulario_web::{
-    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, OperacaoDeFormulario,
-    ResultadoDoEnvio,
+    ConferenciaDaUnidade, EfeitoAvaliado, EnvioDoFormulario, OperacaoDeFormulario, ResultadoDoEnvio,
 };
 use crate::instalacao::Instalacao;
 use crate::legenda::{Faixa, Legenda, ler_legenda};
@@ -68,7 +67,12 @@ fn texto(no: Elemento<'_>) -> String {
     no.texto().split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-pub(super) fn validar_url_acao(instalacao: &Instalacao, origem: &str, href: &str, acao: AcaoDoSei) -> anyhow::Result<String> {
+pub(super) fn validar_url_acao(
+    instalacao: &Instalacao,
+    origem: &str,
+    href: &str,
+    acao: AcaoDoSei,
+) -> anyhow::Result<String> {
     let url = if href.contains("://") {
         href.to_owned()
     } else {
@@ -85,8 +89,9 @@ pub(super) fn validar_url_acao(instalacao: &Instalacao, origem: &str, href: &str
         "Host não autorizado para {}",
         acao.como_na_url()
     );
-    let consulta =
-        crate::consulta_do_controlador::ConsultaDoControlador::ler(alvo.consulta.context("URL sem consulta")?)?;
+    let consulta = crate::consulta_do_controlador::ConsultaDoControlador::ler(
+        alvo.consulta.context("URL sem consulta")?,
+    )?;
     ensure!(
         consulta.acao() == Ok(acao.como_na_url()),
         "Ação inesperada no link"
@@ -291,9 +296,14 @@ pub(super) fn abrir_lista<R: Read>(
     colheita: &Colheita<'_>,
     permitir_colheita: bool,
     get: &mut impl FnMut(&str, &str) -> Result<RespostaWeb<R>, FalhaTransporte>,
-) -> anyhow::Result<(Instalacao, String, TelaPaginavel, Legenda, Vec<GrupoFavorito>)> {
-    let instalacao =
-        Instalacao::interpretar(origem).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
+) -> anyhow::Result<(
+    Instalacao,
+    String,
+    TelaPaginavel,
+    Legenda,
+    Vec<GrupoFavorito>,
+)> {
+    let instalacao = Instalacao::interpretar(origem).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
     let (unidade, url_fav, html_fav) = if permitir_colheita {
         let guardada = colheita.tentar_lista(
             unidade_favoritos::LISTAR,

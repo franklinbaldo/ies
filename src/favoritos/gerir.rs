@@ -80,8 +80,7 @@ fn validar_url(
         instalacao.autoriza_controlador(alvo.host, alvo.caminho),
         "Host não autorizado"
     );
-    let consulta =
-        ConsultaDoControlador::ler(alvo.consulta.context("URL sem consulta")?)?;
+    let consulta = ConsultaDoControlador::ler(alvo.consulta.context("URL sem consulta")?)?;
     ensure!(
         consulta.acao() == Ok(acao.como_na_url()),
         "Ação inesperada no link"
@@ -101,9 +100,9 @@ fn executar_post_unico(
     match tentar_submissao_via(submissao, cookie, enviar_post) {
         Ok(_) => Ok(()),
         Err(FalhaNaTentativa::AntesDoTransporte(erro)) => Err(erro.into()),
-        Err(FalhaNaTentativa::RecusaExplicitaDoSei(msg)) => {
-            Err(crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(msg).into())
-        }
+        Err(FalhaNaTentativa::RecusaExplicitaDoSei(msg)) => Err(
+            crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(msg).into(),
+        ),
         Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Err(erro.into()),
     }
 }
@@ -157,11 +156,10 @@ pub(crate) fn alterar(
         enviar_post,
     )?;
     let mut reqs = lista.requisicoes;
-    let alvo = lista
-        .itens
-        .iter()
-        .find(|f| f.id == id)
-        .with_context(|| format!("Favorito {id} não encontrado na unidade {}", lista.unidade))?;
+    let alvo =
+        lista.itens.iter().find(|f| f.id == id).with_context(|| {
+            format!("Favorito {id} não encontrado na unidade {}", lista.unidade)
+        })?;
     let href_alterar = alvo
         .alterar
         .as_deref()
@@ -182,8 +180,8 @@ pub(crate) fn alterar(
         "ID do favorito no cadastro diverge do solicitado"
     );
     let opcoes_grupo = ler_opcoes_grupo(form)?;
-    let desc_anterior = validar_descricao(&ler_textarea(form, "txaDescricao")?)
-        .map_err(anyhow::Error::msg)?;
+    let desc_anterior =
+        validar_descricao(&ler_textarea(form, "txaDescricao")?).map_err(anyhow::Error::msg)?;
     let grupo_atual_opt = opcoes_grupo
         .iter()
         .find(|o| o.selecionada && o.valor != "null");
@@ -200,9 +198,7 @@ pub(crate) fn alterar(
         Some(d) => validar_descricao(d).map_err(anyhow::Error::msg)?,
         None => desc_anterior.clone(),
     };
-    let grupo_anterior = grupo_atual_opt
-        .map(|o| o.nome.clone())
-        .unwrap_or_default();
+    let grupo_anterior = grupo_atual_opt.map(|o| o.nome.clone()).unwrap_or_default();
     let grupo_novo = if escolhido.valor == "null" {
         String::new()
     } else {
@@ -218,7 +214,7 @@ pub(crate) fn alterar(
             html: &html_form,
             codificacao: cod,
         },
-        None,
+        Some(&lista.unidade),
         &[
             ("selGrupoProtocoloModelo", &escolhido.valor),
             ("txaDescricao", &desc_nova),
@@ -243,7 +239,14 @@ pub(crate) fn alterar(
         } else {
             println!(
                 "Prévia: alterar favorito {} ({}) em {} (grupo: {:?} -> {:?}, descrição: {:?} -> {:?}). Nenhuma escrita. Requisições: {}.",
-                id, alvo.protocolo, lista.unidade, grupo_anterior, grupo_novo, desc_anterior, desc_nova, reqs
+                id,
+                alvo.protocolo,
+                lista.unidade,
+                grupo_anterior,
+                grupo_novo,
+                desc_anterior,
+                desc_nova,
+                reqs
             );
         }
         return Ok(());
@@ -296,22 +299,30 @@ pub(crate) fn excluir(
             sessao.origem(),
         )?;
     }
-    let instalacao = Instalacao::interpretar(sessao.origem())
-        .ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
+    let instalacao =
+        Instalacao::interpretar(sessao.origem()).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
     let mut reqs = 0usize;
     let mut g = |u: &str, c: &str| {
         reqs += 1;
         transporte::get_https(u, c)
     };
-    let controle = ler_tela_via(sessao.url_do_controle(), sessao.cookie(), sessao.origem(), &mut g)?;
+    let controle = ler_tela_via(
+        sessao.url_do_controle(),
+        sessao.cookie(),
+        sessao.origem(),
+        &mut g,
+    )?;
     let unidade = crate::controle_reconhecido::unidade_do_controle(&controle.html)?;
     ensure!(
         unidade_pedida.is_none_or(|u| u == unidade),
         "Unidade inesperada"
     );
     let url_lista = unidade_favoritos::link_da_lista(&controle.html, sessao.origem())?;
-    let (html_lista, mime_lista) =
-        decodificar_tela_get(&instalacao, &url_lista, g(&url_lista, sessao.cookie().valor()?)?)?;
+    let (html_lista, mime_lista) = decodificar_tela_get(
+        &instalacao,
+        &url_lista,
+        g(&url_lista, sessao.cookie().valor()?)?,
+    )?;
     ensure!(
         crate::controle_contexto::unidade_publicada_compativel(&arvore(&html_lista), &unidade)?,
         "Unidade inesperada na lista de favoritos"
@@ -355,7 +366,7 @@ pub(crate) fn excluir(
     }
     let href_excluir = acao_excluir_do_html(tela_alvo.html.as_str(), EXCLUIR.como_na_url())
         .context("Script acaoExcluir para favorito ausente")?;
-    let url_excluir = validar_url(&instalacao, sessao.origem(), &href_excluir, EXCLUIR)?;
+    let _url_excluir = validar_url(&instalacao, sessao.origem(), &href_excluir, EXCLUIR)?;
     let cod = codificacao_da_tela(&tela_alvo.mime)
         .context("Codificação da lista de favoritos desconhecida")?;
     let submissao = derivar_submissao_com_action(
@@ -366,9 +377,9 @@ pub(crate) fn excluir(
             html: &tela_alvo.html,
             codificacao: cod,
         },
-        None,
+        Some(&unidade),
         &[("hdnInfraItemId", id), ("hdnInfraItensSelecionados", "")],
-        Some(&url_excluir),
+        Some(&href_excluir),
     )?;
     reqs += 1;
     executar_post_unico(submissao, sessao.cookie())?;
