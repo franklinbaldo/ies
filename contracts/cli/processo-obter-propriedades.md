@@ -58,6 +58,9 @@ nunca participa. Leitura pelo tokenizador de atributos e pela árvore do
   `selHipoteseLegal` com `value` diferente de `null`; nenhuma: `null`.
   É a única ausência de saída que vem do domínio, não de leitura: a
   hipótese só se marca em nível restrito ou sigiloso (a confirmar pelo dono).
+- **`prioridade`**: quando `selTipoPrioridade` existir e tiver `option` marcada
+  com `value` diferente de `null`, publica o texto dela (omitida do JSON e do
+  texto quando ausente). Com `--ids-propriedades`, publica também `id_prioridade`.
 - **`data_de_geracao`**: `hdnDtaGeracao` na forma `dd/mm/aaaa`; ausente
   ou vazio é `DataDeGeracaoAusente`.
 
@@ -105,15 +108,15 @@ são nomes de pessoas e entidades: conteúdo pedido pelo usuário, publicado
 na saída e nunca em log. IDs de assunto e de contato são omitidos por padrão.
 
 Com `--ids-propriedades`, a leitura publica também `interessados_identificados`
-(uma lista de objetos `{"id", "nome"}`) e `assuntos_identificados`
-(uma lista de objetos `{"id", "codigo", "descricao"}`) dentro de
-`propriedades` no JSON. Os IDs são strings lexicais exatas das opções já
-lidas, incluindo zeros à esquerda; ordem e duplicatas são preservadas.
-As listas vazias são `[]`. No texto, são acrescentadas linhas com ID e
-nome ou código e descrição. As listas e linhas legadas permanecem iguais.
-A opção não acrescenta requisições, não envia o formulário e é incompatível
-com `--sem-propriedades` (erro de uso). IDs são dados da saída solicitada,
-não de logs; não constituem autorização de escrita.
+(uma lista de objetos `{"id", "nome"}`), `assuntos_identificados`
+(uma lista de objetos `{"id", "codigo", "descricao"}`) e, quando houver
+prioridade marcada, `id_prioridade` dentro de `propriedades` no JSON. Os IDs
+são strings lexicais exatas das opções já lidas, incluindo zeros à esquerda;
+ordem e duplicatas são preservadas. As listas vazias são `[]`. No texto, são
+acrescentadas linhas com ID e nome ou código e descrição. As listas e linhas
+legadas permanecem iguais. A opção não acrescenta requisições, não envia o
+formulário e é incompatível com `--sem-propriedades` (erro de uso). IDs são
+dados da saída solicitada, não de logs; não constituem autorização de escrita.
 
 ## Efeitos
 

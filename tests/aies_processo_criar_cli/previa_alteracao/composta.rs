@@ -271,3 +271,128 @@ fn edicao_composta_noop_e_conflito_mesmo_id_sem_post() {
         );
     }
 }
+
+#[test]
+fn alterar_prioridade_inclusao_substituicao_e_remocao() {
+    let snap = |b: &Connection, i: &Instalacao| (fotografar(b, i), observar(b, i));
+    let previa = [
+        "--json",
+        "processo",
+        "alterar",
+        NUP,
+        "--prioridade",
+        "Pessoa com Deficiência - PcD",
+    ];
+    let (s_prev, _, p_prev, antes_prev, depois_prev) =
+        executar_em_bancada(&previa, false, false, banco_composto, snap);
+    assert!(s_prev.status.success(), "{s_prev:?}");
+    assert_eq!(antes_prev, depois_prev);
+    assert!(
+        p_prev
+            .iter()
+            .all(|p| !p.starts_with("POST procedimento_alterar "))
+    );
+    let j_prev: serde_json::Value = serde_json::from_slice(&s_prev.stdout).unwrap();
+    assert_eq!(j_prev["alteracao_necessaria"], true);
+    assert!(j_prev["anterior"].get("prioridade").is_none());
+    assert_eq!(
+        j_prev["pedido"]["prioridade"],
+        "1#Pessoa com Deficiência - PcD"
+    );
+
+    let incluir = [
+        "--json",
+        "processo",
+        "alterar",
+        NUP,
+        "--prioridade",
+        "1",
+        "--confirmar",
+    ];
+    let (s_inc, r_inc, (p_inc, _), _, depois_inc) =
+        executar_em_bancada_com_fases(&incluir, true, false, banco_composto, snap, |_, _| {});
+    assert!(s_inc.status.success(), "{s_inc:?}");
+    let j_inc: serde_json::Value = serde_json::from_slice(&s_inc.stdout).unwrap();
+    assert_eq!(j_inc["alterado"], true);
+    assert_eq!(
+        j_inc["pedido"]["prioridade"],
+        "1#Pessoa com Deficiência - PcD"
+    );
+    assert_eq!(depois_inc.1.prioridade_id.as_deref(), Some("1"));
+    assert_eq!(
+        p_inc
+            .iter()
+            .filter(|p| p.starts_with("POST procedimento_alterar "))
+            .count(),
+        1
+    );
+    let jr_inc: serde_json::Value =
+        serde_json::from_slice(&r_inc.expect("releitura").stdout).unwrap();
+    assert_eq!(
+        jr_inc["propriedades"]["prioridade"],
+        "Pessoa com Deficiência - PcD"
+    );
+
+    let trocar = [
+        "--json",
+        "processo",
+        "alterar",
+        NUP,
+        "--especificacao",
+        "Com idoso",
+        "--prioridade",
+        "2",
+        "--confirmar",
+    ];
+    let banco_com_p1 = || {
+        let (banco, inst) = banco_composto();
+        criacao_processo::definir_prioridade(
+            &banco,
+            &inst,
+            CENARIO,
+            "91",
+            Some(("1", "Pessoa com Deficiência - PcD")),
+        )
+        .unwrap();
+        (banco, inst)
+    };
+    let (s_tr, r_tr, _, _, depois_tr) =
+        executar_em_bancada_com_fases(&trocar, true, false, banco_com_p1, snap, |_, _| {});
+    assert!(s_tr.status.success(), "{s_tr:?}");
+    let j_tr: serde_json::Value = serde_json::from_slice(&s_tr.stdout).unwrap();
+    assert_eq!(j_tr["alterado"], true);
+    assert_eq!(
+        j_tr["anterior"]["prioridade"],
+        "1#Pessoa com Deficiência - PcD"
+    );
+    assert_eq!(
+        j_tr["pedido"]["prioridade"],
+        "2#Idoso com mais de 80 anos - ESPECIAL"
+    );
+    assert_eq!(depois_tr.1.prioridade_id.as_deref(), Some("2"));
+    let jr_tr: serde_json::Value =
+        serde_json::from_slice(&r_tr.expect("releitura").stdout).unwrap();
+    assert_eq!(
+        jr_tr["propriedades"]["prioridade"],
+        "Idoso com mais de 80 anos - ESPECIAL"
+    );
+
+    let limpar = [
+        "--json",
+        "processo",
+        "alterar",
+        NUP,
+        "--sem-prioridade",
+        "--confirmar",
+    ];
+    let (s_limp, r_limp, _, _, depois_limp) =
+        executar_em_bancada_com_fases(&limpar, true, false, banco_com_p1, snap, |_, _| {});
+    assert!(s_limp.status.success(), "{s_limp:?}");
+    let j_limp: serde_json::Value = serde_json::from_slice(&s_limp.stdout).unwrap();
+    assert_eq!(j_limp["alterado"], true);
+    assert!(j_limp["pedido"].get("prioridade").is_none());
+    assert!(depois_limp.1.prioridade_id.is_none());
+    let jr_limp: serde_json::Value =
+        serde_json::from_slice(&r_limp.expect("releitura").stdout).unwrap();
+    assert!(jr_limp["propriedades"].get("prioridade").is_none());
+}

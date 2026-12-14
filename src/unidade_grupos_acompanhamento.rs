@@ -20,7 +20,7 @@ mod exclusao;
 #[path = "unidade_grupos_acompanhamento/paginacao.rs"]
 mod paginacao;
 pub(crate) use criacao::{GrupoAcompanhamento, criar};
-use paginacao::{abrir_catalogo_completo, reler_catalogo_completo};
+use paginacao::{abrir_catalogo_alcance, abrir_catalogo_completo, reler_catalogo_completo};
 
 const LISTAR_ACOMPANHAMENTOS: AcaoDoSei = AcaoDoSei::AcompanhamentoListar;
 const LISTAR_GRUPOS: AcaoDoSei = AcaoDoSei::GrupoAcompanhamentoListar;
@@ -42,6 +42,8 @@ struct Lista {
     total_declarado: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     faixa_observada: Option<Faixa>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pagina_atual: Option<usize>,
     itens: Vec<Grupo>,
 }
 
@@ -237,6 +239,7 @@ fn montar_catalogo(
         unidade,
         total_declarado: legenda.total,
         faixa_observada: legenda.faixa,
+        pagina_atual: None,
         itens,
     };
     Ok(Catalogo {
@@ -516,18 +519,25 @@ fn ler_via<R: Read>(
     Ok(abrir_catalogo(url_controle, origem, cookie, unidade_pedida, colheita, get)?.lista)
 }
 
-pub(super) fn executar(unidade: Option<&str>, json: bool) -> anyhow::Result<()> {
+pub(super) fn executar(
+    unidade: Option<&str>,
+    json: bool,
+    pagina: Option<u32>,
+    todas: bool,
+) -> anyhow::Result<()> {
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
     let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
     let colheita = Colheita::das_referencias(&indice, &sessao);
-    let lista = abrir_catalogo_completo(
+    let lista = abrir_catalogo_alcance(
         sessao.url_do_controle(),
         sessao.origem(),
         sessao.cookie(),
         unidade,
         &colheita,
+        pagina,
+        todas,
         &mut crate::visao_do_controle::EnvioHttps,
     )?
     .lista;

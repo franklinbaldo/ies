@@ -9,6 +9,17 @@ pub(crate) struct Bloco {
     /// Tipo do bloco ao detalhar por número (assinatura, interno ou reuniao)
     #[arg(long, value_enum, requires = "numero")]
     pub(crate) tipo: Option<bloco::TipoBloco>,
+    /// Número da página do detalhe do bloco (1-based)
+    #[arg(
+        long,
+        value_name = "N",
+        requires = "numero",
+        value_parser = clap::value_parser!(u32).range(1..)
+    )]
+    pub(crate) pagina: Option<u32>,
+    /// Lê todas as páginas do detalhe do bloco e restaura a página inicial
+    #[arg(long, requires = "numero", conflicts_with = "pagina")]
+    pub(crate) todas: bool,
     #[command(subcommand)]
     pub(crate) acao: Option<BlocoAcao>,
 }

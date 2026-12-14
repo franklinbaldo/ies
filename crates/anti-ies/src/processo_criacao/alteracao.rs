@@ -97,6 +97,18 @@ pub(super) fn alterar_cadastro(
         }
         _ => return Resposta::nova(Estado::RequisicaoInvalida),
     };
+    let Ok(prio_alvo) =
+        super::prioridade::resolver_enviada(campo_unico(&campos, "selTipoPrioridade"))
+    else {
+        return Resposta::nova(Estado::RequisicaoInvalida);
+    };
+    let mudou_prioridade = prio_alvo
+        .map(|(id, n)| (Some(id), Some(n)))
+        .unwrap_or((None, None))
+        != (
+            criado.prioridade_id.as_deref(),
+            criado.prioridade_nome.as_deref(),
+        );
     let mudou_nivel = alvo
         != (
             criado.nivel,
@@ -111,6 +123,7 @@ pub(super) fn alterar_cadastro(
             + usize::from(mudou_especificacao)
             + usize::from(mudou_observacao)
             + usize::from(mudou_nivel)
+            + usize::from(mudou_prioridade)
             + usize::from(mudou_assuntos)
             + usize::from(mudou_interessados);
         let eh_par_legado = (dimensoes == 2 && mudou_especificacao && mudou_observacao)
@@ -120,7 +133,11 @@ pub(super) fn alterar_cadastro(
         let eh_composta_interessado = mudou_interessados
             && super::interessados::acrescimo(&interessados, interessados_pedidos).is_none()
             && !eh_retirada_unitaria_interessado(criado, interessados_pedidos);
-        if (dimensoes > 1 && !eh_par_legado) || eh_composta_assunto || eh_composta_interessado {
+        if (dimensoes > 1 && !eh_par_legado)
+            || eh_composta_assunto
+            || eh_composta_interessado
+            || mudou_prioridade
+        {
             return super::composta::alterar(
                 alvo_url,
                 banco,
@@ -132,6 +149,7 @@ pub(super) fn alterar_cadastro(
                     especificacao,
                     observacao,
                     nivel: alvo,
+                    prioridade: prio_alvo,
                     assuntos: assuntos_pedidos,
                     interessados: interessados_pedidos,
                 },

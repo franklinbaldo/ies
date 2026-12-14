@@ -73,6 +73,9 @@ pub(crate) struct CriarArgs {
     /// ID#NOME exatos da hipótese observada no AJAX de acesso restrito.
     #[arg(long, value_name = "ID#NOME", value_parser = hipotese_legal)]
     pub(crate) hipotese_legal: Option<String>,
+    /// Prioridade legal oferecida em `selTipoPrioridade` (ID ou nome exato).
+    #[arg(long, value_name = "PRIORIDADE", value_parser = argumento_de_criacao)]
+    pub(crate) prioridade: Option<String>,
     #[arg(long)]
     pub(crate) confirmar: bool,
 }
@@ -106,6 +109,7 @@ pub(crate) fn tentar_criar(cli: &Cli) -> Option<anyhow::Result<()>> {
         args.observacao.as_deref(),
         args.nivel,
         args.hipotese_legal.as_deref(),
+        args.prioridade.as_deref(),
         args.confirmar,
     ))
 }
@@ -120,6 +124,7 @@ fn criar(
     observacao: Option<&str>,
     nivel: crate::dominio::NivelDeCriacao,
     hipotese_legal: Option<&str>,
+    prioridade: Option<&str>,
     confirmar: bool,
 ) -> anyhow::Result<()> {
     let arquivos = configuracao::arquivos_de_acesso()?;
@@ -137,6 +142,7 @@ fn criar(
         nivel,
         unidade: cli.unidade.as_deref(),
         hipotese_legal,
+        prioridade,
         confirmar,
     };
     let mut requisicoes = 0;

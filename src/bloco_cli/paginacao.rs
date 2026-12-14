@@ -60,7 +60,7 @@ fn operacao_paginar(tipo: TipoBloco) -> OperacaoDeFormulario {
     }
 }
 
-fn pagina_atual_no_formulario(html: &crate::tela_html::HtmlServido) -> Option<String> {
+pub(super) fn pagina_atual_no_formulario(html: &crate::tela_html::HtmlServido) -> Option<String> {
     let dom = arvore(html);
     let form = localizar_formulario(&dom, "frmBlocoLista").ok()?;
     let mut valores = form
@@ -219,7 +219,7 @@ fn validar_geometria(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn post_pagina<V: EnvioDoControle>(
+pub(super) fn post_pagina<V: EnvioDoControle>(
     url_tela: &str,
     html_tela: &crate::tela_html::HtmlServido,
     mime_tela: &str,

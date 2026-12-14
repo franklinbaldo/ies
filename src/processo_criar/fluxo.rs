@@ -52,6 +52,7 @@ pub(crate) struct PedidoCriar<'a> {
     pub(crate) nivel: crate::dominio::NivelDeCriacao,
     pub(crate) unidade: Option<&'a str>,
     pub(crate) hipotese_legal: Option<&'a str>,
+    pub(crate) prioridade: Option<&'a str>,
     pub(crate) confirmar: bool,
 }
 
@@ -65,6 +66,8 @@ pub(crate) struct Criacao {
     pub(crate) observacao: Option<String>,
     pub(crate) nivel: crate::dominio::NivelDeCriacao,
     pub(crate) hipotese_legal: Option<String>,
+    pub(crate) id_prioridade: Option<String>,
+    pub(crate) prioridade: Option<String>,
     pub(crate) unidade: String,
     pub(crate) confirmado: bool,
     pub(crate) interessados: Vec<String>,
@@ -273,6 +276,10 @@ pub(crate) fn criar_com_contagem<V: EnvioDoControle>(
             assuntos_lupa.push((id_assunto, rotulo));
         }
     }
+    let prioridade_resolvida = pedido
+        .prioridade
+        .map(|p| crate::propriedades_processo::prioridade::resolver(servida.html, p))
+        .transpose()?;
     let observacao_normalizada = pedido
         .observacao
         .map(crate::propriedades_processo::normalizar_quebras);
@@ -285,6 +292,8 @@ pub(crate) fn criar_com_contagem<V: EnvioDoControle>(
         observacao: observacao_normalizada.clone(),
         nivel: pedido.nivel,
         hipotese_legal: observado.hipotese_legal.clone(),
+        id_prioridade: prioridade_resolvida.as_ref().map(|p| p.id.clone()),
+        prioridade: prioridade_resolvida.as_ref().map(|p| p.nome.clone()),
         unidade,
         confirmado: false,
         interessados: interessados.iter().map(|(_, nome)| nome.clone()).collect(),
@@ -312,6 +321,9 @@ pub(crate) fn criar_com_contagem<V: EnvioDoControle>(
     if let Some(hipotese) = observado.hipotese_legal.as_deref() {
         campos.push(("selHipoteseLegal", hipotese));
     }
+    if let Some(ref prioridade) = prioridade_resolvida {
+        campos.push(("selTipoPrioridade", prioridade.id.as_str()));
+    }
     let codificados = valor_da_lupa(
         interessados
             .iter()
@@ -329,7 +341,10 @@ pub(crate) fn criar_com_contagem<V: EnvioDoControle>(
     campos.extend(
         complementares
             .iter()
-            .filter(|(nome, _)| !(pedido.observacao.is_some() && *nome == "txaObservacoes"))
+            .filter(|(nome, _)| {
+                !(pedido.observacao.is_some() && *nome == "txaObservacoes")
+                    && !(pedido.prioridade.is_some() && *nome == "selTipoPrioridade")
+            })
             .map(|(nome, valor)| (*nome, valor.as_str())),
     );
     // Derive o POST inclusive na prévia, sem executar JS e sem escrita.

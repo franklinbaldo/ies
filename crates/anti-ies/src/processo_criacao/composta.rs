@@ -13,6 +13,7 @@ pub(super) struct Pedido<'a> {
     pub(super) especificacao: &'a str,
     pub(super) observacao: &'a str,
     pub(super) nivel: (i64, Option<&'a str>, Option<&'a str>),
+    pub(super) prioridade: Option<(&'a str, &'a str)>,
     pub(super) assuntos: &'a str,
     pub(super) interessados: &'a str,
 }
@@ -122,12 +123,18 @@ pub(super) fn alterar(
         Err(_) => return Resposta::nova(Estado::DadosInsuficientes),
     };
     let (nivel, hip_id, hip_nome) = pedido.nivel;
+    let (prio_id, prio_nome) = match pedido.prioridade {
+        Some((id, nome)) => (Some(id), Some(nome)),
+        None => (None, None),
+    };
     let alterado = tx.execute(
         "UPDATE processo_criado
-         SET id_tipo=?1, especificacao=?2, observacoes=?3, nivel=?4, hipotese_id=?5, hipotese_nome=?6
+         SET id_tipo=?1, especificacao=?2, observacoes=?3, nivel=?4, hipotese_id=?5, hipotese_nome=?6,
+             prioridade_id=?16, prioridade_nome=?17
          WHERE origem=?7 AND cenario=?8 AND id_procedimento=?9
            AND id_tipo=?10 AND especificacao=?11 AND observacoes=?12
-           AND nivel=?13 AND hipotese_id IS ?14 AND hipotese_nome IS ?15",
+           AND nivel=?13 AND hipotese_id IS ?14 AND hipotese_nome IS ?15
+           AND prioridade_id IS ?18 AND prioridade_nome IS ?19",
         rusqlite::params![
             pedido.id_tipo,
             pedido.especificacao,
@@ -144,6 +151,10 @@ pub(super) fn alterar(
             criado.nivel,
             criado.hipotese_id,
             criado.hipotese_nome,
+            prio_id,
+            prio_nome,
+            criado.prioridade_id,
+            criado.prioridade_nome,
         ],
     );
     let Ok(1) = alterado else {

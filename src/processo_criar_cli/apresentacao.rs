@@ -26,8 +26,13 @@ pub(super) fn informar_sucesso(json_mode: bool, feito: Criacao, especificacao: &
             "origem": "web",
             "requisicoes": feito.requisicoes,
         });
-        if let (Some(observacao), Some(obj)) = (feito.observacao, saida.as_object_mut()) {
-            obj.insert("observacao".to_owned(), json!(observacao));
+        if let Some(obj) = saida.as_object_mut() {
+            if let Some(observacao) = feito.observacao {
+                obj.insert("observacao".to_owned(), json!(observacao));
+            }
+            if let Some(prioridade) = feito.prioridade {
+                obj.insert("prioridade".to_owned(), json!(prioridade));
+            }
         }
         println!("{saida}");
     } else {
@@ -49,6 +54,9 @@ pub(super) fn informar_sucesso(json_mode: bool, feito: Criacao, especificacao: &
         }
         if let Some(observacao) = feito.observacao {
             println!("Observação: {observacao}");
+        }
+        if let Some(prioridade) = feito.prioridade {
+            println!("Prioridade: {prioridade}");
         }
         if !feito.interessados.is_empty() {
             println!("Interessados: {}", feito.interessados.join("; "));

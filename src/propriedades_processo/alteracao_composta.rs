@@ -1,6 +1,7 @@
 //! Alteração cadastral composta e múltiplas associações de `ies processo alterar` (#877).
 use super::*;
 use crate::propriedades_processo::Interessado;
+use crate::propriedades_processo::prioridade;
 use crate::propriedades_processo::tela::{
     self, EdicaoDePares, pares_de_alteracao_composta, tipo_oferecido,
 };
@@ -14,6 +15,7 @@ pub(super) struct PedidoComposto<'a> {
     pub(super) retirar_assuntos: &'a [String],
     pub(super) tipo: Option<&'a str>,
     pub(super) nivel_texto: Option<&'a str>,
+    pub(super) prioridade: Option<Option<&'a str>>,
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -22,6 +24,8 @@ pub(super) struct EstadoCadastral {
     pub(super) especificacao: String,
     pub(super) observacao: String,
     pub(super) nivel: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) prioridade: Option<String>,
     pub(super) interessados: Vec<String>,
     pub(super) assuntos: Vec<String>,
 }
@@ -43,6 +47,11 @@ fn estado_cadastral(props: &PropriedadesLidas) -> EstadoCadastral {
         especificacao: props.especificacao.clone(),
         observacao: normalizar_quebras(&props.observacoes),
         nivel: nivel::anterior(props),
+        prioridade: props
+            .id_prioridade
+            .as_ref()
+            .zip(props.prioridade.as_ref())
+            .map(|(id, nome)| format!("{id}#{nome}")),
         interessados: props
             .interessados
             .iter()
@@ -66,12 +75,15 @@ fn igual_cadastral(a: &PropriedadesLidas, b: &PropriedadesLidas) -> bool {
         && a.nivel_de_acesso == b.nivel_de_acesso
         && a.id_hipotese_legal == b.id_hipotese_legal
         && a.hipotese_legal == b.hipotese_legal
+        && a.id_prioridade == b.id_prioridade
+        && a.prioridade == b.prioridade
 }
 
 fn aplicar_edicao(
     base: &PropriedadesLidas,
     pedido: &PedidoComposto<'_>,
     tipo_resolvido: Option<(&str, &str)>,
+    prioridade_resolvida: Option<Option<(&str, &str)>>,
     incluir_interessados: &[(String, String)],
     incluir_assuntos: &[(String, String)],
 ) -> Result<PropriedadesLidas, ErroAlterar> {
@@ -79,6 +91,18 @@ fn aplicar_edicao(
     if let Some((id_tipo, nome_tipo)) = tipo_resolvido {
         id_tipo.clone_into(&mut esperado.id_tipo);
         nome_tipo.clone_into(&mut esperado.tipo);
+    }
+    if let Some(prio_opt) = prioridade_resolvida {
+        match prio_opt {
+            Some((id_p, nome_p)) => {
+                esperado.id_prioridade = Some(id_p.to_owned());
+                esperado.prioridade = Some(nome_p.to_owned());
+            }
+            None => {
+                esperado.id_prioridade = None;
+                esperado.prioridade = None;
+            }
+        }
     }
     if let Some(especificacao) = pedido.especificacao {
         especificacao.clone_into(&mut esperado.especificacao);
@@ -123,6 +147,7 @@ fn aplicar_edicao(
 struct PlanoDePares<'a> {
     pedido: &'a PedidoComposto<'a>,
     especificacao: &'a str,
+    prioridade: Option<Option<&'a str>>,
     incluir_interessados: &'a [(String, String)],
     incluir_assuntos: &'a [(String, String)],
 }
@@ -157,6 +182,7 @@ fn preparar_composta(
             nivel: nivel_pares
                 .as_ref()
                 .map(|(rv, hid, tp)| (rv.as_str(), hid.as_deref(), *tp)),
+            prioridade: plano.prioridade,
         },
     )?;
     let refs: Vec<_> = pares.iter().map(|(n, v)| (*n, v.as_str())).collect();
@@ -263,12 +289,27 @@ pub(super) fn executar<V: EnvioDoProcesso>(
         }
     }
 
+    let prioridade_resolvida = match pedido.prioridade {
+        Some(Some(pedida)) => {
+            let r = prioridade::resolver(tela.html, pedida)?;
+            Some(Some((r.id, r.nome)))
+        }
+        Some(None) => {
+            prioridade::conferir_limpeza(tela.html)?;
+            Some(None)
+        }
+        None => None,
+    };
+
     let mut esperado = aplicar_edicao(
         &antes,
         pedido,
         tipo_resolvido
             .as_ref()
             .map(|(i, n)| (i.as_str(), n.as_str())),
+        prioridade_resolvida
+            .as_ref()
+            .map(|opt| opt.as_ref().map(|(i, n)| (i.as_str(), n.as_str()))),
         &incluir_int_resolvidos,
         &incluir_ass_resolvidos,
     )?;
@@ -285,6 +326,9 @@ pub(super) fn executar<V: EnvioDoProcesso>(
 
     let mut reconciliado_por_leitura = false;
     if confirmar && necessaria {
+        let mut prio_final = prioridade_resolvida
+            .as_ref()
+            .map(|o| o.as_ref().map(|(id_p, _)| id_p.clone()));
         let submissao = if let Some((ref novo_id_tipo, ref novo_nome_tipo)) = tipo_resolvido
             && novo_id_tipo != &antes.id_tipo
         {
@@ -313,10 +357,26 @@ pub(super) fn executar<V: EnvioDoProcesso>(
                     return Err(ErroAlterar::RemocaoDeAssuntoProtegida);
                 }
             }
+            let prio_recarga = match pedido.prioridade {
+                Some(Some(pedida)) => {
+                    let r = prioridade::resolver(&recarregada.html, pedida)?;
+                    prio_final = Some(Some(r.id.clone()));
+                    Some(Some((r.id, r.nome)))
+                }
+                Some(None) => {
+                    prioridade::conferir_limpeza(&recarregada.html)?;
+                    prio_final = Some(None);
+                    Some(None)
+                }
+                None => None,
+            };
             esperado = aplicar_edicao(
                 &recarregada.propriedades,
                 pedido,
                 None,
+                prio_recarga
+                    .as_ref()
+                    .map(|opt| opt.as_ref().map(|(i, n)| (i.as_str(), n.as_str()))),
                 &incluir_int_resolvidos,
                 &incluir_ass_resolvidos,
             )?;
@@ -328,6 +388,7 @@ pub(super) fn executar<V: EnvioDoProcesso>(
             let plano = PlanoDePares {
                 pedido,
                 especificacao: &esperado.especificacao,
+                prioridade: prio_final.as_ref().map(|o| o.as_deref()),
                 incluir_interessados: &incluir_int_resolvidos,
                 incluir_assuntos: &incluir_ass_resolvidos,
             };
@@ -342,6 +403,7 @@ pub(super) fn executar<V: EnvioDoProcesso>(
             let plano = PlanoDePares {
                 pedido,
                 especificacao: &esperado.especificacao,
+                prioridade: prio_final.as_ref().map(|o| o.as_deref()),
                 incluir_interessados: &incluir_int_resolvidos,
                 incluir_assuntos: &incluir_ass_resolvidos,
             };

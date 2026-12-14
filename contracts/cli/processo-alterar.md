@@ -3,7 +3,7 @@ type: CommandContract
 title: Alteração cadastral do processo
 description: Prévia e alteração confirmada de especificação, observação, interessados, assuntos, nível/hipótese e tipo em processos públicos e restritos
 operation: processo.alterar
-command: "ies processo alterar NUP [--especificacao TEXTO] [--observacao TEXTO] [--retirar-interessado ID]... [--incluir-interessado NOME]... [--incluir-assunto CODIGO]... [--retirar-assunto ID]... [--nivel publico|restrito [--hipotese-legal ID#NOME]] [--tipo TIPO] [--confirmar]"
+command: "ies processo alterar NUP [--especificacao TEXTO] [--observacao TEXTO] [--retirar-interessado ID]... [--incluir-interessado NOME]... [--incluir-assunto CODIGO]... [--retirar-assunto ID]... [--nivel publico|restrito [--hipotese-legal ID#NOME]] [--tipo TIPO] [--prioridade VALOR | --sem-prioridade] [--confirmar]"
 effect: write-process-state
 implementation: full
 ---
@@ -18,10 +18,11 @@ recusados nesta fatia.
 
 Exige ao menos uma das flags `--especificacao`, `--observacao`,
 `--retirar-interessado`, `--incluir-interessado`, `--incluir-assunto`,
-`--retirar-assunto`, `--nivel` ou `--tipo`. Todas podem ser combinadas
-livremente na mesma chamada, e `--incluir-assunto`, `--retirar-assunto`,
-`--incluir-interessado` e `--retirar-interessado` são repetíveis.
-Nenhuma flag ou `--hipotese-legal` fora de `--nivel restrito` (ou
+`--retirar-assunto`, `--nivel`, `--tipo`, `--prioridade` ou `--sem-prioridade`.
+Todas podem ser combinadas livremente na mesma chamada (`--prioridade` e
+`--sem-prioridade` são mutuamente exclusivas), e `--incluir-assunto`,
+`--retirar-assunto`, `--incluir-interessado` e `--retirar-interessado` são repetíveis.
+Nenhuma flag, `--prioridade` junto com `--sem-prioridade`, ou `--hipotese-legal` fora de `--nivel restrito` (ou
 ausente com `--nivel restrito`) são erro de uso antes da rede. `--observacao ""` limpa o campo.
 A comparação usa o campo lido e o texto solicitado; na observação, CRLF e
 CR são normalizados para LF, sem trim. A prévia
@@ -182,9 +183,14 @@ composto:
   `reconciliado_por_leitura`, `origem` e `requisicoes`, substituindo as
   chaves singulares por `anterior` e `pedido` com `tipo` (`ID#NOME`),
   `especificacao`, `observacao` (LF), `nivel` (`publico` ou
-  `restrito#ID#NOME`), `interessados` (`ID#NOME`) e `assuntos`
+  `restrito#ID#NOME`), `prioridade` (`ID#NOME`, omitida quando sem prioridade),
+  `interessados` (`ID#NOME`) e `assuntos`
   (`ID#CODIGO - DESCRICAO`). Os dez formatos legados mantêm exatamente suas
-  chaves JSON e saídas textuais anteriores.
+  chaves JSON e saídas textuais anteriores. `--prioridade VALOR` e
+  `--sem-prioridade` (este exige `<option value="null">` ativa em
+  `selTipoPrioridade`) sempre despacham para o fluxo composto, aceitando
+  combinação livre e preservando a prioridade atual quando nenhuma das duas
+  flags é passada.
 
 ## Evidência e limite
 

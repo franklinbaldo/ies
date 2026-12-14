@@ -5,7 +5,7 @@ use crate::colheita_do_controle::Colheita;
 use crate::consulta_do_controlador::{ConsultaDoControlador, menciona_acao};
 use crate::indice_local::{self, IndiceLocal};
 use crate::instalacao::Instalacao;
-use crate::paginacao_infra_lista::{PedidoPaginacao, ler_todas};
+use crate::paginacao_infra_lista::{PedidoPaginacao, ler_alcance};
 use crate::tela_html::{HtmlServido, arvore};
 use crate::transporte::FalhaTransporte;
 #[cfg(test)]
@@ -223,16 +223,29 @@ pub(super) fn ler_listagem_completa<V: EnvioDoControle>(
     colheita: &Colheita<'_>,
     envio: &mut V,
 ) -> Result<(String, Lista, u8), ErroLeitura> {
-    ler_listagem_completa_via_controle(url_controle, origem, cookie, unidade, colheita, None, envio)
+    ler_listagem_alcance_via_controle(
+        url_controle,
+        origem,
+        cookie,
+        unidade,
+        colheita,
+        None,
+        None,
+        false,
+        envio,
+    )
 }
 
-fn ler_listagem_completa_via_controle<V: EnvioDoControle>(
+#[allow(clippy::too_many_arguments)]
+fn ler_listagem_alcance_via_controle<V: EnvioDoControle>(
     url_controle: &str,
     origem: &str,
     cookie: &CookieDaSessao,
     unidade: Option<&str>,
     colheita: &Colheita<'_>,
     controle_login: Option<crate::transporte::envio_post::TelaDoControle>,
+    pagina: Option<u32>,
+    todas: bool,
     envio: &mut V,
 ) -> Result<(String, Lista, u8), ErroLeitura> {
     let instalacao = Instalacao::interpretar(origem).ok_or(FalhaTransporte::OrigemNaoAutorizada)?;
@@ -296,7 +309,7 @@ fn ler_listagem_completa_via_controle<V: EnvioDoControle>(
     let url_inicial = tela.url.clone();
     let contexto = Contexto::do_controle(&instalacao, &url_inicial)
         .ok_or(ErroLeitura::ContextoDoControleNaoReconhecido)?;
-    let completa = ler_todas(
+    let alcance = ler_alcance(
         PedidoPaginacao {
             acao: ACAO,
             formulario: FORM,
@@ -307,27 +320,35 @@ fn ler_listagem_completa_via_controle<V: EnvioDoControle>(
         tela,
         legenda,
         grupos,
+        pagina,
+        todas,
         |html| ler_pagina_com_legenda(&instalacao, html, &unidade, &contexto).map_err(Into::into),
         |g| g.id.as_str(),
         envio,
     )
     .map_err(ErroLeitura::Paginacao)?;
-    let total_observado = completa.itens.len();
+    let total_observado = alcance.itens.len();
     let total_declarado = legenda.total;
     let lista = Lista {
         total_declarado,
         total_observado,
-        faixa_observada: completa.faixa_observada,
-        grupos: completa.itens,
+        faixa_observada: alcance.faixa_observada,
+        pagina_atual: alcance.pagina_atual,
+        grupos: alcance.itens,
     };
     Ok((
         unidade,
         lista,
-        requisicoes.total_u8().saturating_add(completa.requisicoes),
+        requisicoes.total_u8().saturating_add(alcance.requisicoes),
     ))
 }
 
-pub(crate) fn listar(unidade: Option<&str>, json_mode: bool) -> anyhow::Result<()> {
+pub(crate) fn listar(
+    unidade: Option<&str>,
+    json_mode: bool,
+    pagina: Option<u32>,
+    todas: bool,
+) -> anyhow::Result<()> {
     let arquivos = configuracao::arquivos_de_acesso()?;
     let indice = IndiceLocal::da_configuracao(&arquivos);
     let (resultado, nota) = relogin_cli::ler_reusando_controle(
@@ -335,10 +356,10 @@ pub(crate) fn listar(unidade: Option<&str>, json_mode: bool) -> anyhow::Result<(
         &indice,
         unidade,
         ErroLeitura::sessao_encerrada,
-        || listar_na_sessao(&arquivos, &indice, unidade, None),
+        || listar_na_sessao(&arquivos, &indice, unidade, None, pagina, todas),
         |relogado| match relogado {
             crate::sessao_login::Relogado::LoginRealizado { controle, .. } => Some(
-                listar_na_sessao(&arquivos, &indice, unidade, Some(&controle)),
+                listar_na_sessao(&arquivos, &indice, unidade, Some(&controle), pagina, todas),
             ),
             crate::sessao_login::Relogado::GeracaoJaTrocada => None,
         },
@@ -372,6 +393,8 @@ fn listar_na_sessao(
     indice: &IndiceLocal,
     unidade: Option<&str>,
     controle_login: Option<&crate::sessao_login::ControleDoRelogin>,
+    pagina: Option<u32>,
+    todas: bool,
 ) -> Result<(String, Lista, u8), ErroLeitura> {
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
@@ -383,13 +406,15 @@ fn listar_na_sessao(
         })
         .map(|_| relogin_cli::tela_do_controle(&sessao, controle_login))
         .transpose()?;
-    let (unidade, lista, requisicoes) = ler_listagem_completa_via_controle(
+    let (unidade, lista, requisicoes) = ler_listagem_alcance_via_controle(
         sessao.url_do_controle(),
         sessao.origem(),
         sessao.cookie(),
         unidade,
         &colheita,
         controle,
+        pagina,
+        todas,
         &mut EnvioHttps,
     )?;
     super::ofertas::guardar(indice, &sessao, &unidade, &lista.grupos);

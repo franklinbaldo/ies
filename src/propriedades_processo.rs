@@ -4,6 +4,7 @@
 //! e o formulário `form#frmProcedimentoCadastro`, lido sem nunca ser
 //! enviado. Estrutura em docs/como-o-sei-funciona/propriedades-do-processo.md.
 mod alteracao;
+pub(crate) mod prioridade;
 mod tela;
 
 pub(crate) use alteracao::{AlterarArgs, ErroAssunto, resolver_assunto, tentar_alterar};
@@ -88,6 +89,8 @@ pub(crate) struct PropriedadesLidas {
     pub(crate) nivel_de_acesso: NivelDeAcesso,
     pub(crate) id_hipotese_legal: Option<String>,
     pub(crate) hipotese_legal: Option<String>,
+    pub(crate) id_prioridade: Option<String>,
+    pub(crate) prioridade: Option<String>,
     pub(crate) data_de_geracao: String,
     pub(crate) fonte: FonteDasPropriedades,
 }

@@ -218,26 +218,49 @@ fn ler_detalhe<V: EnvioDoControle>(
         lista,
         guardada,
     } = aberta;
-    let lista_publicada = (!guardada
-        && conferir_escopo(&tela, &tela.html, tipo, &unidade).is_some())
-    .then(|| tela.url.clone());
-    let publicado = lista
-        .lista
-        .itens
-        .iter()
-        .find(|item| item.numero == bloco)
-        .context("BlocoAusenteNaPagina")?;
-    ensure!(
-        !exigir_gerado || publicado.estado == EstadoDoBloco::Gerado,
-        "BlocoNaoGerado"
-    );
-    let url = bloco::resolver_link(
-        &tela.instalacao,
-        &tela.url,
-        lista.href_do_bloco(bloco)?,
-        AcaoDoSei::RelBlocoProtocoloListar,
-        Some(bloco),
-    )?;
+    let (lista_publicada, estado, url) =
+        if let Some(publicado) = lista.lista.itens.iter().find(|item| item.numero == bloco) {
+            ensure!(
+                !exigir_gerado || publicado.estado == EstadoDoBloco::Gerado,
+                "BlocoNaoGerado"
+            );
+            let url = bloco::resolver_link(
+                &tela.instalacao,
+                &tela.url,
+                lista.href_do_bloco(bloco)?,
+                AcaoDoSei::RelBlocoProtocoloListar,
+                Some(bloco),
+            )?;
+            let lista_publicada = (!guardada
+                && conferir_escopo(&tela, &tela.html, tipo, &unidade).is_some())
+            .then(|| tela.url.clone());
+            (lista_publicada, publicado.estado, url)
+        } else {
+            let localizado = super::busca_paginada::procurar_bloco_outras_paginas(
+                &ListaAberta {
+                    tela: crate::transporte::envio_post::TelaDoControle {
+                        url: tela.url.clone(),
+                        html: tela.html.clone(),
+                        mime: tela.mime.clone(),
+                        instalacao: tela.instalacao.clone(),
+                    },
+                    lista,
+                    guardada,
+                },
+                tipo,
+                bloco,
+                &unidade,
+                abertura.sessao,
+                abertura.envio,
+                &mut abertura.requisicoes,
+            )?
+            .context("BlocoAusenteNaPagina")?;
+            ensure!(
+                !exigir_gerado || localizado.estado == EstadoDoBloco::Gerado,
+                "BlocoNaoGerado"
+            );
+            (None, localizado.estado, localizado.url)
+        };
     let (html, mime) = abertura.get(&tela.instalacao, &url)?;
     let codificacao = super::codificacao_da_tela(&mime);
     let dom = arvore(&html);
@@ -245,7 +268,7 @@ fn ler_detalhe<V: EnvioDoControle>(
         controle_contexto::unidade_html(&dom)?.as_deref() == Some(unidade.as_str()),
         FalhaLeitura::UnidadeInesperada
     );
-    let detalhe = ler_detalhe_anotacoes_literais(&html, bloco, tipo, publicado.estado)
+    let detalhe = ler_detalhe_anotacoes_literais(&html, bloco, tipo, estado)
         .map_err(FalhaLeitura::Detalhe)?;
     ensure!(
         detalhe.total_declarado == detalhe.itens.len(),

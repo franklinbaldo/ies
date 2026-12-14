@@ -5,7 +5,7 @@ use clap::Args;
 use serde_json::json;
 
 #[derive(Debug, Args)]
-#[command(group(clap::ArgGroup::new("campo_cadastral").required(true).multiple(true).args(["especificacao", "observacao", "retirar_interessado", "incluir_interessado", "incluir_assunto", "retirar_assunto", "nivel", "tipo"])))]
+#[command(group(clap::ArgGroup::new("campo_cadastral").required(true).multiple(true).args(["especificacao", "observacao", "retirar_interessado", "incluir_interessado", "incluir_assunto", "retirar_assunto", "nivel", "tipo", "prioridade", "sem_prioridade"])))]
 pub(crate) struct AlterarArgs {
     #[arg(value_parser = crate::processo::NumeroProcesso::novo)]
     pub(crate) numero: crate::processo::NumeroProcesso,
@@ -35,6 +35,12 @@ pub(crate) struct AlterarArgs {
     /// Hipótese exata ID#NOME, obrigatória para nível restrito.
     #[arg(long, requires = "nivel", value_parser = crate::processo_criar_cli::hipotese_legal)]
     pub(crate) hipotese_legal: Option<String>,
+    /// Prioridade legal oferecida em `selTipoPrioridade` (ID ou nome exato).
+    #[arg(long, value_name = "PRIORIDADE", conflicts_with = "sem_prioridade", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+    pub(crate) prioridade: Option<String>,
+    /// Remove a prioridade legal atribuída ao processo.
+    #[arg(long, conflicts_with = "prioridade")]
+    pub(crate) sem_prioridade: bool,
     /// Confirma a alteração cadastral por POST único e releitura.
     #[arg(long)]
     pub(crate) confirmar: bool,
@@ -117,6 +123,11 @@ fn executar_composto(
     nivel_texto: Option<String>,
 ) -> anyhow::Result<()> {
     let observacao_normalizada = args.observacao.as_deref().map(normalizar_quebras);
+    let prioridade = if args.sem_prioridade {
+        Some(None)
+    } else {
+        args.prioridade.as_deref().map(Some)
+    };
     let nup = args.numero.as_str();
     crate::processo_concluir_cli::com_sessao(cli, |sessao, indice| {
         let pedido = composta::PedidoComposto {
@@ -128,6 +139,7 @@ fn executar_composto(
             retirar_assuntos: &args.retirar_assunto,
             tipo: args.tipo.as_deref(),
             nivel_texto: nivel_texto.as_deref(),
+            prioridade,
         };
         let resultado = composta::executar(
             sessao,
@@ -185,91 +197,95 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
         Err(erro) => return Some(Err(erro)),
     };
     let observacao_normalizada = args.observacao.as_deref().map(normalizar_quebras);
-    let legado = match (
-        &args.especificacao,
-        &args.observacao,
-        args.retirar_interessado.as_slice(),
-        args.incluir_interessado.as_slice(),
-        args.incluir_assunto.as_slice(),
-        args.retirar_assunto.as_slice(),
-        &args.nivel,
-        &args.tipo,
-    ) {
-        (Some(texto), Some(_), [], [], [], [], None, None) => Some((
-            Campo::Textos(
-                observacao_normalizada
-                    .as_deref()
-                    .expect("observação presente"),
-            ),
-            texto.clone(),
-            "especificacao_anterior",
-            "especificacao_pedida",
-            "especificação e observação",
-        )),
-        (Some(texto), None, [], [], [], [], None, None) => Some((
-            Campo::Especificacao,
-            texto.clone(),
-            "especificacao_anterior",
-            "especificacao_pedida",
-            "especificação",
-        )),
-        (None, Some(texto), [], [], [], [], None, None) => Some((
-            Campo::Observacao,
-            normalizar_quebras(texto),
-            "observacao_anterior",
-            "observacao_pedida",
-            "observação",
-        )),
-        (None, None, [id], [], [], [], None, None) => Some((
-            Campo::RetirarInteressado,
-            id.clone(),
-            "interessado_anterior",
-            "interessado_id",
-            "retirada de interessado",
-        )),
-        (None, None, [], [nome], [], [], None, None) => Some((
-            Campo::IncluirInteressado(nome.as_str()),
-            nome.clone(),
-            "interessado_anterior",
-            "interessado_id",
-            "inclusão de interessado",
-        )),
-        (None, None, [], [], [codigo], [], None, None) => Some((
-            Campo::IncluirAssunto(codigo),
-            codigo.clone(),
-            "assunto_anterior",
-            "assunto_id",
-            "inclusão de assunto",
-        )),
-        (None, None, [], [], [], [id], None, None) => Some((
-            Campo::RetirarAssunto,
-            id.clone(),
-            "assunto_anterior",
-            "assunto_id",
-            "retirada de assunto",
-        )),
-        (None, None, [], [], [], [], Some(_), None) => Some((
-            Campo::Nivel,
-            nivel_texto.clone().expect("nível validado"),
-            "nivel_anterior",
-            "nivel_pedido",
-            "nível de acesso",
-        )),
-        (Some(texto), None, [], [], [], [], None, Some(nome)) => Some((
-            Campo::TipoComEspecificacao(texto),
-            nome.clone(),
-            "tipo_anterior",
-            "tipo_pedido",
-            "tipo e especificação",
-        )),
-        (None, None, [], [], [], [], None, Some(nome)) => Some((
-            Campo::Tipo,
-            nome.clone(),
-            "tipo_anterior",
-            "tipo_pedido",
-            "tipo de processo",
-        )),
-        _ => None,
+    let legado = if args.prioridade.is_some() || args.sem_prioridade {
+        None
+    } else {
+        match (
+            &args.especificacao,
+            &args.observacao,
+            args.retirar_interessado.as_slice(),
+            args.incluir_interessado.as_slice(),
+            args.incluir_assunto.as_slice(),
+            args.retirar_assunto.as_slice(),
+            &args.nivel,
+            &args.tipo,
+        ) {
+            (Some(texto), Some(_), [], [], [], [], None, None) => Some((
+                Campo::Textos(
+                    observacao_normalizada
+                        .as_deref()
+                        .expect("observação presente"),
+                ),
+                texto.clone(),
+                "especificacao_anterior",
+                "especificacao_pedida",
+                "especificação e observação",
+            )),
+            (Some(texto), None, [], [], [], [], None, None) => Some((
+                Campo::Especificacao,
+                texto.clone(),
+                "especificacao_anterior",
+                "especificacao_pedida",
+                "especificação",
+            )),
+            (None, Some(texto), [], [], [], [], None, None) => Some((
+                Campo::Observacao,
+                normalizar_quebras(texto),
+                "observacao_anterior",
+                "observacao_pedida",
+                "observação",
+            )),
+            (None, None, [id], [], [], [], None, None) => Some((
+                Campo::RetirarInteressado,
+                id.clone(),
+                "interessado_anterior",
+                "interessado_id",
+                "retirada de interessado",
+            )),
+            (None, None, [], [nome], [], [], None, None) => Some((
+                Campo::IncluirInteressado(nome.as_str()),
+                nome.clone(),
+                "interessado_anterior",
+                "interessado_id",
+                "inclusão de interessado",
+            )),
+            (None, None, [], [], [codigo], [], None, None) => Some((
+                Campo::IncluirAssunto(codigo),
+                codigo.clone(),
+                "assunto_anterior",
+                "assunto_id",
+                "inclusão de assunto",
+            )),
+            (None, None, [], [], [], [id], None, None) => Some((
+                Campo::RetirarAssunto,
+                id.clone(),
+                "assunto_anterior",
+                "assunto_id",
+                "retirada de assunto",
+            )),
+            (None, None, [], [], [], [], Some(_), None) => Some((
+                Campo::Nivel,
+                nivel_texto.clone().expect("nível validado"),
+                "nivel_anterior",
+                "nivel_pedido",
+                "nível de acesso",
+            )),
+            (Some(texto), None, [], [], [], [], None, Some(nome)) => Some((
+                Campo::TipoComEspecificacao(texto),
+                nome.clone(),
+                "tipo_anterior",
+                "tipo_pedido",
+                "tipo e especificação",
+            )),
+            (None, None, [], [], [], [], None, Some(nome)) => Some((
+                Campo::Tipo,
+                nome.clone(),
+                "tipo_anterior",
+                "tipo_pedido",
+                "tipo de processo",
+            )),
+            _ => None,
+        }
     };
     let Some((campo, pedida, chave_anterior, chave_pedida, rotulo)) = legado else {
         return Some(executar_composto(cli, args, nivel_texto));

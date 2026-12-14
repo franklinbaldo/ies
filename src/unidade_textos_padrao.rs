@@ -48,6 +48,8 @@ struct Lista {
     total_declarado: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     faixa_observada: Option<crate::legenda::Faixa>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pagina_atual: Option<usize>,
     itens: Vec<TextoPadrao>,
 }
 
@@ -230,6 +232,7 @@ fn ler_lista(
         unidade,
         total_declarado: legenda.total,
         faixa_observada: legenda.faixa,
+        pagina_atual: None,
         itens,
     })
 }
@@ -371,6 +374,7 @@ fn completar_da_tela<V: crate::visao_do_controle::EnvioDoControle>(
             unidade,
             total_declarado,
             faixa_observada: completa.faixa_observada,
+            pagina_atual: None,
             itens: completa.itens,
         },
         url: tela.url,
@@ -402,6 +406,70 @@ fn catalogo_completo_via<V: crate::visao_do_controle::EnvioDoControle>(
     completar_da_tela(tela, unidade_id, unidade, cookie, colheita, envio)
 }
 
+#[allow(clippy::too_many_arguments)]
+fn lista_alcance_via<V: crate::visao_do_controle::EnvioDoControle>(
+    url_controle: &str,
+    origem: &str,
+    cookie: &CookieDaSessao,
+    unidade_pedida: Option<&str>,
+    colheita: &Colheita<'_>,
+    pagina: Option<u32>,
+    todas: bool,
+    envio: &mut V,
+) -> anyhow::Result<Lista> {
+    let Some(pagina) = pagina else {
+        return Ok(catalogo_completo_via(
+            url_controle,
+            origem,
+            cookie,
+            unidade_pedida,
+            colheita,
+            envio,
+        )?
+        .lista);
+    };
+    let _ = todas;
+    let (unidade_id, unidade, tela) = primeira_tela_via(
+        url_controle,
+        origem,
+        cookie,
+        unidade_pedida,
+        colheita,
+        |u, c| envio.get(u, c),
+    )?;
+    let instalacao = tela.instalacao;
+    let (legenda, primeiros) = ler_pagina_lista(&instalacao, &tela.html, &unidade_id, &unidade)?;
+    let primeira = crate::visao_do_controle::TelaAtual {
+        url: tela.url,
+        mime: tela.mime,
+        html: tela.html,
+    };
+    let alcance = crate::paginacao_infra_lista::ler_alcance(
+        crate::paginacao_infra_lista::PedidoPaginacao {
+            acao: ACAO,
+            formulario: FORMULARIO,
+        },
+        &instalacao,
+        cookie,
+        &unidade,
+        primeira,
+        legenda,
+        primeiros,
+        Some(pagina),
+        false,
+        |html| ler_pagina_lista(&instalacao, html, &unidade_id, &unidade),
+        |item| &item.id,
+        envio,
+    )?;
+    Ok(Lista {
+        unidade,
+        total_declarado: legenda.total,
+        faixa_observada: alcance.faixa_observada,
+        pagina_atual: alcance.pagina_atual,
+        itens: alcance.itens,
+    })
+}
+
 #[cfg(test)]
 fn catalogo_da_tela(
     tela: TelaDoControle,
@@ -427,21 +495,27 @@ fn catalogo_da_tela(
     })
 }
 
-pub(crate) fn executar(unidade: Option<&str>, json: bool) -> anyhow::Result<()> {
+pub(crate) fn executar(
+    unidade: Option<&str>,
+    json: bool,
+    pagina: Option<u32>,
+    todas: bool,
+) -> anyhow::Result<()> {
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
     let indice = crate::indice_local::IndiceLocal::da_configuracao(&arquivos);
     let colheita = Colheita::das_referencias(&indice, &sessao);
-    let lista = catalogo_completo_via(
+    let lista = lista_alcance_via(
         sessao.url_do_controle(),
         sessao.origem(),
         sessao.cookie(),
         unidade,
         &colheita,
+        pagina,
+        todas,
         &mut crate::visao_do_controle::EnvioHttps,
-    )?
-    .lista;
+    )?;
     if json {
         println!("{}", serde_json::to_string(&lista)?);
     } else {

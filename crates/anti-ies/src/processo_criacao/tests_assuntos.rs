@@ -15,6 +15,8 @@ fn propriedades_projetam_lista_vazia_e_identidades_lexicais_em_ordem() {
         nivel: 0,
         hipotese_id: None,
         hipotese_nome: None,
+        prioridade_id: None,
+        prioridade_nome: None,
     };
     let vazio = propriedades_html(&criado, &[]);
     assert!(

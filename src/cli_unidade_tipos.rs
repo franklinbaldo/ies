@@ -44,9 +44,23 @@ pub(crate) enum UnidadeAcao {
     /// Mostra a unidade ativa pelo rótulo publicado na página do Controle
     Atual,
     /// Lista os grupos de blocos publicados para a unidade ativa
-    ListarGruposBloco,
+    ListarGruposBloco {
+        /// Número da página (1-based); sem --pagina nem --todas, coleta todas as páginas
+        #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+        pagina: Option<u32>,
+        /// Lê todas as páginas publicadas (padrão quando --pagina não é informado)
+        #[arg(long, conflicts_with = "pagina")]
+        todas: bool,
+    },
     /// Lista os grupos de Acompanhamento Especial publicados para a unidade ativa
-    ListarGruposAcompanhamento,
+    ListarGruposAcompanhamento {
+        /// Número da página (1-based); sem --pagina nem --todas, coleta todas as páginas
+        #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+        pagina: Option<u32>,
+        /// Lê todas as páginas publicadas (padrão quando --pagina não é informado)
+        #[arg(long, conflicts_with = "pagina")]
+        todas: bool,
+    },
     /// Lista a página ou todas as páginas de Acompanhamento Especial da unidade ativa
     ListarAcompanhamentos {
         /// Número da página (1-based); sem --pagina nem --todas, coleta todas as páginas
@@ -119,7 +133,14 @@ pub(crate) enum UnidadeAcao {
         todas: bool,
     },
     /// Lista os textos padrão publicados para a unidade ativa
-    ListarTextosPadrao,
+    ListarTextosPadrao {
+        /// Número da página (1-based); sem --pagina nem --todas, coleta todas as páginas
+        #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+        pagina: Option<u32>,
+        /// Lê todas as páginas publicadas (padrão quando --pagina não é informado)
+        #[arg(long, conflicts_with = "pagina")]
+        todas: bool,
+    },
     /// Mostra as 12 opções do Nível de detalhe; com --definir, prévia da escrita
     Colunas {
         /// Colunas a deixar marcadas: `todas` (as publicadas) ou chaves separadas por vírgula; sem --confirmar, só prévia
@@ -219,7 +240,14 @@ pub(crate) enum UnidadeAcao {
     },
     /// Lista os grupos de contatos publicados para a unidade ativa
     #[command(visible_alias = "grupos-contatos")]
-    ListarGruposContatos,
+    ListarGruposContatos {
+        /// Número da página (1-based); sem --pagina nem --todas, coleta todas as páginas
+        #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+        pagina: Option<u32>,
+        /// Lê todas as páginas publicadas (padrão quando --pagina não é informado)
+        #[arg(long, conflicts_with = "pagina")]
+        todas: bool,
+    },
 }
 
 #[derive(Debug, Args)]
