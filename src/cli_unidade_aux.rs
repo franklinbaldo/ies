@@ -177,6 +177,17 @@ pub(crate) fn executar(cli: &Cli, acao: &UnidadeAcao) -> anyhow::Result<()> {
         UnidadeAcao::Retornos { mes } => {
             crate::unidade_retornos_cli::listar(unidade, cli.json, *mes)
         }
+        UnidadeAcao::ListarAtribuicoes {
+            usuario,
+            pagina,
+            todas,
+        } => crate::unidade_atribuicoes::executar(
+            unidade,
+            cli.json,
+            usuario.as_deref(),
+            *pagina,
+            *todas,
+        ),
         UnidadeAcao::Sobrestados { pagina, todas } => {
             if *todas {
                 crate::unidade_sobrestados::listar_todas(unidade, cli.json)

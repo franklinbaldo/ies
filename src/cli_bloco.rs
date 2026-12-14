@@ -32,6 +32,12 @@ pub(crate) enum BlocoAcao {
         tipo: bloco::TipoBloco,
         #[arg(long, value_parser = clap::builder::NonEmptyStringValueParser::new())]
         descricao: String,
+        /// Nome ou ID exato do grupo de blocos (`selGrupoBloco`, ou `Nenhum`/vazio para padrão)
+        #[arg(long)]
+        grupo: Option<String>,
+        /// Sigla, nome ou rótulo completo exato da unidade de destino (repetível; para assinatura e reuniao, recusado em interno)
+        #[arg(long, value_parser = crate::processo_enviar_cli::sigla_de_destino)]
+        para: Vec<String>,
         #[arg(long)]
         confirmar: bool,
     },
@@ -52,6 +58,9 @@ pub(crate) enum BlocoAcao {
         /// Nova descrição do bloco
         #[arg(long, group = "alteracao", value_parser = clap::builder::NonEmptyStringValueParser::new())]
         descricao: Option<String>,
+        /// Novo grupo de blocos (`selGrupoBloco`: nome, ID, ou `Nenhum`/vazio para limpar)
+        #[arg(long, group = "alteracao")]
+        grupo: Option<String>,
         /// Confirma a alteração por POST único e releitura
         #[arg(long)]
         confirmar: bool,
@@ -211,6 +220,15 @@ pub(crate) enum BlocoAcao {
         /// Filtra por palavras-chave (`txtPalavrasPesquisaBloco`)
         #[arg(long)]
         palavras: Option<String>,
+        /// Filtra apenas blocos com sinalização de prioridade (`chkSinPrioridade`)
+        #[arg(long)]
+        prioridade: bool,
+        /// Filtra apenas blocos com sinalização de revisão (`chkSinRevisao`)
+        #[arg(long)]
+        revisao: bool,
+        /// Filtra apenas blocos com comentários (`chkSinComentario`)
+        #[arg(long)]
+        comentario: bool,
         /// Página (1-based) da listagem de blocos a consultar
         #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
         pagina: Option<u32>,

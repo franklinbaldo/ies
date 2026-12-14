@@ -104,7 +104,7 @@ pub(super) fn ler<V: EnvioDoProcesso>(
     };
     Ok(Cadastro {
         propriedades: if pedido.propriedades {
-            PropriedadesDocumento::Lidas(lidas)
+            PropriedadesDocumento::Lidas(Box::new(lidas))
         } else {
             PropriedadesDocumento::NaoPedidas
         },

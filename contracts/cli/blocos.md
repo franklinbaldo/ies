@@ -11,13 +11,15 @@ Parte do [contrato da CLI](../cli.md).
 - `ies bloco listar [--tipo assinatura|interno|reuniao]` e `ies bloco N [--tipo assinatura|interno|reuniao]`
   (leitura Web por menu observado; contratos
   [listar](bloco-listar.md) e [obter](bloco-obter.md); #256).
-- `ies bloco criar [--tipo assinatura|interno|reuniao] --descricao TEXTO [--confirmar]`
-  (criação de bloco de assinatura, interno ou de reunião com padrão `assinatura`; validado em treinamento nas 6 instalações alcançáveis e liberado em produção).
-- `ies [--unidade ORIGEM] bloco alterar BLOCO [--tipo assinatura|interno|reuniao] [--para DESTINO ...] [--retirar-para DESTINO ...] [--descricao TEXTO] [--confirmar]`
+- `ies bloco criar [--tipo assinatura|interno|reuniao] --descricao TEXTO [--grupo GRUPO] [--para DESTINO ...] [--confirmar]`
+  (criação de bloco de assinatura, interno ou de reunião com padrão `assinatura`; `--grupo` seleciona `selGrupoBloco` por nome ou ID exato e `--para` repetível inclui unidades de destino em `assinatura` e `reuniao` via `unidade_auto_completar_outras`, recusado em `interno`; validado em treinamento nas 6 instalações alcançáveis e liberado em produção).
+- `ies [--unidade ORIGEM] bloco alterar BLOCO [--tipo assinatura|interno|reuniao] [--para DESTINO ...] [--retirar-para DESTINO ...] [--descricao TEXTO] [--grupo GRUPO] [--confirmar]`
   (prévia e confirmação em produção e bancada para blocos de assinatura,
-  internos — apenas `--descricao` — e de reunião; acréscimo ou retirada de
-  uma ou mais unidades de destino e atualização de descrição, com releitura
-  independente do cadastro completo e do detalhe do bloco; cada POST ocorre uma vez).
+  internos — `--descricao` e `--grupo` — e de reunião; acréscimo ou retirada de
+  uma ou mais unidades de destino, troca/limpeza do grupo de blocos com
+  `Nenhum`/vazio e atualização de descrição, com releitura independente do
+  cadastro completo e do detalhe do bloco; cada POST ocorre uma vez;
+  validado ao vivo em `pen1`..`pen4`, `ufrj` e `go`).
 - `ies [--unidade ORIGEM] bloco disponibilizar BLOCO [--tipo assinatura|reuniao] [--confirmar]`
   (prévia e confirmação em produção e bancada; [contrato](bloco-disponibilizar.md), #876).
 - `ies [--unidade GERADORA] bloco cancelar-disponibilizacao BLOCO [--tipo assinatura|reuniao] [--confirmar]`

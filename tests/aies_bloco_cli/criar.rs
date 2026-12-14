@@ -302,3 +302,181 @@ fn criar_bloco_interno_e_reuniao_confirmado_via_anti_ies() {
         assert!(pedidos[4].contains(acao_list));
     }
 }
+
+#[test]
+fn criar_bloco_com_grupo_e_para_confirma_e_recusa_interno_com_para() {
+    let pasta = super::Pasta::nova();
+    let recusa = Command::new(env!("CARGO_BIN_EXE_ies"))
+        .args([
+            "bloco",
+            "criar",
+            "--tipo",
+            "interno",
+            "--descricao",
+            "Interno invalido",
+            "--para",
+            "DESTINO",
+        ])
+        .output()
+        .unwrap();
+    assert!(!recusa.status.success());
+    assert!(
+        String::from_utf8_lossy(&recusa.stderr).contains("BlocoInternoNaoTemDestinos"),
+        "{}",
+        String::from_utf8_lossy(&recusa.stderr)
+    );
+
+    let (cert, identidade) = super::certificado(&pasta.0);
+    let origem = pasta.privado("origem", ORIGEM);
+    let controle = pasta.privado(
+        "url",
+        &format!(
+            "{ORIGEM}/controlador.php?acao=procedimento_controlar&infra_sistema=100000100&infra_unidade_atual=110000001&infra_hash={}",
+            "a".repeat(64)
+        ),
+    );
+    let cookie = pasta.privado("cookie", "PHPSESSID=FICTICIO");
+    let servidor = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let endereco = servidor.local_addr().unwrap();
+    let proxy = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let porta = proxy.local_addr().unwrap().port();
+    let sim = std::thread::spawn(move || {
+        let mut banco = Connection::open_in_memory().unwrap();
+        super::banco_cassettes::iniciar(&banco).unwrap();
+        let instalacao = super::Instalacao::interpretar(ORIGEM).unwrap();
+        super::banco_cassettes::guardar(
+            &mut banco,
+            CENARIO,
+            &super::ControleResumido {
+                instalacao: instalacao.clone(),
+                unidade: super::UnidadeExibida::nova("TESTE").unwrap(),
+                recebidos: super::TabelaObservada::<super::Linha>::nova(Some(0), None, vec![])
+                    .unwrap(),
+                gerados: super::TabelaObservada::<super::Linha>::nova(Some(0), None, vec![])
+                    .unwrap(),
+            },
+        )
+        .unwrap();
+        super::blocos::guardar_na_pagina(
+            &mut banco,
+            &instalacao,
+            CENARIO,
+            1,
+            &super::Pagina {
+                tipo: super::Tipo::Assinatura,
+                total: 1,
+                faixa: Some((1, 1)),
+                linhas: vec![super::LinhaBloco {
+                    numero: "2196".into(),
+                    estado: "Gerado".into(),
+                    descricao: "Inicial".into(),
+                }],
+            },
+        )
+        .unwrap();
+        let escopo = iesei::grupos_bloco::Escopo {
+            instalacao: &instalacao,
+            cenario: CENARIO,
+            unidade: "TESTE",
+        };
+        iesei::grupos_bloco::semear(
+            &mut banco,
+            escopo,
+            &[iesei::grupos_bloco::Grupo {
+                id: "11".into(),
+                nome: "Contratos".into(),
+            }],
+        )
+        .unwrap();
+        banco
+            .execute(
+                "INSERT INTO sim_grupo_envio_catalogo(origem,cenario,unidade,proximo_id)
+                 VALUES(?1,?2,'TESTE',1)",
+                params![instalacao.url_base(), CENARIO],
+            )
+            .unwrap();
+        banco
+            .execute(
+                "INSERT INTO sim_grupo_envio_unidade(origem,cenario,unidade,id_unidade,nome)
+                 VALUES(?1,?2,'TESTE','7','DESTINO - Área B')",
+                params![instalacao.url_base(), CENARIO],
+            )
+            .unwrap();
+        // Preview (controle + listar + cadastrar + ajax) + Confirm (controle + listar + cadastrar + ajax + post + listar + alterar) = 11
+        for _ in 0..11 {
+            let mut fluxo = super::aceitar(&servidor);
+            super::atender_http(&mut fluxo, Some((&banco, &instalacao, CENARIO))).unwrap();
+        }
+        let cad = iesei::bloco_destino_sintetico::ler(&banco, &instalacao, CENARIO, "2197")
+            .unwrap()
+            .unwrap();
+        assert_eq!(cad.grupo, "11");
+        assert_eq!(cad.destinos.len(), 1);
+        assert_eq!(cad.destinos[0].id, "7");
+    });
+    let tunel = super::iniciar_tunel(proxy, identidade, endereco, 11);
+    let rodar = |confirmar: bool| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_ies"));
+        cmd.args([
+            "--json",
+            "bloco",
+            "criar",
+            "--descricao",
+            "Com grupo e destino",
+            "--grupo",
+            "Contratos",
+            "--para",
+            "DESTINO",
+        ]);
+        if confirmar {
+            cmd.arg("--confirmar");
+        }
+        cmd.env("IES_URL_CONTROLE_FILE", &controle)
+            .env("IES_COOKIE_FILE", &cookie)
+            .env("IES_ORIGEM_FILE", &origem)
+            .env("SSL_CERT_FILE", &cert)
+            .env("https_proxy", format!("http://127.0.0.1:{porta}"))
+            .env("HOME", &pasta.0)
+            .env("IES_SEM_INDICE", "1")
+            .env_remove("HTTPS_PROXY")
+            .env_remove("all_proxy")
+            .env_remove("ALL_PROXY")
+            .env_remove("NO_PROXY")
+            .env_remove("no_proxy")
+            .env_remove("IES_CONFIG_FILE")
+            .env_remove("IES_CREDENCIAIS_FILE")
+            .env_remove("IES_INDICE_FILE")
+            .output()
+            .unwrap()
+    };
+    let prev = rodar(false);
+    assert!(
+        prev.status.success(),
+        "prev stderr={}",
+        String::from_utf8_lossy(&prev.stderr)
+    );
+    let pv = json(&prev);
+    assert_eq!(pv["confirmado"], false);
+    assert_eq!(pv["grupo"], "11");
+    assert_eq!(pv["destinos"][0]["id"], "7");
+
+    let conf = rodar(true);
+    assert!(
+        conf.status.success(),
+        "conf stderr={}",
+        String::from_utf8_lossy(&conf.stderr)
+    );
+    let cv = json(&conf);
+    assert_eq!(cv["confirmado"], true);
+    assert_eq!(cv["grupo"], "11");
+    assert_eq!(cv["destinos"][0]["id"], "7");
+    assert_eq!(cv["bloco"]["numero"], "2197");
+
+    let pedidos = tunel.join().unwrap();
+    sim.join().unwrap();
+    assert!(
+        pedidos
+            .iter()
+            .any(|p| p.contains("acao=bloco_assinatura_alterar"))
+    );
+}

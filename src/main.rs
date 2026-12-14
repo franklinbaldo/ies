@@ -167,6 +167,7 @@ mod tela_html;
 mod tela_login;
 mod transporte;
 mod unidade_acervo;
+mod unidade_atribuicoes;
 mod unidade_atual_cli;
 mod unidade_categoria;
 mod unidade_colunas_cli;

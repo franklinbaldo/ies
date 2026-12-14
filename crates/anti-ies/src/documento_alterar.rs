@@ -3,6 +3,8 @@ use crate::{Estado, Resposta, documentos::campo_formulario_unico, escapar, param
 use iesei::{cancelamento_documento::Situacao, documentos_simulados, instalacao::Instalacao};
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 
+mod participantes;
+
 pub(crate) fn link(processo: &str, documento: &str) -> String {
     format!(
         "<a href=\"controlador.php?acao=documento_alterar&acao_origem=arvore_visualizar&acao_retorno=arvore_visualizar&id_procedimento={processo}&id_documento={documento}&arvore=1&infra_sistema=100000100&infra_unidade_atual=110000001&infra_hash={}\">Alterar Documento</a>",
@@ -37,6 +39,7 @@ fn formulario(
     documento: &documentos_simulados::Documento,
     cadastro: &documentos_simulados::CadastroDocumento,
     nivel: Option<&iesei::documento_nivel::NivelSimulado>,
+    participantes: &iesei::documentos_simulados::participantes::ParticipantesDocumento,
 ) -> Resposta {
     let hash = crate::protocolo_sintetico::INFRA_HASH;
     let id = documento.id;
@@ -46,6 +49,9 @@ fn formulario(
     let observacoes = escapar(&cadastro.observacoes);
     let numero_doc = escapar(&cadastro.numero_documento);
     let data_doc = escapar(&cadastro.data_elaboracao);
+    let int_opt = participantes::renderizar_opcoes(&participantes.interessados);
+    let dest_opt = participantes::renderizar_opcoes(&participantes.destinatarios);
+    let ass_opt = participantes::renderizar_opcoes(&participantes.assuntos);
     let (pub_chk, res_chk, hipotese_opt) = match nivel {
         Some(n) if n.nivel == 1 => {
             let h_id = escapar(n.hipotese_id.as_deref().unwrap_or_default());
@@ -65,7 +71,9 @@ fn formulario(
         ),
     };
     Resposta::html(format!(
-        r#"<html><head><script>
+        r#"<html><head><style>
+#divRemetente {{display:none;}}
+</style><script>
 function confirmarDados() {{
     document.getElementById('hdnFlagDocumentoCadastro').value = '2';
     document.getElementById('frmDocumentoCadastro').submit();
@@ -78,6 +86,10 @@ function confirmarDados() {{
 <input type="text" id="txtNumero" name="txtNumero" maxlength="50" value="{numero_doc}">
 <input type="text" id="txtDescricao" name="txtDescricao" maxlength="250" value="{descricao}">
 <input type="text" id="txtNomeArvore" name="txtNomeArvore" maxlength="50" value="{nome_arvore}">
+<div id="divRemetente"><input type="text" id="txtRemetente" name="txtRemetente" value=""><input type="hidden" id="hdnIdRemetente" name="hdnIdRemetente" value=""></div>
+<div id="divInteressados"><input type="text" id="txtInteressado" name="txtInteressado" value=""><input type="hidden" id="hdnIdInteressado" name="hdnIdInteressado" value=""><select id="selInteressados" name="selInteressados" multiple="multiple">{int_opt}</select><input type="hidden" id="hdnInteressados" name="hdnInteressados" value=""></div>
+<div id="divDestinatarios"><input type="text" id="txtDestinatario" name="txtDestinatario" value=""><input type="hidden" id="hdnIdDestinatario" name="hdnIdDestinatario" value=""><select id="selDestinatarios" name="selDestinatarios" multiple="multiple">{dest_opt}</select><input type="hidden" id="hdnDestinatarios" name="hdnDestinatarios" value=""></div>
+<div id="divAssuntos"><input type="text" id="txtAssunto" name="txtAssunto" value=""><input type="hidden" id="hdnIdAssunto" name="hdnIdAssunto" value=""><select id="selAssuntos" name="selAssuntos" multiple="multiple">{ass_opt}</select><input type="hidden" id="hdnAssuntos" name="hdnAssuntos" value=""></div>
 <textarea id="txaObservacoes" name="txaObservacoes">{observacoes}</textarea>
 <input disabled="disabled" type="radio" id="optSigiloso" name="rdoNivelAcesso" value="2">
 <input type="radio" id="optPublico" name="rdoNivelAcesso" value="0"{pub_chk}>
@@ -88,6 +100,10 @@ function confirmarDados() {{
 <input type="hidden" id="hdnIdProcedimento" name="hdnIdProcedimento" value="{processo}">
 </form><script>
 objAjaxHipoteseLegal = new infraAjaxMontarSelect('selHipoteseLegal','controlador_ajax.php?acao_ajax=hipotese_legal_select_nome_base_legal&infra_hash={hash}');
+objAutoCompletarAssuntoRI1223 = new infraAjaxAutoCompletar('hdnIdAssunto','txtAssunto','controlador_ajax.php?acao_ajax=assunto_auto_completar_RI1223&arvore=1&id_procedimento={processo}&infra_hash={hash}');
+objAutoCompletarInteressado = new infraAjaxAutoCompletar('hdnIdInteressado','txtInteressado','controlador_ajax.php?acao_ajax=contato_auto_completar_contexto_RI1225&arvore=1&id_procedimento={processo}&infra_hash={hash}');
+objAutoCompletarDestinatario = new infraAjaxAutoCompletar('hdnIdDestinatario','txtDestinatario','controlador_ajax.php?acao_ajax=contato_auto_completar_contexto_RI1225&arvore=1&id_procedimento={processo}&infra_hash={hash}');
+objAutoCompletarRemetente = new infraAjaxAutoCompletar('hdnIdRemetente','txtRemetente','controlador_ajax.php?acao_ajax=contato_auto_completar_contexto_RI1225&arvore=1&id_procedimento={processo}&infra_hash={hash}');
 </script>
 </body></html>"#
     ))
@@ -117,12 +133,26 @@ pub(crate) fn responder(
                     .ok_or(Estado::NaoEncontrado)?;
             let nivel = iesei::documento_nivel::ler(banco, origem, cenario, 'I', doc_lido.id)
                 .map_err(|_| Estado::DadosInsuficientes)?;
-            return Ok(formulario(processo, &doc_lido, &cadastro, nivel.as_ref()));
+            let part = iesei::documentos_simulados::participantes::ler(
+                banco,
+                origem,
+                cenario,
+                'I',
+                doc_lido.id,
+            )
+            .map_err(|_| Estado::DadosInsuficientes)?;
+            return Ok(formulario(
+                processo,
+                &doc_lido,
+                &cadastro,
+                nivel.as_ref(),
+                &part,
+            ));
         }
         if metodo != "POST" {
             return Err(Estado::MetodoNaoPermitido);
         }
-        let campo = |nome| campo_formulario_unico(corpo, nome);
+        let campo = |nome: &str| campo_formulario_unico(corpo, nome);
         let doc = campo("hdnIdDocumento").ok_or(Estado::RequisicaoInvalida)?;
         if !decimal(&doc.as_str())
             || campo("hdnIdProcedimento").as_deref() != Some(processo)
@@ -177,6 +207,10 @@ pub(crate) fn responder(
         let tx = Transaction::new_unchecked(banco, TransactionBehavior::Immediate)
             .map_err(|_| Estado::DadosInsuficientes)?;
         let atual = alvo(&tx, origem, cenario, processo, &doc)?;
+        let antes_part =
+            iesei::documentos_simulados::participantes::ler(&tx, origem, cenario, 'I', atual.id)
+                .map_err(|_| Estado::DadosInsuficientes)?;
+        let novos_part = participantes::ler_enviados(origem, &campo, &antes_part)?;
         documentos_simulados::alterar_cadastro(
             &tx,
             origem,
@@ -190,6 +224,15 @@ pub(crate) fn responder(
         let hip_ref = hipotese.as_ref().map(|(id, nome)| (id.as_str(), *nome));
         iesei::documento_nivel::gravar(&tx, origem, cenario, 'I', atual.id, nivel_num, hip_ref)
             .map_err(|_| Estado::DadosInsuficientes)?;
+        iesei::documentos_simulados::participantes::gravar(
+            &tx,
+            origem,
+            cenario,
+            'I',
+            atual.id,
+            &novos_part,
+        )
+        .map_err(|_| Estado::DadosInsuficientes)?;
         tx.commit().map_err(|_| Estado::DadosInsuficientes)?;
         Ok(Resposta::redirecionar(format!(
             "controlador.php?acao=arvore_visualizar&acao_origem=documento_alterar&id_procedimento={processo}&id_documento={doc}&atualizar_arvore=1&infra_hash={}",

@@ -6,7 +6,7 @@ const PREFIXO: &str =
 
 /// Hipótese de forma do Todos. URL assinada precisa ainda passar pela
 /// derivação da consulta tipada; não é prova de script efetivamente executado.
-pub(super) fn url_publicada(html: &HtmlServido) -> Option<String> {
+pub(in crate::bloco_cli) fn url_publicada(html: &HtmlServido) -> Option<String> {
     url_de_autocomplete(&arvore(html), PREFIXO)
 }
 

@@ -1,8 +1,5 @@
 //! Criação Web de bloco de assinatura: prévia, POST único e releitura.
-use super::{
-    EnvioDoControle, EnvioHttps, FalhaLeitura, Leitura, ReferenciasDaSessao, abertura::Abertura,
-    ler_tipado,
-};
+use super::{EnvioDoControle, EnvioHttps, FalhaLeitura, ReferenciasDaSessao, abertura::Abertura};
 use crate::Cli;
 use crate::bloco::{self, TipoBloco};
 use crate::bloco_estado::EstadoDoBloco;
@@ -177,9 +174,12 @@ fn conferir_criacao<'a>(
     })
 }
 
+mod opcoes;
+
 pub(super) struct ResultadoCriacao {
     unidade: String,
     grupo: String,
+    destinos: Vec<super::destinos::cadastro::UnidadeAtual>,
     pub(super) bloco: Option<bloco::BlocoLido>,
 }
 
@@ -203,6 +203,7 @@ pub(super) fn criar_via<V: EnvioDoControle>(
     )
 }
 
+#[cfg(test)]
 pub(super) fn criar_via_tipado<V: EnvioDoControle>(
     sessao: &ReferenciasDaSessao,
     unidade_esperada: Option<&str>,
@@ -212,6 +213,40 @@ pub(super) fn criar_via_tipado<V: EnvioDoControle>(
     colheita: &Colheita<'_>,
     envio: &mut V,
 ) -> Result<ResultadoCriacao, FalhaLeitura> {
+    criar_via_com_opcoes(
+        sessao,
+        unidade_esperada,
+        tipo,
+        descricao,
+        None,
+        &[],
+        confirmar,
+        colheita,
+        envio,
+    )
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Recebe sessão, tipo, descrição, grupo, destinos, colheita e transporte injetado"
+)]
+pub(super) fn criar_via_com_opcoes<V: EnvioDoControle>(
+    sessao: &ReferenciasDaSessao,
+    unidade_esperada: Option<&str>,
+    tipo: TipoBloco,
+    descricao: &str,
+    grupo_pedido: Option<&str>,
+    para: &[String],
+    confirmar: bool,
+    colheita: &Colheita<'_>,
+    envio: &mut V,
+) -> Result<ResultadoCriacao, FalhaLeitura> {
+    if tipo == TipoBloco::Interno && !para.is_empty() {
+        return Err(FalhaLeitura::Destino(
+            "BlocoInternoNaoTemDestinos: bloco interno não aceita unidades de destino (--para)"
+                .to_owned(),
+        ));
+    }
     let esperada = unidade_esperada.map(|v| v.split_whitespace().collect::<Vec<_>>().join(" "));
     let mut abertura = Abertura::nova(sessao, colheita, envio);
     let (unidade, instalacao, url_lista, lista, lista_reutilizavel) =
@@ -254,13 +289,34 @@ pub(super) fn criar_via_tipado<V: EnvioDoControle>(
     let codificacao =
         codificacao_da_tela(&resposta.mime).ok_or(FalhaLeitura::HtmlDeBlocosInvalido)?;
     let cadastro = transporte::decodificar_resposta(resposta)?;
-    let grupo = grupo_padrao(&cadastro)?.ok_or(FalhaLeitura::HtmlDeBlocosInvalido)?;
+    let grupo = if let Some(pedido) = grupo_pedido {
+        let opcoes = super::grupo::ler_opcoes(&cadastro)
+            .map_err(|_| FalhaLeitura::GrupoDeBlocoNaoEncontrado)?;
+        super::grupo::resolver(&opcoes, pedido)
+            .map_err(|e| match e {
+                super::grupo::ErroGrupo::GrupoDeBlocoAmbiguo => FalhaLeitura::GrupoDeBlocoAmbiguo,
+                _ => FalhaLeitura::GrupoDeBlocoNaoEncontrado,
+            })?
+            .id
+            .clone()
+    } else {
+        grupo_padrao(&cadastro)?.ok_or(FalhaLeitura::HtmlDeBlocosInvalido)?
+    };
     let tela = TelaServida {
         url: &url,
         html: &cadastro,
         codificacao,
     };
-    let submissao = derivar_cadastro_tipado(&instalacao, &tela, &unidade, descricao, &grupo, tipo)?;
+    let destinos = opcoes::resolver_destinos(envio, &instalacao, &tela, cookie, para)?;
+    let submissao = opcoes::derivar_com_opcoes(
+        &instalacao,
+        &tela,
+        &unidade,
+        descricao,
+        &grupo,
+        tipo,
+        &destinos,
+    )?;
     if confirmar {
         let antes = bloco::ler_lista(&lista, tipo)?.lista;
         // Ausência numa página parcial não prova novidade. Não gravar nesse caso.
@@ -276,7 +332,7 @@ pub(super) fn criar_via_tipado<V: EnvioDoControle>(
         let id = r
             .localizacao()
             .and_then(|l| id_do_aceite_tipado(l, r.url_do_envio(), tipo));
-        let (depois, escopo) = if let Some(url) = lista_reutilizavel.as_deref() {
+        let (url_depois, depois, escopo) = if let Some(url) = lista_reutilizavel.as_deref() {
             match reler_lista_publicada(sessao, colheita, envio, &instalacao, url, &unidade, tipo) {
                 Ok(relido) => relido,
                 Err(erro) if pode_recuperar_oferta(&erro) => {
@@ -294,17 +350,33 @@ pub(super) fn criar_via_tipado<V: EnvioDoControle>(
             return Err(FalhaLeitura::NaoConfirmado);
         }
         let id = id.ok_or(FalhaLeitura::NaoConfirmado)?;
-        let bloco =
-            conferir_criacao(&antes, &depois, id, descricao).ok_or(FalhaLeitura::NaoConfirmado)?;
+        let bloco = conferir_criacao(&antes, &depois.lista, id, descricao)
+            .ok_or(FalhaLeitura::NaoConfirmado)?
+            .clone();
+        let destinos_confirmados = if grupo_pedido.is_some() || !destinos.is_empty() {
+            opcoes::conferir_cadastro(
+                envio,
+                &instalacao,
+                cookie,
+                (&url_depois, &depois),
+                (&bloco.numero, tipo),
+                &grupo,
+                &destinos,
+            )?
+        } else {
+            destinos
+        };
         return Ok(ResultadoCriacao {
             unidade,
             grupo,
-            bloco: Some(bloco.clone()),
+            destinos: destinos_confirmados,
+            bloco: Some(bloco),
         });
     }
     Ok(ResultadoCriacao {
         unidade,
         grupo,
+        destinos,
         bloco: None,
     })
 }
@@ -326,7 +398,7 @@ fn reler_lista_publicada<V: EnvioDoControle>(
     url: &str,
     unidade: &str,
     tipo: TipoBloco,
-) -> Result<(bloco::ListaDeBlocos, bool), FalhaLeitura> {
+) -> Result<(String, bloco::ListaComLinks, bool), FalhaLeitura> {
     let mut abertura = Abertura::nova(sessao, colheita, envio);
     let (html, mime) = abertura.get(instalacao, url)?;
     let tela = TelaDoControle {
@@ -341,8 +413,8 @@ fn reler_lista_publicada<V: EnvioDoControle>(
         return Err(FalhaLeitura::UnidadeInesperada);
     }
     let escopo = bloco::escopo_criacao(&tela.html);
-    let lista = bloco::ler_lista(&tela.html, tipo)?.lista;
-    Ok((lista, escopo))
+    let lista = bloco::ler_lista(&tela.html, tipo)?;
+    Ok((tela.url, lista, escopo))
 }
 
 fn reler_lista_com_navegacao<V: EnvioDoControle>(
@@ -351,19 +423,10 @@ fn reler_lista_com_navegacao<V: EnvioDoControle>(
     envio: &mut V,
     unidade: &str,
     tipo: TipoBloco,
-) -> Result<(bloco::ListaDeBlocos, bool), FalhaLeitura> {
-    let relido = ler_tipado(
-        Abertura::nova(sessao, colheita, envio),
-        Some(unidade),
-        tipo,
-        None,
-        None,
-    )?;
-    let escopo = relido.escopo_criacao;
-    let Leitura::Lista(lista) = relido.leitura else {
-        return Err(FalhaLeitura::NaoConfirmado);
-    };
-    Ok((lista, escopo))
+) -> Result<(String, bloco::ListaComLinks, bool), FalhaLeitura> {
+    let (_, aberta) = Abertura::nova(sessao, colheita, envio).lista(tipo, Some(unidade))?;
+    let escopo = bloco::escopo_criacao(&aberta.tela.html);
+    Ok((aberta.tela.url, aberta.lista, escopo))
 }
 
 fn nome_tipo_bloco(tipo: TipoBloco) -> &'static str {
@@ -378,9 +441,15 @@ pub(super) fn executar(
     cli: &Cli,
     tipo: TipoBloco,
     descricao: &str,
+    grupo: Option<&str>,
+    para: &[String],
     confirmar: bool,
 ) -> anyhow::Result<()> {
     anyhow::ensure!(!descricao.trim().is_empty(), "descrição do bloco vazia");
+    anyhow::ensure!(
+        tipo != TipoBloco::Interno || para.is_empty(),
+        "BlocoInternoNaoTemDestinos: bloco interno não aceita unidades de destino (--para)"
+    );
     let arquivos = crate::configuracao::arquivos_de_acesso()?;
     let sessao =
         ReferenciasDaSessao::ler(&arquivos.url_controle, &arquivos.origem, &arquivos.cookie)?;
@@ -392,37 +461,43 @@ pub(super) fn executar(
     }
     let indice = IndiceLocal::da_configuracao(&arquivos);
     let colheita = Colheita::das_referencias(&indice, &sessao);
-    let resultado = criar_via_tipado(
+    let tem_grupo = grupo.is_some();
+    let tem_para = !para.is_empty();
+    let resultado = criar_via_com_opcoes(
         &sessao,
         cli.unidade.as_deref(),
         tipo,
         descricao,
+        grupo,
+        para,
         confirmar,
         &colheita,
         &mut EnvioHttps,
     )?;
     if cli.json {
-        let valor = if let Some(bloco) = resultado.bloco {
-            serde_json::json!({
-                "unidade": resultado.unidade,
-                "tipo_bloco": tipo,
-                "descricao": descricao,
-                "grupo_padrao": resultado.grupo,
-                "bloco": bloco,
-                "confirmado": true,
-                "alterado": true
-            })
+        let mut obj = serde_json::Map::new();
+        obj.insert("unidade".into(), serde_json::json!(resultado.unidade));
+        obj.insert("tipo_bloco".into(), serde_json::json!(tipo));
+        obj.insert("descricao".into(), serde_json::json!(descricao));
+        obj.insert("grupo_padrao".into(), serde_json::json!(resultado.grupo));
+        if tem_grupo {
+            obj.insert("grupo".into(), serde_json::json!(resultado.grupo));
+        }
+        if tem_para || !resultado.destinos.is_empty() {
+            obj.insert("destinos".into(), serde_json::json!(resultado.destinos));
+        }
+        if let Some(bloco) = resultado.bloco {
+            obj.insert("bloco".into(), serde_json::json!(bloco));
+            obj.insert("confirmado".into(), serde_json::json!(true));
+            obj.insert("alterado".into(), serde_json::json!(true));
         } else {
-            serde_json::json!({
-                "unidade": resultado.unidade,
-                "tipo_bloco": tipo,
-                "descricao": descricao,
-                "grupo_padrao": resultado.grupo,
-                "confirmado": false,
-                "alterado": false
-            })
-        };
-        println!("{}", serde_json::to_string_pretty(&valor)?);
+            obj.insert("confirmado".into(), serde_json::json!(false));
+            obj.insert("alterado".into(), serde_json::json!(false));
+        }
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&serde_json::Value::Object(obj))?
+        );
     } else if let Some(bloco) = resultado.bloco {
         println!(
             "IES: bloco {} {} criado e conferido: {descricao}.",

@@ -35,12 +35,26 @@ pub(crate) enum DocumentoAcao {
         #[arg(long)]
         confirmar: bool,
     },
-    /// Altera propriedades cadastrais do documento (descrição, observação, nome na árvore, número, data e acesso).
+    /// Altera propriedades cadastrais do documento.
     #[command(group(
         clap::ArgGroup::new("alteracao")
             .required(true)
             .multiple(true)
-            .args(["descricao", "observacao", "nome_arvore", "numero_documento", "data", "nivel"])
+            .args([
+                "descricao",
+                "observacao",
+                "nome_arvore",
+                "numero_documento",
+                "data",
+                "nivel",
+                "interessado",
+                "retirar_interessado",
+                "destinatario",
+                "retirar_destinatario",
+                "assunto",
+                "retirar_assunto",
+                "remetente",
+            ])
     ))]
     Alterar {
         #[arg(value_parser = crate::documento::NumeroDocumento::novo)]
@@ -66,6 +80,8 @@ pub(crate) enum DocumentoAcao {
         /// Hipótese exata ID#NOME, obrigatória para nível restrito.
         #[arg(long, requires = "nivel")]
         hipotese_legal: Option<String>,
+        #[command(flatten)]
+        participantes: crate::propriedades_documento::alterar::AlterarParticipantesArgs,
         #[arg(long)]
         confirmar: bool,
     },

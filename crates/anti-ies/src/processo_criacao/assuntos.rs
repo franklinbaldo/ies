@@ -6,7 +6,7 @@ use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
 use std::fmt::Write as _;
 
-pub(super) const CATALOGO_SINTETICO: [(&str, &str); 2] = [
+pub(crate) const CATALOGO_SINTETICO: [(&str, &str); 2] = [
     ("21", "000.01 - Assunto de Ensaio"),
     ("022", "000.02 - Sugestão posterior"),
 ];
