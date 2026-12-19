@@ -52,13 +52,19 @@ sha1 = "0.11"
 name = "ies"
 path = "src/main.rs"
 
+# `sei` e `ies-sei` compartilham `src/main.rs` apenas como aliases do executável.
+# `test = false` evita compilar e executar a mesma suíte unitária em triplicata
+# em `cargo test --workspace` (e `--tests`), mantendo `ies` e o build normal
+# de todos os binários (`--all-targets` e `--bins` ignoram `test = false`).
 [[bin]]
 name = "sei"
 path = "src/main.rs"
+test = false
 
 [[bin]]
 name = "ies-sei"
 path = "src/main.rs"
+test = false
 
 [workspace]
 members = ["xtask", "crates/iesei", "crates/anti-ies"]
