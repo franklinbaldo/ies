@@ -42,6 +42,11 @@ jobs:
         shell: bash
         run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
 
+      - name: Cache Cargo e workspace
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          cache-workspace-crates: true
+
       - name: Instalar dependências dos checks
         run: |
           cargo install --locked cargo-deny@0.20.2
@@ -53,7 +58,6 @@ jobs:
 
   wheels:
     name: Reutilizar builds maturin com smoke uvx
-    needs: validar
     permissions:
       contents: read
     uses: ./.github/workflows/wheel-uvx.yml
