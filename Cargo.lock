@@ -878,7 +878,7 @@ dependencies = [
 
 [[package]]
 name = "ies-sei"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anti-ies",
  "anyhow",
@@ -909,7 +909,7 @@ dependencies = [
 
 [[package]]
 name = "iesei"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rusqlite",
  "serde",
