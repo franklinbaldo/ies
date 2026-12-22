@@ -22,7 +22,6 @@ use crate::{Cli, Documento, DocumentoAcao, Domain};
 mod falha;
 use falha::assinaturas_publicas;
 use serde_json::{Value, json};
-use std::path::PathBuf;
 
 /// `Some` só para `ies documento assinar`.
 pub(crate) fn tentar_assinar(cli: &Cli) -> Option<anyhow::Result<()>> {
@@ -60,9 +59,7 @@ struct Entrada<'a> {
 /// As credenciais do arquivo privado (a senha, sem `senha=`, do cofre da
 /// instalação da sessão), só com `--confirmar`.
 pub(crate) fn credenciais(origem: &str) -> Result<Credenciais, ErroLogin> {
-    let caminho = std::env::var_os("IES_CREDENCIAIS_FILE")
-        .filter(|valor| !valor.is_empty())
-        .map(PathBuf::from)
+    let caminho = crate::configuracao::arquivo_de_credenciais()
         .ok_or(ErroLogin::CaminhoDasCredenciaisNaoInformado)?;
     let instalacao = Instalacao::interpretar(origem).ok_or(ErroLogin::OrigemNaoAutorizada)?;
     Credenciais::ler(&caminho, &instalacao)

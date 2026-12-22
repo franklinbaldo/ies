@@ -364,8 +364,7 @@ fn validacao_sem_credenciais(
             ..
         }
     );
-    let sem_credenciais =
-        std::env::var_os("IES_CREDENCIAIS_FILE").is_none_or(|caminho| caminho.is_empty());
+    let sem_credenciais = crate::configuracao::arquivo_de_credenciais().is_none();
     let erro = relogin_cli::subir(falha);
     if exige_validacao && sem_credenciais {
         erro.context(ValidacaoDeAcessoSemArquivoDeCredenciais)

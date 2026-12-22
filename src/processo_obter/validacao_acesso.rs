@@ -11,7 +11,6 @@ use crate::formulario_web::{
     derivar_submissao, enviar_submissao_via,
 };
 use crate::sessao_login::{Credenciais, ErroLogin};
-use std::path::PathBuf;
 
 const OPERACAO: OperacaoDeFormulario = OperacaoDeFormulario {
     acao: AcaoDoSei::UsuarioValidarAcesso,
@@ -84,14 +83,14 @@ pub(super) fn validar<V: EnvioDoProcesso>(
     id: &str,
     tela_do_trabalho: &str,
 ) -> Result<(), ErroProcessoObter> {
-    let Some(caminho) = std::env::var_os("IES_CREDENCIAIS_FILE").filter(|c| !c.is_empty()) else {
+    let Some(caminho) = crate::configuracao::arquivo_de_credenciais() else {
         return Err(ErroProcessoObter::Tela(
             crate::arvore_processo::ErroTelaDoProcesso::ProcessoExigeValidacaoDeAcesso,
         ));
     };
     let url = link_oferecido(contexto, id, tela_do_trabalho)?;
-    let credenciais = Credenciais::ler(&PathBuf::from(caminho), &contexto.instalacao)
-        .map_err(ErroValidacaoAcesso::from)?;
+    let credenciais =
+        Credenciais::ler(&caminho, &contexto.instalacao).map_err(ErroValidacaoAcesso::from)?;
     let (html, codificacao) = match rede.get(&url)? {
         Lida::Html { html, mime } => {
             let codificacao = crate::pagina_do_controle::codificacao_da_tela(&mime)

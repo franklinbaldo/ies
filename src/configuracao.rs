@@ -1,4 +1,8 @@
 //! Configuração mínima por caminhos privados, sem segredos em argumentos CLI.
+mod perfil_padrao;
+
+pub(crate) use perfil_padrao::registrar_perfil_ativo_se_ausente;
+
 use std::path::PathBuf;
 
 #[derive(Clone)]
@@ -56,10 +60,54 @@ struct ConfiguracaoLocal {
     origem: PathBuf,
 }
 
+fn tem_env_de_caminhos_individuais() -> bool {
+    [
+        "IES_URL_CONTROLE_FILE",
+        "IES_COOKIE_FILE",
+        "IES_ORIGEM_FILE",
+    ]
+    .iter()
+    .any(|nome| std::env::var_os(nome).is_some_and(|v| !v.is_empty()))
+}
+
+fn pasta_do_perfil_padrao() -> Option<PathBuf> {
+    let pasta_pessoal = std::env::home_dir().filter(|p| p.is_absolute())?;
+    perfil_padrao::perfil_padrao_em(&pasta_pessoal)
+}
+
 fn arquivo_de_configuracao() -> Option<PathBuf> {
-    std::env::var_os("IES_CONFIG_FILE")
+    if let Some(path) = std::env::var_os("IES_CONFIG_FILE")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
+    {
+        return Some(path);
+    }
+    if tem_env_de_caminhos_individuais() {
+        return None;
+    }
+    pasta_do_perfil_padrao()
+        .map(|pasta| pasta.join("ies-config.json"))
+        .filter(|caminho| caminho.is_file())
+}
+
+/// Caminho do arquivo de credenciais: `IES_CREDENCIAIS_FILE` quando definido;
+/// sem variáveis de sessão explícitas, usa `credenciais` do perfil padrão em
+/// `~/.ies/`.
+pub(crate) fn arquivo_de_credenciais() -> Option<PathBuf> {
+    if let Some(path) = std::env::var_os("IES_CREDENCIAIS_FILE")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+    {
+        return Some(path);
+    }
+    if std::env::var_os("IES_CONFIG_FILE").is_some_and(|v| !v.is_empty())
+        || tem_env_de_caminhos_individuais()
+    {
+        return None;
+    }
+    pasta_do_perfil_padrao()
+        .map(|pasta| pasta.join("credenciais"))
+        .filter(|caminho| caminho.is_file())
 }
 
 /// Por que `ies setup` não gravou a configuração (nenhum caminho privado
