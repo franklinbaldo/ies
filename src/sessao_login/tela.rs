@@ -220,8 +220,9 @@ fn valor_do_orgao(form: crate::tela_html::Elemento<'_>, orgao: &str) -> Result<S
 /// na tela de login, em ordem, sem placeholders (`null` ou vazio) e sem
 /// duplicatas. Retorna vazio se não houver seleção de órgão.
 pub(crate) fn listar_orgaos_do_login(html: &crate::tela_html::HtmlServido) -> Vec<String> {
+    let dom = crate::tela_html::arvore(html);
     let mut orgaos = Vec::new();
-    for tag in tags(html.dom()) {
+    for tag in tags(&dom) {
         if tag.nome() != "select"
             || atributo_decodificado(tag, "name").as_deref() != Some("selOrgao")
         {
