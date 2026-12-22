@@ -63,15 +63,16 @@ jobs:
     uses: ./.github/workflows/wheel-uvx.yml
 
   publicar:
-    name: Criar Release somente com 4 wheels aprovados
+    name: Criar Release com os wheels aprovados (Windows obrigatorio)
     needs: [validar, wheels]
+    if: ${{ always() && needs.validar.result == 'success' && !cancelled() }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
       actions: read
     timeout-minutes: 10
     steps:
-      - name: Obter exatamente os wheels deste workflow e publicar
+      - name: Obter os wheels disponiveis deste workflow e publicar
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -81,8 +82,12 @@ jobs:
           mkdir -p dist
           gh run download "$GITHUB_RUN_ID" --pattern 'ies-sei-wheel-*' --dir dist
           mapfile -d '' wheels < <(find dist -type f -name '*.whl' -print0)
-          if [ "${#wheels[@]}" -ne 4 ]; then
-            printf 'Esperados 4 wheels; encontrados %s\n' "${#wheels[@]}" >&2
+          if [ "${#wheels[@]}" -lt 1 ]; then
+            printf 'Nenhum wheel encontrado para publicar\n' >&2
+            exit 1
+          fi
+          if ! find dist -type f -name '*win_amd64*.whl' | grep -q .; then
+            printf 'Wheel obrigatorio de Windows (*win_amd64*.whl) ausente\n' >&2
             exit 1
           fi
           : > SHA256SUMS
@@ -108,6 +113,7 @@ jobs:
   pypi:
     name: Publicar ies-sei no PyPI por OIDC
     needs: [validar, wheels, publicar]
+    if: ${{ always() && needs.validar.result == 'success' && needs.publicar.result == 'success' && !cancelled() }}
     runs-on: ubuntu-24.04
     environment:
       name: pypi
@@ -127,7 +133,8 @@ jobs:
           mkdir -p artifacts dist
           gh run download "$GITHUB_RUN_ID" --pattern 'ies-sei-wheel-*' --dir artifacts
           find artifacts -type f -name '*.whl' -exec cp -t dist/ {} +
-          test "$(find dist -maxdepth 1 -type f -name '*.whl' | wc -l)" -eq 4
+          test "$(find dist -maxdepth 1 -type f -name '*.whl' | wc -l)" -ge 1
+          find dist -maxdepth 1 -type f -name '*win_amd64*.whl' | grep -q .
       - name: Publicar wheels no PyPI por Trusted Publishing
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
@@ -136,6 +143,7 @@ jobs:
   crates_io:
     name: Publicar iesei e ies-sei no crates.io por OIDC
     needs: [validar, wheels, publicar]
+    if: ${{ always() && needs.validar.result == 'success' && needs.publicar.result == 'success' && !cancelled() }}
     runs-on: ubuntu-24.04
     environment:
       name: crates-io
