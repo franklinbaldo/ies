@@ -57,7 +57,7 @@ class DistribuicaoUvxTest(unittest.TestCase):
 
     def test_workflow_wheels_inclui_macos_arm64(self) -> None:
         workflow = (RAIZ / ".github" / "workflows" / "wheel-uvx.yml").read_text(encoding="utf-8")
-        self.assertIn("macos-15,", workflow)
+        self.assertIn("macos-14,", workflow)
         self.assertIn("macos-15-intel,", workflow)
 
 
