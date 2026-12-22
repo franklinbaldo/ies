@@ -33,6 +33,11 @@ jobs:
         shell: bash
         run: rustup toolchain install 1.99.1 --profile minimal
 
+      - name: Cache Cargo e workspace
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          cache-workspace-crates: true
+
       - name: Gerar wheel do executavel nativo
         shell: bash
         run: uvx --from "maturin==1.16.0" maturin build --release --strip --locked --out dist
