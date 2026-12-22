@@ -6,7 +6,6 @@ use crate::indice_local::{self, IndiceLocal};
 use crate::sessao_login::http::HttpsDoLogin;
 use crate::sessao_login::{Conexao, ErroLogin, PedidoDeLogin, ResultadoDoLogin, entrar_colhendo};
 use serde_json::{Value, json};
-use std::path::PathBuf;
 
 /// Espera máxima pelo lock de outro `ies login`.
 pub(crate) const ESPERA_DO_LOCK: std::time::Duration = std::time::Duration::from_secs(120);
@@ -27,9 +26,7 @@ pub(crate) fn executar_login(
     unidade: Option<&str>,
 ) -> anyhow::Result<()> {
     let arquivos = configuracao::arquivos_de_acesso().map_err(ErroLogin::Configuracao)?;
-    let credenciais = std::env::var_os("IES_CREDENCIAIS_FILE")
-        .filter(|valor| !valor.is_empty())
-        .map(PathBuf::from);
+    let credenciais = configuracao::arquivo_de_credenciais();
     let pedido = PedidoDeLogin {
         arquivos: &arquivos,
         credenciais: credenciais.as_deref(),

@@ -13,7 +13,6 @@ use crate::transporte::cliente_https;
 use crate::transporte::envio_post::{TelaDoControle, ler_tela_do_controle};
 use crate::transporte::sessao::ReferenciasDaSessao;
 use serde_json::{Value, json};
-use std::path::PathBuf;
 
 pub(crate) use crate::sessao_login::relogin::{FalhaDaLeitura, NotaDoRelogin};
 
@@ -25,9 +24,7 @@ pub(crate) fn ler_reusando_unidade<T, E>(
     ler: impl FnMut() -> Result<T, E>,
     usar_unidade_do_login: impl FnOnce(String) -> Option<T>,
 ) -> Result<(T, Option<NotaDoRelogin>), FalhaDaLeitura<E>> {
-    let credenciais = std::env::var_os("IES_CREDENCIAIS_FILE")
-        .filter(|valor| !valor.is_empty())
-        .map(PathBuf::from);
+    let credenciais = crate::configuracao::arquivo_de_credenciais();
     let contexto = ContextoDoRelogin {
         arquivos,
         credenciais: credenciais.as_deref(),
@@ -55,9 +52,7 @@ pub(crate) fn ler_reusando_controle<T, E>(
     ler: impl FnMut() -> Result<T, E>,
     usar_controle_do_login: impl FnOnce(crate::sessao_login::Relogado) -> Option<Result<T, E>>,
 ) -> Result<(T, Option<NotaDoRelogin>), FalhaDaLeitura<E>> {
-    let credenciais = std::env::var_os("IES_CREDENCIAIS_FILE")
-        .filter(|valor| !valor.is_empty())
-        .map(PathBuf::from);
+    let credenciais = crate::configuracao::arquivo_de_credenciais();
     let contexto = ContextoDoRelogin {
         arquivos,
         credenciais: credenciais.as_deref(),

@@ -95,6 +95,7 @@ struct PerfilGravado {
     servico: String,
     config: PathBuf,
     credenciais: PathBuf,
+    ativo_por_padrao: bool,
 }
 
 pub(crate) fn executar(args: &WizardArgs, json_mode: bool) -> anyhow::Result<()> {
@@ -134,8 +135,13 @@ pub(crate) fn executar(args: &WizardArgs, json_mode: bool) -> anyhow::Result<()>
             })
         );
     } else {
+        let aviso_padrao = if gravado.ativo_por_padrao {
+            "\nPerfil definido como padrão em ~/.ies/perfil-ativo: basta rodar `ies login`."
+        } else {
+            ""
+        };
         println!(
-            "IES: perfil '{}' criado; senha no cofre do sistema ({}); conexão ainda não verificada.\n{}",
+            "IES: perfil '{}' criado; senha no cofre do sistema ({}); conexão ainda não verificada.{aviso_padrao}\n{}",
             gravado.perfil,
             gravado.servico,
             instrucoes_de_ativacao(&config, &credenciais)
@@ -144,22 +150,25 @@ pub(crate) fn executar(args: &WizardArgs, json_mode: bool) -> anyhow::Result<()>
     Ok(())
 }
 
-/// O que copiar no terminal antes de `ies login`: `export` POSIX e
-/// `$env:` do PowerShell, cada caminho entre aspas simples do shell (a
-/// pasta pessoal e o perfil podem ter espaço, `$`, aspas ou crase).
+/// O que copiar no terminal para alternar entre perfis antes de `ies login`:
+/// `export` POSIX, `$env:` do PowerShell e `set` do Prompt de Comando (cmd).
 fn instrucoes_de_ativacao(config: &str, credenciais: &str) -> String {
     let posix = |valor: &str| format!("'{}'", valor.replace('\'', "'\\''"));
     let powershell = |valor: &str| format!("'{}'", valor.replace('\'', "''"));
     format!(
-        "Para usar o perfil, no sh/bash/zsh:\n  \
+        "Para selecionar este perfil manualmente, no sh/bash/zsh:\n  \
          export IES_CONFIG_FILE={}\n  export IES_CREDENCIAIS_FILE={}\n\
          no PowerShell:\n  \
          $env:IES_CONFIG_FILE = {}\n  $env:IES_CREDENCIAIS_FILE = {}\n\
+         no Prompt de Comando (cmd):\n  \
+         set \"IES_CONFIG_FILE={}\"\n  set \"IES_CREDENCIAIS_FILE={}\"\n\
          e rode `ies login`.",
         posix(config),
         posix(credenciais),
         powershell(config),
-        powershell(credenciais)
+        powershell(credenciais),
+        config,
+        credenciais
     )
 }
 
@@ -280,11 +289,14 @@ fn configurar_completo(
     if let Err(erro) = gravacao {
         return Err(desfazer_falha(&pasta, &chave, cofre, erro));
     }
+    let ativo_por_padrao =
+        crate::configuracao::registrar_perfil_ativo_se_ausente(pasta_pessoal, &respostas.perfil);
     Ok(PerfilGravado {
         perfil: respostas.perfil,
         servico: chave.servico().to_owned(),
         config,
         credenciais,
+        ativo_por_padrao,
     })
 }
 

@@ -80,13 +80,15 @@ a criação do perfil ou a compensação. As edições feitas por
  "conexao":"nao_verificada"}
 ```
 
-Sem `--json`, as mesmas informações e as linhas a copiar antes de
-`ies login`: `export IES_CONFIG_FILE=…` e `export IES_CREDENCIAIS_FILE=…`
-(sh, bash, zsh) e `$env:IES_CONFIG_FILE = …` e
-`$env:IES_CREDENCIAIS_FILE = …` (PowerShell), cada caminho entre aspas
-simples com o escape do próprio shell: espaço, `$`, crase e aspas no
-caminho continuam dado, nunca comando. Nenhum script é gravado. Nunca a
-senha.
+Sem `--json`, as mesmas informações, a confirmação quando o perfil ficou
+registrado como padrão em `~/.ies/perfil-ativo` (dispensando variáveis de
+ambiente para rodar `ies login`) e as linhas a copiar caso queira alternar
+entre múltiplos perfis: `export IES_CONFIG_FILE=…` e
+`export IES_CREDENCIAIS_FILE=…` (sh, bash, zsh), `$env:IES_CONFIG_FILE = …`
+e `$env:IES_CREDENCIAIS_FILE = …` (PowerShell) e `set "IES_CONFIG_FILE=…"` e
+`set "IES_CREDENCIAIS_FILE=…"` (Prompt de Comando `cmd`), cada caminho entre
+aspas com o escape do próprio shell: espaço, `$`, crase e aspas no caminho
+continuam dado, nunca comando. Nenhum script é gravado. Nunca a senha.
 
 ## Falhas tipadas
 

@@ -135,3 +135,15 @@ fn listar_orgaos_do_login_ignora_placeholder_e_duplicatas() {
     let orgaos = crate::sessao_login::tela::listar_orgaos_do_login(&html);
     assert_eq!(orgaos, vec!["PGE", "IPERON", "SEFIN"]);
 }
+
+#[test]
+fn instrucoes_incluem_cmd_powershell_e_posix() {
+    let texto = instrucoes_de_ativacao(
+        r"C:\Users\teste\.ies\sei\ies-config.json",
+        r"C:\Users\teste\.ies\sei\credenciais",
+    );
+    assert!(texto.contains("export IES_CONFIG_FILE="));
+    assert!(texto.contains("$env:IES_CONFIG_FILE = "));
+    assert!(texto.contains(r#"set "IES_CONFIG_FILE=C:\Users\teste\.ies\sei\ies-config.json""#));
+    assert!(texto.contains(r#"set "IES_CREDENCIAIS_FILE=C:\Users\teste\.ies\sei\credenciais""#));
+}
