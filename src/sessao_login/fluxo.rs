@@ -488,3 +488,29 @@ fn colher(
     crate::colheita_do_controle::Colheita::do_cookie(indice, instalacao, cookie, url)
         .colher(&controle.html, Some(&controle.mime));
 }
+
+/// Consulta a tela de login da instalação (sem credenciais) para listar as
+/// siglas de `<select name="selOrgao">`. Falha de rede, TLS ou HTML fora do
+/// esperado devolve lista vazia para que o chamador caia no modo manual.
+pub(crate) fn descobrir_orgaos_no_login(instalacao: &Instalacao) -> Vec<String> {
+    let mut transporte = super::http::HttpsDoLogin;
+    let host = instalacao.host();
+    let candidatos = [format!("https://{host}/"), instalacao.url_base().to_owned()];
+    for (indice, url) in candidatos.iter().enumerate() {
+        if indice > 0 && url.trim_end_matches('/') == candidatos[0].trim_end_matches('/') {
+            continue;
+        }
+        let mut pote = PoteDeCookies::novo(host);
+        let Ok((_, resposta)) = navegar(&mut transporte, &mut pote, host, url.clone()) else {
+            continue;
+        };
+        let Ok((html, _)) = html_200(resposta) else {
+            continue;
+        };
+        let orgaos = tela::listar_orgaos_do_login(&html);
+        if !orgaos.is_empty() {
+            return orgaos;
+        }
+    }
+    Vec::new()
+}

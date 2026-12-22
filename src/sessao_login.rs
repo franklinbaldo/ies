@@ -22,7 +22,7 @@ pub(crate) use erro::{CampoDasCredenciais, ErroLogin};
 pub(crate) use fluxo::entrar_colhendo;
 #[cfg(test)]
 pub(crate) use fluxo::entrar_via;
-pub(crate) use fluxo::{ControleDoRelogin, Relogado};
+pub(crate) use fluxo::{ControleDoRelogin, Relogado, descobrir_orgaos_no_login};
 #[cfg(test)]
 pub(crate) use gravacao::mesma_geracao;
 pub(crate) use gravacao::{

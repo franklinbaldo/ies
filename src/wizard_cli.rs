@@ -1,12 +1,21 @@
-//! `ies wizard [--perfil NOME]` (contracts/cli/wizard.md): cria um perfil
-//! local em `~/.ies/<perfil>`, sem rede. Grava a origem, a sessão vazia,
-//! as credenciais **sem senha** e a configuração do `ies setup`, todos
-//! `0600` e em criação exclusiva; a senha vai só para o cofre do sistema
-//! operacional ([`crate::cofre`]). Nada é sobrescrito: perfil existente é
-//! recusa antes de qualquer gravação.
+//! `ies wizard [--perfil NOME] [--sem-rede]` (contracts/cli/wizard.md): cria
+//! um perfil local em `~/.ies/<perfil>`. Grava a origem, a sessão vazia, as
+//! credenciais **sem senha** e a configuração do `ies setup`, todos `0600` e em
+//! criação exclusiva; a senha vai só para o cofre do sistema operacional
+//! ([`crate::cofre`]). Nada é sobrescrito: perfil existente é recusa antes de
+//! qualquer gravação. Na opção de outra instalação, consulta opcionalmente a
+//! tela de login para listar os órgãos de `selOrgao` (desligável com
+//! `--sem-rede`).
+mod descoberta;
+mod erro;
+
+pub(crate) use erro::ErroWizard;
+
 use crate::arquivo_privado::{self, FalhaDaGravacao, Politica};
-use crate::cofre::{self, ChaveDoCofre, ErroCofre};
-use crate::configuracao::{ArquivosDeAcesso, ErroGravacaoDaConfiguracao};
+#[cfg(test)]
+use crate::cofre::ErroCofre;
+use crate::cofre::{self, ChaveDoCofre};
+use crate::configuracao::ArquivosDeAcesso;
 use crate::credenciais_cli::{ErroCredenciais, ler_senha_sem_eco};
 use crate::instalacao::Instalacao;
 use clap::Args;
@@ -19,6 +28,9 @@ pub(crate) struct WizardArgs {
     /// Nome do perfil: uma pasta em ~/.ies (padrão: o da instalação)
     #[arg(long, value_parser = nome_do_perfil)]
     perfil: Option<String>,
+    /// Não consulta a tela de login para listar órgãos; pede a sigla manualmente
+    #[arg(long)]
+    sem_rede: bool,
 }
 
 /// Instalação pública de treinamento, com a conta que ela mesma publica
@@ -67,43 +79,6 @@ const PREDEFINICOES: [Predefinicao; 4] = [
     },
 ];
 
-/// Por que o assistente parou. Nenhuma variante carrega a senha.
-#[derive(Debug, thiserror::Error)]
-#[error("{self:?}")]
-pub(crate) enum ErroWizard {
-    /// Sem pasta pessoal absoluta (`HOME`; `USERPROFILE` no Windows).
-    PastaPessoalDesconhecida,
-    /// A entrada padrão acabou antes da resposta.
-    EntradaEncerrada,
-    EntradaIlegivel(#[source] io::Error),
-    /// A opção não é um número da lista.
-    OpcaoInvalida,
-    /// A URL não é a base HTTPS de uma instalação (como no arquivo de origem).
-    OrigemNaoReconhecida,
-    UsuarioVazio,
-    OrgaoVazio,
-    /// O perfil não é um único nome de pasta (sem `/`, `\`, `.`, `..` ou
-    /// caminho absoluto).
-    PerfilInvalido,
-    /// `~/.ies/<perfil>` já existe: o assistente não sobrescreve.
-    PerfilJaExiste,
-    /// A chave (instalação, usuário) já é usada com outra senha.
-    CredencialCompartilhada,
-    /// A gravação falhou e a compensação do cofre ou da pasta também falhou.
-    RecuperacaoIncompleta {
-        original: Box<ErroWizard>,
-        cofre: Option<ErroCofre>,
-        pasta: Option<io::ErrorKind>,
-    },
-    /// A pasta do perfil não pôde ser consultada (o motivo do sistema).
-    PerfilNaoConsultado(io::ErrorKind),
-    Senha(#[from] ErroCredenciais),
-    Cofre(#[from] ErroCofre),
-    EdicaoDoCofre(#[from] cofre::ErroEdicaoDoCofre),
-    Gravacao(#[from] FalhaDaGravacao),
-    Configuracao(#[from] ErroGravacaoDaConfiguracao),
-}
-
 /// O que o assistente reuniu antes de gravar.
 struct Respostas {
     instalacao: Instalacao,
@@ -123,16 +98,27 @@ struct PerfilGravado {
 }
 
 pub(crate) fn executar(args: &WizardArgs, json_mode: bool) -> anyhow::Result<()> {
+    descoberta::configurar_console_utf8();
     let pasta_pessoal = std::env::home_dir()
         .filter(|pasta| pasta.is_absolute())
         .ok_or(ErroWizard::PastaPessoalDesconhecida)?;
+    let descobrir = |instalacao: &Instalacao| {
+        if args.sem_rede {
+            Vec::new()
+        } else {
+            crate::sessao_login::descobrir_orgaos_no_login(instalacao)
+        }
+    };
     // Perguntas em stderr: stdout fica só com o resultado.
-    let gravado = configurar(
+    let gravado = configurar_completo(
         &mut io::stdin().lock(),
         &mut io::stderr(),
         || ler_senha_sem_eco("Senha (não aparece ao digitar): "),
         &pasta_pessoal,
         args.perfil.as_deref(),
+        args.sem_rede,
+        descobrir,
+        || {},
     )?;
     let config = gravado.config.display().to_string();
     let credenciais = gravado.credenciais.display().to_string();
@@ -179,6 +165,7 @@ fn instrucoes_de_ativacao(config: &str, credenciais: &str) -> String {
 
 /// Pergunta, confere o perfil e só então grava: o cofre é consultado
 /// antes do disco; uma nova entrada é compensada em falha de gravação.
+#[cfg(test)]
 fn configurar(
     entrada: &mut impl BufRead,
     saida: &mut impl Write,
@@ -191,6 +178,7 @@ fn configurar(
 
 /// O gatilho permite testar falhas de disco após o sucesso do cofre fake,
 /// sem mexer em permissões reais nem consultar o SEI.
+#[cfg(test)]
 fn configurar_apos_cofre(
     entrada: &mut impl BufRead,
     saida: &mut impl Write,
@@ -199,7 +187,37 @@ fn configurar_apos_cofre(
     perfil: Option<&str>,
     apos_cofre: impl FnOnce(),
 ) -> Result<PerfilGravado, ErroWizard> {
-    let respostas = perguntar(entrada, saida, ler_senha, perfil)?;
+    configurar_completo(
+        entrada,
+        saida,
+        ler_senha,
+        pasta_pessoal,
+        perfil,
+        true,
+        |_| Vec::new(),
+        apos_cofre,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn configurar_completo(
+    entrada: &mut impl BufRead,
+    saida: &mut impl Write,
+    ler_senha: impl FnOnce() -> Result<String, ErroCredenciais>,
+    pasta_pessoal: &Path,
+    perfil: Option<&str>,
+    sem_rede: bool,
+    descobrir_orgaos: impl FnOnce(&Instalacao) -> Vec<String>,
+    apos_cofre: impl FnOnce(),
+) -> Result<PerfilGravado, ErroWizard> {
+    let respostas = perguntar(
+        entrada,
+        saida,
+        ler_senha,
+        perfil,
+        sem_rede,
+        descobrir_orgaos,
+    )?;
     let pasta = pasta_pessoal.join(".ies").join(&respostas.perfil);
     match std::fs::symlink_metadata(&pasta) {
         Ok(_) => return Err(ErroWizard::PerfilJaExiste),
@@ -208,10 +226,24 @@ fn configurar_apos_cofre(
     }
     let chave = ChaveDoCofre::nova(&respostas.instalacao, &respostas.usuario);
     // A chave não inclui o perfil: outro perfil pode depender da mesma senha.
-    // Reutilizar a mesma senha é seguro; trocar por outra não é.
-    senha_ja_guardada(&chave, &respostas.senha)?;
+    // Reutilizar a mesma senha é seguro; trocar exige confirmação explícita.
+    let mut substituir_confirmado = false;
+    if let Some(atual) = cofre::obter(&chave)?
+        && atual != respostas.senha
+    {
+        if confirmar_substituicao_do_cofre(entrada, saida, chave.servico(), &respostas.usuario)? {
+            substituir_confirmado = true;
+        } else {
+            return Err(ErroWizard::CredencialCompartilhada);
+        }
+    }
     let _trava_do_cofre = cofre::travar_edicao(pasta_pessoal)?;
-    let senha_existe = senha_ja_guardada(&chave, &respostas.senha)?;
+    let acao_cofre = match cofre::obter(&chave)? {
+        Some(atual) if atual == respostas.senha => AcaoDoCofre::Reusar,
+        Some(atual) if substituir_confirmado => AcaoDoCofre::Substituir(atual),
+        Some(_) => return Err(ErroWizard::CredencialCompartilhada),
+        None => AcaoDoCofre::Criar,
+    };
     let novo = Politica::exclusiva().diretorio_do_ies();
     reservar_perfil(&pasta, novo)?;
     let mut cofre = EstadoDoCofre::Preexistente;
@@ -224,9 +256,16 @@ fn configurar_apos_cofre(
     let config = pasta.join("ies-config.json");
     let origem = format!("{}\n", respostas.instalacao.url_base());
     let gravacao = (|| -> Result<(), ErroWizard> {
-        if !senha_existe {
-            cofre::salvar(&chave, &respostas.senha)?;
-            cofre = EstadoDoCofre::CriadaNestaTentativa;
+        match acao_cofre {
+            AcaoDoCofre::Reusar => {}
+            AcaoDoCofre::Criar => {
+                cofre::salvar(&chave, &respostas.senha)?;
+                cofre = EstadoDoCofre::CriadaNestaTentativa;
+            }
+            AcaoDoCofre::Substituir(anterior) => {
+                cofre::salvar(&chave, &respostas.senha)?;
+                cofre = EstadoDoCofre::Substituida { anterior };
+            }
         }
         apos_cofre();
         arquivo_privado::gravar(&arquivos.origem, origem.as_bytes(), novo)?;
@@ -249,17 +288,34 @@ fn configurar_apos_cofre(
     })
 }
 
-#[derive(Clone, Copy)]
+enum AcaoDoCofre {
+    Reusar,
+    Criar,
+    Substituir(String),
+}
+
 enum EstadoDoCofre {
     Preexistente,
     CriadaNestaTentativa,
+    Substituida { anterior: String },
 }
 
-fn senha_ja_guardada(chave: &ChaveDoCofre, senha: &str) -> Result<bool, ErroWizard> {
-    match cofre::obter(chave)? {
-        Some(atual) if atual != senha => Err(ErroWizard::CredencialCompartilhada),
-        Some(_) => Ok(true),
-        None => Ok(false),
+fn confirmar_substituicao_do_cofre(
+    entrada: &mut impl BufRead,
+    saida: &mut impl Write,
+    servico: &str,
+    usuario: &str,
+) -> Result<bool, ErroWizard> {
+    let pergunta = format!(
+        "Já existe outra senha salva no cofre ({servico}) para '{usuario}'.\n\
+         Substituir a senha do cofre (afeta outros perfis deste host)? [s/N]: "
+    );
+    match responder(entrada, saida, &pergunta) {
+        Ok(resposta) => {
+            Ok(resposta.eq_ignore_ascii_case("s") || resposta.eq_ignore_ascii_case("sim"))
+        }
+        Err(ErroWizard::EntradaEncerrada) => Ok(false),
+        Err(erro) => Err(erro),
     }
 }
 
@@ -293,6 +349,7 @@ fn desfazer_falha(
 ) -> ErroWizard {
     let falha_cofre = match cofre {
         EstadoDoCofre::CriadaNestaTentativa => cofre::excluir(chave).err(),
+        EstadoDoCofre::Substituida { anterior } => cofre::salvar(chave, &anterior).err(),
         EstadoDoCofre::Preexistente => None,
     };
     let falha_pasta = match std::fs::symlink_metadata(pasta) {
@@ -327,6 +384,8 @@ fn perguntar(
     saida: &mut impl Write,
     ler_senha: impl FnOnce() -> Result<String, ErroCredenciais>,
     perfil: Option<&str>,
+    sem_rede: bool,
+    descobrir_orgaos: impl FnOnce(&Instalacao) -> Vec<String>,
 ) -> Result<Respostas, ErroWizard> {
     let outra = PREDEFINICOES.len() + 1;
     let opcoes: Vec<String> = (1..)
@@ -334,39 +393,51 @@ fn perguntar(
         .map(|(numero, predefinicao)| format!("  {numero}) {}\n", predefinicao.nome))
         .collect();
     let opcoes = opcoes.concat();
+    let cabecalho = if sem_rede {
+        "IES — novo perfil local (sem rede)"
+    } else {
+        "IES — novo perfil local"
+    };
     let lista = format!(
-        "IES — novo perfil local (sem rede)\nInstalação:\n{opcoes}  \
+        "{cabecalho}\nInstalação:\n{opcoes}  \
          {outra}) Outra instalação (URL, órgão, usuário e senha)\n"
     );
-    let escolha = responder(entrada, saida, &format!("{lista}Opção [1-{outra}]: "))?;
-    let indice = escolha
-        .parse::<usize>()
-        .ok()
-        .and_then(|numero| numero.checked_sub(1))
-        .ok_or(ErroWizard::OpcaoInvalida)?;
-    if let Some(p) = PREDEFINICOES.get(indice) {
-        return Ok(Respostas {
-            instalacao: Instalacao::interpretar(p.origem)
-                .ok_or(ErroWizard::OrigemNaoReconhecida)?,
-            usuario: p.usuario.to_owned(),
-            orgao: p.orgao.to_owned(),
-            senha: p.senha.to_owned(),
-            perfil: perfil.unwrap_or(p.perfil).to_owned(),
-        });
-    }
-    if indice != PREDEFINICOES.len() {
-        return Err(ErroWizard::OpcaoInvalida);
-    }
-    let url = responder(
+    let escolha = responder(
         entrada,
         saida,
-        "URL base da instalação (ex.: https://sei.exemplo.gov.br/sei): ",
+        &format!("{lista}Opção [1-{outra}] ou URL da instalação: "),
     )?;
+    let url_bruta = if descoberta::parece_url(&escolha) {
+        escolha
+    } else {
+        let indice = escolha
+            .parse::<usize>()
+            .ok()
+            .and_then(|numero| numero.checked_sub(1))
+            .ok_or(ErroWizard::OpcaoInvalida)?;
+        if let Some(p) = PREDEFINICOES.get(indice) {
+            return Ok(Respostas {
+                instalacao: Instalacao::interpretar(p.origem)
+                    .ok_or(ErroWizard::OrigemNaoReconhecida)?,
+                usuario: p.usuario.to_owned(),
+                orgao: p.orgao.to_owned(),
+                senha: p.senha.to_owned(),
+                perfil: perfil.unwrap_or(p.perfil).to_owned(),
+            });
+        }
+        if indice != PREDEFINICOES.len() {
+            return Err(ErroWizard::OpcaoInvalida);
+        }
+        responder(
+            entrada,
+            saida,
+            "URL base da instalação (ex.: https://sei.exemplo.gov.br/sei): ",
+        )?
+    };
+    let url = descoberta::normalizar_url_instalacao(&url_bruta);
     let instalacao = Instalacao::interpretar(&url).ok_or(ErroWizard::OrigemNaoReconhecida)?;
-    let orgao = responder(entrada, saida, "Órgão (a sigla da tela de login): ")?;
-    if orgao.is_empty() {
-        return Err(ErroWizard::OrgaoVazio);
-    }
+    let orgaos = descobrir_orgaos(&instalacao);
+    let orgao = descoberta::escolher_orgao(entrada, saida, &orgaos)?;
     let usuario = responder(entrada, saida, "Usuário: ")?;
     if usuario.is_empty() {
         return Err(ErroWizard::UsuarioVazio);
@@ -424,3 +495,7 @@ fn nome_do_perfil(nome: &str) -> Result<String, String> {
 #[cfg(test)]
 #[path = "wizard_cli/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "wizard_cli/tests_ux.rs"]
+mod tests_ux;
