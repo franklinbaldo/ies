@@ -105,7 +105,7 @@ fn so_os_comandos_de_leitura_chamam_o_relogin() {
     }
     // `colunas` com `--definir` vai para a escrita, sem passar pela leitura.
     // O despacho saiu de `main.rs` para `cli_despacho.rs` e daí para `cli_unidade_aux.rs`.
-    let main = include_str!("../main.rs");
+    let main = include_str!("../lib.rs");
     assert!(main.contains("cli_despacho::executar(&Cli::parse())"));
     let despacho = include_str!("../cli_despacho.rs");
     assert!(despacho.contains("cli_unidade_aux::executar(cli, acao)"));

@@ -50,15 +50,15 @@ sha1 = "0.11"
 
 [[bin]]
 name = "ies"
-path = "src/main.rs"
+path = "src/bin/ies.rs"
 
 [[bin]]
 name = "sei"
-path = "src/main.rs"
+path = "src/bin/sei.rs"
 
 [[bin]]
 name = "ies-sei"
-path = "src/main.rs"
+path = "src/bin/ies-sei.rs"
 
 [workspace]
 members = ["xtask", "crates/iesei", "crates/anti-ies"]
