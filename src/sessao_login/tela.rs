@@ -216,6 +216,37 @@ fn valor_do_orgao(form: crate::tela_html::Elemento<'_>, orgao: &str) -> Result<S
     }
 }
 
+/// Siglas (texto visível) das opções válidas de `<select name="selOrgao">`
+/// na tela de login, em ordem, sem placeholders (`null` ou vazio) e sem
+/// duplicatas. Retorna vazio se não houver seleção de órgão.
+pub(crate) fn listar_orgaos_do_login(html: &crate::tela_html::HtmlServido) -> Vec<String> {
+    let dom = crate::tela_html::arvore(html);
+    let mut orgaos = Vec::new();
+    for tag in tags(&dom) {
+        if tag.nome() != "select"
+            || atributo_decodificado(tag, "name").as_deref() != Some("selOrgao")
+        {
+            continue;
+        }
+        for opcao in tag.elementos("option") {
+            let texto = texto_da_opcao(opcao);
+            if texto.is_empty() {
+                continue;
+            }
+            let valor = atributo_decodificado(opcao, "value").unwrap_or_else(|| texto.clone());
+            let valor = valor.trim();
+            if valor.is_empty() || valor.eq_ignore_ascii_case("null") {
+                continue;
+            }
+            if !orgaos.iter().any(|item: &String| item == &texto) {
+                orgaos.push(texto);
+            }
+        }
+        break;
+    }
+    orgaos
+}
+
 /// A `const` do botão servido: `Acessar`, ou `sbmAcessar` com o trecho
 /// observado que o desabilita. Outra combinação é recusa.
 fn operacao_do_botao(
