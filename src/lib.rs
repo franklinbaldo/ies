@@ -111,10 +111,10 @@ mod processo_atribuir;
 mod processo_atribuir_cli;
 mod processo_buscar_cli;
 mod processo_cancelar_reabertura;
-pub mod processo_comentar;
+mod processo_comentar;
 mod processo_comentar_cli;
 mod processo_comentar_web;
-pub mod processo_comentarios;
+mod processo_comentarios;
 mod processo_comentarios_cli;
 mod processo_comentarios_web;
 mod processo_concluir;
@@ -207,8 +207,9 @@ pub(crate) use cli_unidade_tipos::{ListaDaUnidade, Unidade, UnidadeAcao};
 
 pub(crate) const MAX_HTML_BYTES: usize = 8_000_000;
 
+/// Ponto de entrada compartilhado pelos executáveis `ies`, `sei` e `ies-sei`.
 /// O erro que sobe é impresso pelo próprio Rust (`Error: …`, com o `Debug`
 /// e a cadeia de causas) e sai com 1; uso inválido é do clap (saída 2).
-fn main() -> anyhow::Result<()> {
+pub fn executar() -> anyhow::Result<()> {
     cli_despacho::executar(&Cli::parse())
 }

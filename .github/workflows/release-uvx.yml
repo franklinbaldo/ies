@@ -40,21 +40,31 @@ jobs:
 
       - name: Instalar Rust fixado
         shell: bash
-        run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
+        run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt
 
       - name: Cache Cargo e workspace
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           cache-workspace-crates: true
 
-      - name: Instalar dependências dos checks
+      - name: Instalar cargo-deny pre-compilado
+        shell: bash
         run: |
-          cargo install --locked cargo-deny@0.20.2
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-por
+          set -euo pipefail
+          mkdir -p "$HOME/.cargo/bin"
+          curl -fsSL "https://github.com/EmbarkStudios/cargo-deny/releases/download/0.20.2/cargo-deny-0.20.2-x86_64-unknown-linux-musl.tar.gz" \
+            | tar -xz --strip-components=1 -C "$HOME/.cargo/bin" "cargo-deny-0.20.2-x86_64-unknown-linux-musl/cargo-deny"
 
-      - name: Gates canonicos do repositorio na tag
-        run: uvx --from prek==0.5.7 prek run --hook-stage pre-push --all-files
+      - name: Gates rapidos da tag (testes completos ja rodam na main)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo fmt --all -- --check
+          cargo run --quiet --locked -p xtask --bin check_size
+          uvx --from okf-parser==0.48.2 okf-parser check . --exclude "docs/**" --exclude "!docs/validacao-replay/**" --exclude "!docs/validacao-live/**" --exclude "/README.md" --require-spec .okf/specs/{slug}.md --normative-spec
+          python3 -I scripts/versao_cassettes.py
+          python3 -I -m unittest discover -s scripts -p test_*.py
+          cargo deny check advisories
 
   wheels:
     name: Reutilizar builds maturin com smoke uvx
