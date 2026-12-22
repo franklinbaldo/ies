@@ -85,8 +85,21 @@ jobs:
           for wheel in "${wheels[@]}"; do
             printf '%s  %s\n' "$(sha256sum "$wheel" | cut -d ' ' -f 1)" "$(basename "$wheel")" >> SHA256SUMS
           done
+          gh api "repos/${GH_REPO}/releases/generate-notes" \
+            -f tag_name="$GITHUB_REF_NAME" --jq '.body' > release-notes-raw.md
+          python3 -I - <<'PY'
+          from pathlib import Path
+
+          texto = Path("release-notes-raw.md").read_text(encoding="utf-8")
+          limite = 120_000
+          if len(texto) > limite:
+              aviso = "\n\n_(Notas truncadas ao limite da API de Releases do GitHub; consulte o historico completo no repositorio.)_\n"
+              corte = texto[: limite - len(aviso)].rsplit("\n", 1)[0]
+              texto = corte + aviso
+          Path("release-notes.md").write_text(texto, encoding="utf-8")
+          PY
           gh release create "$GITHUB_REF_NAME" "${wheels[@]}" SHA256SUMS \
-            --verify-tag --generate-notes --title "IES ${GITHUB_REF_NAME}"
+            --verify-tag --notes-file release-notes.md --title "IES ${GITHUB_REF_NAME}"
 
   pypi:
     name: Publicar ies-sei no PyPI por OIDC
