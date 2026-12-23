@@ -331,7 +331,10 @@ pub(super) enum DesfechoAlteracao {
 
 impl DesfechoAlteracao {
     pub(super) fn necessaria(self) -> bool {
-        matches!(self, Self::Previa { necessaria: true } | Self::Alterado { .. })
+        matches!(
+            self,
+            Self::Previa { necessaria: true } | Self::Alterado { .. }
+        )
     }
 
     pub(super) fn confirmado(self) -> bool {

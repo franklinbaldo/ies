@@ -95,7 +95,10 @@ impl serde::Serialize for EstadoDaMovimentacao {
         let confirmado = self.confirmado();
         map.serialize_entry("confirmado", &confirmado)?;
         map.serialize_entry("alterado", &confirmado)?;
-        map.serialize_entry("resposta_post_reconhecida", &self.resposta_post_reconhecida())?;
+        map.serialize_entry(
+            "resposta_post_reconhecida",
+            &self.resposta_post_reconhecida(),
+        )?;
         map.end()
     }
 }
