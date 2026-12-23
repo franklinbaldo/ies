@@ -47,18 +47,68 @@ pub(crate) enum ErroCancelarReabertura {
     CancelamentoNaoConfirmado,
 }
 
+enum DesfechoCancelamento {
+    Ausente {
+        confirmado: bool,
+    },
+    Previa {
+        id_reabertura: String,
+        data_programada: String,
+    },
+    Cancelada {
+        id_reabertura: String,
+        data_programada: String,
+    },
+}
+
+impl Serialize for DesfechoCancelamento {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap as _;
+        match self {
+            Self::Ausente { confirmado } => {
+                let mut map = serializer.serialize_map(Some(4))?;
+                map.serialize_entry("encontrada", &false)?;
+                map.serialize_entry("ja_estava", &true)?;
+                map.serialize_entry("confirmado", confirmado)?;
+                map.serialize_entry("alterado", &false)?;
+                map.end()
+            }
+            Self::Previa {
+                id_reabertura,
+                data_programada,
+            } => {
+                let mut map = serializer.serialize_map(Some(6))?;
+                map.serialize_entry("id_reabertura", id_reabertura)?;
+                map.serialize_entry("data_programada", data_programada)?;
+                map.serialize_entry("encontrada", &true)?;
+                map.serialize_entry("ja_estava", &false)?;
+                map.serialize_entry("confirmado", &false)?;
+                map.serialize_entry("alterado", &false)?;
+                map.end()
+            }
+            Self::Cancelada {
+                id_reabertura,
+                data_programada,
+            } => {
+                let mut map = serializer.serialize_map(Some(6))?;
+                map.serialize_entry("id_reabertura", id_reabertura)?;
+                map.serialize_entry("data_programada", data_programada)?;
+                map.serialize_entry("encontrada", &true)?;
+                map.serialize_entry("ja_estava", &false)?;
+                map.serialize_entry("confirmado", &true)?;
+                map.serialize_entry("alterado", &true)?;
+                map.end()
+            }
+        }
+    }
+}
+
 #[derive(Serialize)]
 struct ReciboCancelamento {
     numero: String,
     unidade: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    id_reabertura: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    data_programada: Option<String>,
-    encontrada: bool,
-    ja_estava: bool,
-    confirmado: bool,
-    alterado: bool,
+    #[serde(flatten)]
+    desfecho: DesfechoCancelamento,
     origem: &'static str,
     requisicoes: usize,
 }
@@ -180,29 +230,41 @@ fn localizar_agendada(
 fn imprimir_recibo(json: bool, recibo: &ReciboCancelamento) -> anyhow::Result<()> {
     if json {
         println!("{}", serde_json::to_string(recibo)?);
-    } else if !recibo.encontrada {
-        println!(
-            "Nenhuma reabertura programada agendada para {} em {}. Nenhuma alteração. {} requisição(ões).",
-            recibo.numero, recibo.unidade, recibo.requisicoes
-        );
-    } else if !recibo.confirmado {
-        println!(
-            "Prévia: cancelar reabertura programada {} ({}, ID {}) em {}. Use --confirmar. {} requisição(ões).",
-            recibo.numero,
-            recibo.data_programada.as_deref().unwrap_or(""),
-            recibo.id_reabertura.as_deref().unwrap_or(""),
-            recibo.unidade,
-            recibo.requisicoes
-        );
     } else {
-        println!(
-            "Reabertura programada {} ({}, ID {}) cancelada em {}. {} requisição(ões).",
-            recibo.numero,
-            recibo.data_programada.as_deref().unwrap_or(""),
-            recibo.id_reabertura.as_deref().unwrap_or(""),
-            recibo.unidade,
-            recibo.requisicoes
-        );
+        match &recibo.desfecho {
+            DesfechoCancelamento::Ausente { .. } => {
+                println!(
+                    "Nenhuma reabertura programada agendada para {} em {}. Nenhuma alteração. {} requisição(ões).",
+                    recibo.numero, recibo.unidade, recibo.requisicoes
+                );
+            }
+            DesfechoCancelamento::Previa {
+                id_reabertura,
+                data_programada,
+            } => {
+                println!(
+                    "Prévia: cancelar reabertura programada {} ({}, ID {}) em {}. Use --confirmar. {} requisição(ões).",
+                    recibo.numero,
+                    data_programada,
+                    id_reabertura,
+                    recibo.unidade,
+                    recibo.requisicoes
+                );
+            }
+            DesfechoCancelamento::Cancelada {
+                id_reabertura,
+                data_programada,
+            } => {
+                println!(
+                    "Reabertura programada {} ({}, ID {}) cancelada em {}. {} requisição(ões).",
+                    recibo.numero,
+                    data_programada,
+                    id_reabertura,
+                    recibo.unidade,
+                    recibo.requisicoes
+                );
+            }
+        }
     }
     Ok(())
 }
@@ -266,12 +328,9 @@ fn executar(cli: &crate::Cli, nup: &NumeroProcesso, confirmar: bool) -> anyhow::
         let recibo = ReciboCancelamento {
             numero: nup.as_str().to_owned(),
             unidade,
-            id_reabertura: None,
-            data_programada: None,
-            encontrada: false,
-            ja_estava: true,
-            confirmado: confirmar,
-            alterado: false,
+            desfecho: DesfechoCancelamento::Ausente {
+                confirmado: confirmar,
+            },
             origem: "web",
             requisicoes: requisicoes.total(),
         };
@@ -288,12 +347,10 @@ fn executar(cli: &crate::Cli, nup: &NumeroProcesso, confirmar: bool) -> anyhow::
         let recibo = ReciboCancelamento {
             numero: nup.as_str().to_owned(),
             unidade,
-            id_reabertura: Some(alvo.id),
-            data_programada: Some(alvo.data_programada),
-            encontrada: true,
-            ja_estava: false,
-            confirmado: false,
-            alterado: false,
+            desfecho: DesfechoCancelamento::Previa {
+                id_reabertura: alvo.id,
+                data_programada: alvo.data_programada,
+            },
             origem: "web",
             requisicoes: requisicoes.total(),
         };
@@ -354,12 +411,10 @@ fn executar(cli: &crate::Cli, nup: &NumeroProcesso, confirmar: bool) -> anyhow::
     let recibo = ReciboCancelamento {
         numero: nup.as_str().to_owned(),
         unidade,
-        id_reabertura: Some(alvo.id),
-        data_programada: Some(alvo.data_programada),
-        encontrada: true,
-        ja_estava: false,
-        confirmado: true,
-        alterado: true,
+        desfecho: DesfechoCancelamento::Cancelada {
+            id_reabertura: alvo.id,
+            data_programada: alvo.data_programada,
+        },
         origem: "web",
         requisicoes: requisicoes.total(),
     };

@@ -53,6 +53,33 @@ pub(in crate::bloco_cli) struct PedidoAlteracao<'a> {
     pub(in crate::bloco_cli) grupo: Option<&'a str>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DesfechoDestino {
+    SemMudanca,
+    Previa,
+    Alterado,
+}
+
+impl DesfechoDestino {
+    fn mudaria(self) -> bool {
+        !matches!(self, Self::SemMudanca)
+    }
+
+    fn alterado(self) -> bool {
+        matches!(self, Self::Alterado)
+    }
+}
+
+impl serde::Serialize for DesfechoDestino {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap as _;
+        let mut map = serializer.serialize_map(Some(2))?;
+        map.serialize_entry("mudaria", &self.mudaria())?;
+        map.serialize_entry("alterado", &self.alterado())?;
+        map.end()
+    }
+}
+
 #[derive(serde::Serialize)]
 struct Previa {
     bloco: String,
@@ -79,8 +106,8 @@ struct Previa {
     atuais: Option<Vec<UnidadeAtual>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     ja_associada: Option<bool>,
-    mudaria: bool,
-    alterado: bool,
+    #[serde(flatten)]
+    desfecho: DesfechoDestino,
 }
 
 pub(in crate::bloco_cli) fn chave(s: &str) -> String {
@@ -138,8 +165,11 @@ fn projetar(
         grupo: None,
         atuais: Some(atuais),
         ja_associada: Some(ja_associada),
-        mudaria: !ja_associada,
-        alterado: false,
+        desfecho: if ja_associada {
+            DesfechoDestino::SemMudanca
+        } else {
+            DesfechoDestino::Previa
+        },
     }
 }
 
@@ -321,11 +351,14 @@ fn executar_via<V: EnvioDoControle>(
             grupo: grupo_alvo,
             atuais: (pedido.tipo != TipoBloco::Interno).then_some(atuais),
             ja_associada,
-            mudaria: mudaria_para || mudaria_retirar || mudaria_descricao || mudaria_grupo,
-            alterado: false,
+            desfecho: if mudaria_para || mudaria_retirar || mudaria_descricao || mudaria_grupo {
+                DesfechoDestino::Previa
+            } else {
+                DesfechoDestino::SemMudanca
+            },
         }
     };
-    if confirmar && previa.mudaria {
+    if confirmar && previa.desfecho.mudaria() {
         let mut esperado = cadastro::ler_confirmacao(&html, numero)?;
         for d in &destinos {
             if !esperado.destinos.iter().any(|a| a.id == d.id) {
@@ -367,7 +400,7 @@ fn executar_via<V: EnvioDoControle>(
             &esperado,
             &antes,
         )?;
-        previa.alterado = true;
+        previa.desfecho = DesfechoDestino::Alterado;
     }
     Ok(previa)
 }
@@ -410,7 +443,7 @@ pub(super) fn executar(
                 previa.unidade,
                 destino.nome,
                 destino.id,
-                if previa.alterado {
+                if previa.desfecho.alterado() {
                     "destino acrescentado e conferido"
                 } else {
                     "já associada; nada gravado"
@@ -422,7 +455,7 @@ pub(super) fn executar(
                 previa.bloco,
                 previa.tipo.unwrap_or(TipoBloco::Assinatura).rotulo(),
                 previa.unidade,
-                if previa.alterado {
+                if previa.desfecho.alterado() {
                     "alterado e conferido"
                 } else {
                     "já estava no estado pedido; nada gravado"
@@ -452,7 +485,7 @@ pub(super) fn executar(
             previa.bloco,
             previa.tipo.unwrap_or(TipoBloco::Assinatura).rotulo(),
             previa.unidade,
-            if previa.mudaria {
+            if previa.desfecho.mudaria() {
                 "aplicaria alterações"
             } else {
                 "já está no estado pedido"
@@ -504,8 +537,8 @@ mod tests {
             assert_eq!(destino.id, id);
             assert_eq!(destino.nome, nome);
             assert_eq!(previa.ja_associada, Some(ja));
-            assert_eq!(previa.mudaria, !ja);
-            assert!(!previa.alterado);
+            assert_eq!(previa.desfecho.mudaria(), !ja);
+            assert!(!previa.desfecho.alterado());
             assert_eq!(previa.atuais, Some(atuais.clone()));
         }
     }

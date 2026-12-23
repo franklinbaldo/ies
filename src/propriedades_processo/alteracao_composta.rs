@@ -34,10 +34,7 @@ pub(super) struct ResultadoComposto {
     pub(super) id: String,
     pub(super) anterior: EstadoCadastral,
     pub(super) pedido: EstadoCadastral,
-    pub(super) necessaria: bool,
-    pub(super) confirmado: bool,
-    pub(super) alterado: bool,
-    pub(super) reconciliado_por_leitura: bool,
+    pub(super) desfecho: DesfechoAlteracao,
     pub(super) requisicoes: u8,
 }
 
@@ -425,14 +422,18 @@ pub(super) fn executar<V: EnvioDoProcesso>(
         )?;
     }
 
+    let desfecho = match (confirmar, necessaria) {
+        (false, _) => DesfechoAlteracao::Previa { necessaria },
+        (true, false) => DesfechoAlteracao::SemMudanca,
+        (true, true) => DesfechoAlteracao::Alterado {
+            reconciliado_por_leitura,
+        },
+    };
     Ok(ResultadoComposto {
         id,
         anterior: estado_cadastral(&antes),
         pedido: estado_cadastral(&esperado),
-        necessaria,
-        confirmado: confirmar,
-        alterado: confirmar && necessaria,
-        reconciliado_por_leitura,
+        desfecho,
         requisicoes: rede.feitas(),
     })
 }

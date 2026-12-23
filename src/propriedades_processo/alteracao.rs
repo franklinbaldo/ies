@@ -322,16 +322,46 @@ fn preparar(
     Ok((antes, submissao))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum DesfechoAlteracao {
+    Previa { necessaria: bool },
+    SemMudanca,
+    Alterado { reconciliado_por_leitura: bool },
+}
+
+impl DesfechoAlteracao {
+    pub(super) fn necessaria(self) -> bool {
+        matches!(
+            self,
+            Self::Previa { necessaria: true } | Self::Alterado { .. }
+        )
+    }
+
+    pub(super) fn confirmado(self) -> bool {
+        matches!(self, Self::SemMudanca | Self::Alterado { .. })
+    }
+
+    pub(super) fn alterado(self) -> bool {
+        matches!(self, Self::Alterado { .. })
+    }
+
+    pub(super) fn reconciliado_por_leitura(self) -> bool {
+        matches!(
+            self,
+            Self::Alterado {
+                reconciliado_por_leitura: true
+            }
+        )
+    }
+}
+
 struct Previa {
     id: String,
     anterior: String,
     pedida: String,
     observacao_anterior: Option<String>,
     especificacao_anterior: Option<String>,
-    necessaria: bool,
-    confirmado: bool,
-    alterado: bool,
-    reconciliado_por_leitura: bool,
+    desfecho: DesfechoAlteracao,
     requisicoes: u8,
 }
 
@@ -457,7 +487,6 @@ fn prever<V: EnvioDoProcesso>(
     let necessaria = campo.necessaria(&anterior, pedida)
         || matches!(campo, Campo::Textos(obs) if observacao_anterior.as_deref() != Some(obs))
         || matches!(campo, Campo::TipoComEspecificacao(texto) if antes.especificacao != texto);
-    let mut reconciliado_por_leitura = false;
     let publico =
         antes.nivel_de_acesso == super::NivelDeAcesso::Publico && antes.id_hipotese_legal.is_none();
     let restrito = antes.nivel_de_acesso == super::NivelDeAcesso::Restrito
@@ -466,56 +495,60 @@ fn prever<V: EnvioDoProcesso>(
     if confirmar && !matches!(campo, Campo::Nivel | Campo::Tipo) && !publico && !restrito {
         return Err(ErroAlterar::CadastroForaDoPerfilSintetico);
     }
-    if confirmar && necessaria {
-        let mut esperado = antes.clone();
-        campo.atualizar(&mut esperado, pedida)?;
-        let texto = match campo {
-            Campo::TipoComEspecificacao(texto) => texto,
-            _ => &antes.especificacao,
-        };
-        let submissao = if matches!(campo, Campo::Tipo | Campo::TipoComEspecificacao(_))
-            && esperado.id_tipo != antes.id_tipo
-        {
-            recarregar_tipo(
-                sessao,
-                &mut rede,
+    let desfecho = match (confirmar, necessaria) {
+        (false, _) => DesfechoAlteracao::Previa { necessaria },
+        (true, false) => DesfechoAlteracao::SemMudanca,
+        (true, true) => {
+            let mut esperado = antes.clone();
+            campo.atualizar(&mut esperado, pedida)?;
+            let texto = match campo {
+                Campo::TipoComEspecificacao(texto) => texto,
+                _ => &antes.especificacao,
+            };
+            let submissao = if matches!(campo, Campo::Tipo | Campo::TipoComEspecificacao(_))
+                && esperado.id_tipo != antes.id_tipo
+            {
+                recarregar_tipo(
+                    sessao,
+                    &mut rede,
+                    submissao,
+                    &instalacao,
+                    (numero.as_str(), &id),
+                    aberto.unidade.as_deref(),
+                    (&mut esperado, texto),
+                )?
+            } else {
+                submissao
+            };
+            if let Campo::TipoComEspecificacao(texto) = campo {
+                texto.clone_into(&mut esperado.especificacao);
+            }
+            let reconciliado_por_leitura = releitura::enviar_e_reler(
+                releitura::ContextoDaLeitura {
+                    sessao,
+                    numero,
+                    unidade,
+                    id: &id,
+                    indice,
+                    rede: &mut rede,
+                },
                 submissao,
-                &instalacao,
-                (numero.as_str(), &id),
-                aberto.unidade.as_deref(),
-                (&mut esperado, texto),
-            )?
-        } else {
-            submissao
-        };
-        if let Campo::TipoComEspecificacao(texto) = campo {
-            texto.clone_into(&mut esperado.especificacao);
+                &esperado,
+                acoes.trabalho_observado.as_deref(),
+                &acoes.cookie,
+            )?;
+            DesfechoAlteracao::Alterado {
+                reconciliado_por_leitura,
+            }
         }
-        reconciliado_por_leitura = releitura::enviar_e_reler(
-            releitura::ContextoDaLeitura {
-                sessao,
-                numero,
-                unidade,
-                id: &id,
-                indice,
-                rede: &mut rede,
-            },
-            submissao,
-            &esperado,
-            acoes.trabalho_observado.as_deref(),
-            &acoes.cookie,
-        )?;
-    }
+    };
     Ok(Previa {
         id,
         anterior,
         pedida: pedida.to_owned(),
         observacao_anterior,
         especificacao_anterior,
-        necessaria,
-        confirmado: confirmar,
-        alterado: confirmar && necessaria,
-        reconciliado_por_leitura,
+        desfecho,
         requisicoes: rede.feitas(),
     })
 }

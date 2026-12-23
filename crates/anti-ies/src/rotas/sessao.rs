@@ -4,51 +4,58 @@ use iesei::acesso_sessao::{self, AcessoSessao};
 use iesei::instalacao::Instalacao;
 use rusqlite::Connection;
 
-pub(super) struct RotaAjax {
-    pub(super) grupo: bool,
-    pub(super) contato: bool,
-    pub(super) pesquisa: bool,
-    pub(super) bloco: bool,
-    pub(super) interessado: bool,
-    pub(super) assunto: bool,
-    pub(super) hipotese: bool,
-    pub(super) texto_padrao: bool,
-    pub(super) acesso_externo: Option<&'static str>,
-    pub(super) assinatura_externa: bool,
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum RotaAjax {
+    Pesquisa,
+    Contato,
+    AcessoExterno(&'static str),
+    Hipotese,
+    Assunto,
+    Interessado,
+    Bloco,
+    Grupo,
+    TextoPadrao,
+    AssinaturaExterna,
 }
 
 impl RotaAjax {
-    pub(super) fn identificar(alvo: &str) -> Self {
-        let acao = parametro_unico(alvo, "acao_ajax");
-        Self {
-            grupo: acao == Some("unidade_auto_completar_envio_processo")
-                && matches!(
+    /// Classifica a rota AJAX na mesma precedência usada pelo despachante.
+    pub(super) fn identificar(alvo: &str) -> Option<Self> {
+        if pesquisa_documento::avancada::eh_autocomplete(alvo) {
+            return Some(Self::Pesquisa);
+        }
+        let acao = parametro_unico(alvo, "acao_ajax")?;
+        match acao {
+            "contato_auto_completar_pesquisa" => Some(Self::Contato),
+            acao if acao == crate::processo_acessos_externos::liberacao::AUTOCOMPLETE => Some(
+                Self::AcessoExterno(crate::processo_acessos_externos::liberacao::AUTOCOMPLETE),
+            ),
+            acao if acao == crate::processo_acessos_externos::liberacao::COMPLEMENTO => Some(
+                Self::AcessoExterno(crate::processo_acessos_externos::liberacao::COMPLEMENTO),
+            ),
+            "hipotese_legal_select_nome_base_legal" => Some(Self::Hipotese),
+            "assunto_auto_completar_RI1223" => Some(Self::Assunto),
+            "contato_auto_completar_contexto_RI1225" => Some(Self::Interessado),
+            "unidade_auto_completar_outras" => Some(Self::Bloco),
+            "unidade_auto_completar_envio_processo"
+                if matches!(
                     parametro_unico(alvo, "acao_origem"),
                     Some("grupo_unidade_cadastrar" | "grupo_unidade_alterar")
-                ),
-            contato: acao == Some("contato_auto_completar_pesquisa"),
-            pesquisa: pesquisa_documento::avancada::eh_autocomplete(alvo),
-            bloco: acao == Some("unidade_auto_completar_outras"),
-            interessado: acao == Some("contato_auto_completar_contexto_RI1225"),
-            assunto: acao == Some("assunto_auto_completar_RI1223"),
-            hipotese: acao == Some("hipotese_legal_select_nome_base_legal"),
-            texto_padrao: acao == Some("texto_padrao_auto_completar"),
-            assinatura_externa: acao == Some(crate::assinaturas_externas::AUTOCOMPLETE),
-            acesso_externo: match acao {
-                Some(crate::processo_acessos_externos::liberacao::AUTOCOMPLETE) => {
-                    Some(crate::processo_acessos_externos::liberacao::AUTOCOMPLETE)
-                }
-                Some(crate::processo_acessos_externos::liberacao::COMPLEMENTO) => {
-                    Some(crate::processo_acessos_externos::liberacao::COMPLEMENTO)
-                }
-                _ => None,
-            },
+                ) =>
+            {
+                Some(Self::Grupo)
+            }
+            "texto_padrao_auto_completar" => Some(Self::TextoPadrao),
+            acao if acao == crate::assinaturas_externas::AUTOCOMPLETE => {
+                Some(Self::AssinaturaExterna)
+            }
+            _ => None,
         }
     }
 
     /// A recusa vale também para uploads, antes de interpretar o corpo.
     pub(super) fn recusa_sessao(
-        &self,
+        ajax: Option<Self>,
         alvo: &str,
         banco: &Connection,
         instalacao: &Instalacao,
@@ -60,16 +67,7 @@ impl RotaAjax {
             || caminho.ends_with("/editor/editor_processar.php")
             || parametro_unico(alvo, "acao_ajax").is_some()
             || parametro_unico(alvo, "acao") == Some("editor_salvar")
-            || self.pesquisa
-            || self.bloco
-            || self.contato
-            || self.grupo
-            || self.interessado
-            || self.assunto
-            || self.hipotese
-            || self.texto_padrao
-            || self.acesso_externo.is_some()
-            || self.assinatura_externa;
+            || ajax.is_some();
         if !exige_sessao {
             return None;
         }

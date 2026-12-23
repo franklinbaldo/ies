@@ -63,9 +63,16 @@ pub(super) struct Plano {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum EstadoDaPrevia {
+    Previa,
+}
+
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Previa {
-    estado: String,
+    #[expect(dead_code, reason = "Campo exigido pela validação da desserialização")]
+    estado: EstadoDaPrevia,
     plano: Plano,
 }
 
@@ -76,8 +83,7 @@ pub(super) fn ler_previa(caminho: &std::path::Path) -> anyhow::Result<Plano> {
         .take(20_001)
         .read_to_end(&mut bytes)?;
     anyhow::ensure!(bytes.len() <= 20_000, "Prévia excede limite");
-    let previa: Previa = serde_json::from_slice(&bytes)?;
-    anyhow::ensure!(previa.estado == "previa", "Arquivo não contém prévia");
+    let previa: Previa = serde_json::from_slice(&bytes).context("Arquivo não contém prévia")?;
     Ok(previa.plano)
 }
 

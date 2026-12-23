@@ -34,14 +34,34 @@ fn unidade_exata(html: &HtmlServido, unidade: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DesfechoExclusao {
+    Previa,
+    Excluido,
+}
+
+impl serde::Serialize for DesfechoExclusao {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap as _;
+        let (previa, excluido) = match self {
+            Self::Previa => (true, false),
+            Self::Excluido => (false, true),
+        };
+        let mut map = serializer.serialize_map(Some(2))?;
+        map.serialize_entry("previa", &previa)?;
+        map.serialize_entry("excluido", &excluido)?;
+        map.end()
+    }
+}
+
 #[derive(serde::Serialize)]
 struct Resultado {
     unidade: String,
     id: String,
     nome: String,
     estado_anterior: Estado,
-    previa: bool,
-    excluido: bool,
+    #[serde(flatten)]
+    desfecho: DesfechoExclusao,
     requisicoes: u8,
 }
 
@@ -175,8 +195,11 @@ fn operar(
             id: id.to_owned(),
             nome: anterior.nome.clone(),
             estado_anterior: anterior.estado,
-            previa: !confirmar,
-            excluido: confirmar,
+            desfecho: if confirmar {
+                DesfechoExclusao::Excluido
+            } else {
+                DesfechoExclusao::Previa
+            },
             requisicoes: requisicoes.saturating_add(if confirmar { 3 } else { 1 }),
         });
     }
@@ -281,8 +304,7 @@ fn operar(
             id: id.to_owned(),
             nome: anterior_nome,
             estado_anterior: anterior_estado,
-            previa: true,
-            excluido: false,
+            desfecho: DesfechoExclusao::Previa,
             requisicoes,
         });
     }
@@ -350,8 +372,7 @@ fn operar(
         id: id.to_owned(),
         nome: anterior_nome,
         estado_anterior: anterior_estado,
-        previa: false,
-        excluido: true,
+        desfecho: DesfechoExclusao::Excluido,
         requisicoes,
     })
 }
@@ -369,7 +390,7 @@ pub(crate) fn executar(
     let r = operar(&sessao, &indice, unidade, id, confirmar)?;
     if json {
         println!("{}", serde_json::to_string(&r)?);
-    } else if r.excluido {
+    } else if r.desfecho == DesfechoExclusao::Excluido {
         println!(
             "Exclusão definitiva confirmada: {}#{} na unidade {}.",
             r.id, r.nome, r.unidade

@@ -70,8 +70,8 @@ fn rodar(
 fn previa_exatamente_tres_get_sem_get_mutador() {
     let (feito, pedidos) = rodar(false, abertura(arvore(&[UNIDADE], &botao())));
     let feito = feito.unwrap();
-    assert!(!feito.confirmado);
-    assert!(!feito.verificado);
+    assert!(!feito.estado.confirmado());
+    assert!(!feito.estado.verificado());
     assert_eq!(feito.requisicoes, 3);
     assert_eq!(pedidos, pedidos_da_abertura());
 }
@@ -97,8 +97,8 @@ fn confirmar_um_get_mutador_mais_arvore_e_lista_que_provam_a_atividade() {
     ]);
     let (feito, pedidos) = rodar(true, respostas);
     let feito = feito.unwrap();
-    assert!(feito.verificado);
-    assert_eq!(feito.id_atividade.as_deref(), Some("42457"));
+    assert!(feito.estado.verificado());
+    assert_eq!(feito.estado.id_atividade(), Some("42457"));
     assert_eq!(feito.requisicoes, 7);
     let mut esperados = pedidos_da_abertura();
     esperados.extend([
@@ -379,8 +379,8 @@ fn mime_javascript_case_misto_mantem_prova_e_orcamento_do_processo() {
     ]);
     let (feito, pedidos) = rodar(true, respostas);
     let feito = feito.expect("script JavaScript com caixa mista executa normalmente");
-    assert!(feito.verificado);
-    assert_eq!(feito.id_atividade.as_deref(), Some("42457"));
+    assert!(feito.estado.verificado());
+    assert_eq!(feito.estado.id_atividade(), Some("42457"));
     assert_eq!(feito.requisicoes, 7);
     assert_eq!(pedidos.len(), 7);
     assert_eq!(
