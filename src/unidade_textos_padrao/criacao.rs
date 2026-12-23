@@ -44,24 +44,24 @@ pub(crate) struct CriarArgs {
     confirmar: bool,
 }
 
-struct Pedido<'a> {
-    alvo: Option<&'a str>,
-    nome: &'a str,
-    descricao: &'a str,
-    conteudo_html: &'a str,
-    confirmar: bool,
+pub(super) struct Pedido<'a> {
+    pub(super) alvo: Option<&'a str>,
+    pub(super) nome: &'a str,
+    pub(super) descricao: &'a str,
+    pub(super) conteudo_html: &'a str,
+    pub(super) confirmar: bool,
 }
 
 #[derive(Serialize)]
-struct Resultado<'a> {
-    unidade: String,
-    nome: &'a str,
-    descricao: &'a str,
-    conteudo_bytes: usize,
+pub(super) struct Resultado<'a> {
+    pub(super) unidade: String,
+    pub(super) nome: &'a str,
+    pub(super) descricao: &'a str,
+    pub(super) conteudo_bytes: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
-    id: Option<String>,
+    pub(super) id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    alvo: Option<&'a str>,
+    pub(super) alvo: Option<&'a str>,
 }
 
 fn url_do_novo(catalogo: &Catalogo) -> anyhow::Result<String> {
@@ -280,7 +280,7 @@ fn conferir_releitura<V: EnvioDoControle>(
     Ok(Some(id))
 }
 
-fn cadastrar_via<'a, V: EnvioDoControle>(
+pub(super) fn cadastrar_via<'a, V: EnvioDoControle>(
     url_controle: &str,
     origem: &str,
     cookie: &CookieDaSessao,

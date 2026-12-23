@@ -318,6 +318,7 @@ pub(crate) fn executar(cli: &Cli) -> anyhow::Result<()> {
             cli_unidade_aux::criar_grupo_acompanhamento(cli, grupo)
         }
         Domain::TextoPadrao(args) => unidade_textos_padrao::executar_texto(cli, args),
+        Domain::Repo(args) => crate::repo_git::executar_repo(cli, args),
         Domain::Marcador(args) => executar_marcador(cli, args),
         Domain::Status(args) => status_cli::mostrar_status(cli.json, args, cli.unidade.as_deref()),
         Domain::Setup(setup) => setup_cli::executar_setup(setup, cli.json),

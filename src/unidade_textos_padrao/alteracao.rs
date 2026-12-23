@@ -45,21 +45,21 @@ const OPERACAO_ALTERAR: OperacaoDeFormulario = OperacaoDeFormulario {
         .multiple(true)
         .args(["nome", "descricao", "conteudo_arquivo"])
 ))]
-pub(crate) struct AlterarArgs {
+pub(super) struct AlterarArgs {
     #[arg(value_parser = super::id_do_texto)]
-    id: String,
+    pub(super) id: String,
     /// Novo nome do texto padrão
     #[arg(long)]
-    nome: Option<String>,
+    pub(super) nome: Option<String>,
     /// Nova descrição do texto padrão
     #[arg(long)]
-    descricao: Option<String>,
+    pub(super) descricao: Option<String>,
     /// Arquivo UTF-8 com o novo fragmento HTML
     #[arg(long, value_name = "ARQUIVO")]
-    conteudo_arquivo: Option<PathBuf>,
+    pub(super) conteudo_arquivo: Option<PathBuf>,
     /// Efetiva a alteração em treinamento após conferir o formulário
     #[arg(long)]
-    confirmar: bool,
+    pub(super) confirmar: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -70,23 +70,23 @@ struct DadosResolvidos {
 }
 
 #[derive(Serialize)]
-struct Resultado {
-    unidade: String,
-    alvo: String,
+pub(super) struct Resultado {
+    pub(super) unidade: String,
+    pub(super) alvo: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    id: Option<String>,
-    nome: String,
-    descricao: String,
-    conteudo_bytes: usize,
+    pub(super) id: Option<String>,
+    pub(super) nome: String,
+    pub(super) descricao: String,
+    pub(super) conteudo_bytes: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
-    observacao: Option<String>,
-    requisicoes: usize,
+    pub(super) observacao: Option<String>,
+    pub(super) requisicoes: usize,
 }
 
-struct EntradaValidada {
-    nome: Option<String>,
-    descricao: Option<String>,
-    conteudo: Option<String>,
+pub(super) struct EntradaValidada {
+    pub(super) nome: Option<String>,
+    pub(super) descricao: Option<String>,
+    pub(super) conteudo: Option<String>,
 }
 
 fn validar_entrada(args: &AlterarArgs) -> anyhow::Result<EntradaValidada> {
@@ -227,7 +227,7 @@ fn ler_tela_sessao<V: EnvioDoControle>(
     })
 }
 
-fn alterar_via<V: EnvioDoControle>(
+pub(super) fn alterar_via<V: EnvioDoControle>(
     referencias: &ReferenciasDaSessao,
     unidade: Option<&str>,
     args: &AlterarArgs,

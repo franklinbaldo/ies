@@ -154,6 +154,8 @@ mod processo_sobrestar_cli;
 mod propriedades_documento;
 mod propriedades_processo;
 mod relogin_cli;
+mod repo_git;
+pub use repo_git::executar_git_remote;
 mod resposta_ajax;
 mod rodape_do_documento;
 mod saida;
