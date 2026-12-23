@@ -270,7 +270,7 @@ impl<'d> Elemento<'d> {
                 continue;
             };
             match &no.conteudo {
-                Conteudo::Elemento(tag) if tag.nome == "br" => {
+                Conteudo::Elemento(tag) if &*tag.nome.local == "br" => {
                     saida.push('\n');
                     apos_br = true;
                 }
