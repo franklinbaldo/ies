@@ -190,7 +190,7 @@ fn ler_itens(
                 .transpose()?
                 .filter(|s| !s.is_empty()),
             anotacoes: if anotacoes_literais {
-                celula(anotacoes)?.texto()
+                celula(anotacoes)?.texto_preservando_br()
             } else {
                 texto(celula(anotacoes)?)
             },
@@ -413,5 +413,23 @@ mod tests {
             .err(),
             Some(ErroBlocoDetalhe::TabelaDoBlocoAusente)
         );
+    }
+
+    #[test]
+    fn anotacoes_literais_preservam_quebras_de_linha_com_br() {
+        let html = crate::tela_html::HtmlServido::de_teste(
+            "<table id='tblProtocolosBlocos'><caption>Lista (1 registro):</caption>\
+             <tr><th>Processo</th><th>Documento</th><th>Tipo</th><th>Anotações</th></tr>\
+             <tr><td>0019.011243/2026-11</td><td>79165561</td><td>Parecer</td>\
+             <td>Linha 1<br />\nLinha 2<br />Linha 3</td></tr></table>",
+        );
+        let d = ler_detalhe_anotacoes_literais(
+            &html,
+            "1984170",
+            TipoBloco::Assinatura,
+            EstadoDoBloco::Gerado,
+        )
+        .unwrap();
+        assert_eq!(d.itens[0].anotacoes, "Linha 1\nLinha 2\nLinha 3");
     }
 }

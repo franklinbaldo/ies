@@ -171,7 +171,7 @@ fn anotacao_do_formulario(
             && !texto.presente("disabled"),
         "AnotacaoNaoEditavel"
     );
-    Ok(texto.texto())
+    Ok(texto.texto().replace("\r\n", "\n").replace('\r', "\n"))
 }
 
 pub(super) fn executar(
