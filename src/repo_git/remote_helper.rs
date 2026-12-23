@@ -5,9 +5,15 @@ use super::{publicar_repo, receber_repo, ver_repo};
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 
+pub(super) struct ListaRemota {
+    pub(super) sha256: String,
+    pub(super) refs: Vec<(String, String)>,
+    pub(super) head: String,
+}
+
 /// Contrato de operações de rede usadas pelo loop do helper (injetável em testes).
 pub(super) trait BackendRemoto {
-    fn listar(&mut self) -> anyhow::Result<(String, Vec<(String, String)>, String)>;
+    fn listar(&mut self) -> anyhow::Result<ListaRemota>;
     fn receber(&mut self) -> anyhow::Result<()>;
     fn publicar(&mut self, esperado_sha256: Option<&str>) -> anyhow::Result<()>;
 }
@@ -19,10 +25,13 @@ struct BackendSei {
 }
 
 impl BackendRemoto for BackendSei {
-    fn listar(&mut self) -> anyhow::Result<(String, Vec<(String, String)>, String)> {
+    fn listar(&mut self) -> anyhow::Result<ListaRemota> {
         let info = ver_repo(Some(&self.unidade), &self.nome)?;
-        let refs = info.refs.into_iter().collect();
-        Ok((info.sha256, refs, info.head))
+        Ok(ListaRemota {
+            sha256: info.sha256,
+            refs: info.refs.into_iter().collect(),
+            head: info.head,
+        })
     }
 
     fn receber(&mut self) -> anyhow::Result<()> {
@@ -89,13 +98,13 @@ pub(super) fn conversar(
         if comando == "capabilities" {
             escrever(saida, &["fetch", "push", ""])?;
         } else if comando == "list" || comando == "list for-push" {
-            let (sha256, refs, head) = backend.listar()?;
-            visto_sha256 = Some(sha256);
-            for (nome_ref, sha) in refs {
+            let lista = backend.listar()?;
+            visto_sha256 = Some(lista.sha256);
+            for (nome_ref, sha) in lista.refs {
                 writeln!(saida, "{sha} {nome_ref}")?;
             }
-            if !head.is_empty() {
-                writeln!(saida, "@{head} HEAD")?;
+            if !lista.head.is_empty() {
+                writeln!(saida, "@{} HEAD", lista.head)?;
             }
             writeln!(saida)?;
             saida.flush()?;
@@ -182,12 +191,12 @@ mod tests {
     }
 
     impl BackendRemoto for BackendFalso {
-        fn listar(&mut self) -> anyhow::Result<(String, Vec<(String, String)>, String)> {
-            Ok((
-                self.sha.clone(),
-                vec![("refs/heads/main".to_owned(), "a".repeat(40))],
-                "refs/heads/main".to_owned(),
-            ))
+        fn listar(&mut self) -> anyhow::Result<ListaRemota> {
+            Ok(ListaRemota {
+                sha256: self.sha.clone(),
+                refs: vec![("refs/heads/main".to_owned(), "a".repeat(40))],
+                head: "refs/heads/main".to_owned(),
+            })
         }
 
         fn receber(&mut self) -> anyhow::Result<()> {

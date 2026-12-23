@@ -14,9 +14,7 @@ use anyhow::Context;
 /// Resumo de um texto padrão listado na unidade ativa.
 #[derive(Clone, Debug)]
 pub(crate) struct TextoPadraoResumo {
-    pub(crate) id: String,
     pub(crate) nome: String,
-    pub(crate) descricao: String,
 }
 
 /// Lista todos os textos padrão da unidade ativa, devolvendo
@@ -43,11 +41,7 @@ pub(crate) fn listar_textos_padrao(
         .lista
         .itens
         .into_iter()
-        .map(|item| TextoPadraoResumo {
-            id: item.id,
-            nome: item.nome,
-            descricao: item.descricao,
-        })
+        .map(|item| TextoPadraoResumo { nome: item.nome })
         .collect();
     Ok((host, unidade_resolvida, itens))
 }

@@ -18,8 +18,7 @@ use std::io::Read;
 mod alteracao;
 mod api_interna;
 pub(crate) use api_interna::{
-    TextoPadraoResumo, alterar_texto_padrao, criar_texto_padrao, listar_textos_padrao,
-    obter_conteudo_por_nome,
+    alterar_texto_padrao, criar_texto_padrao, listar_textos_padrao, obter_conteudo_por_nome,
 };
 mod cli;
 mod criacao;

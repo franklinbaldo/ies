@@ -207,10 +207,10 @@ pub(crate) fn clonar(
                 rodar_git(destino, &["update-ref", nome_ref, sha])?;
             }
         }
-        if head.is_empty() {
-            if let Some(primeiro) = ramos.into_iter().next() {
-                head = primeiro;
-            }
+        if head.is_empty()
+            && let Some(primeiro) = ramos.into_iter().next()
+        {
+            head = primeiro;
         }
         if !head.is_empty() {
             rodar_git(destino, &["symbolic-ref", "HEAD", &head])?;

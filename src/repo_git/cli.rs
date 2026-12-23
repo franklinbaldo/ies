@@ -157,8 +157,7 @@ pub(crate) fn executar(cli: &Cli, args: &RepoArgs) -> anyhow::Result<()> {
             }
         }
         RepoAcao::Receber { nome, pasta } => {
-            let info = receber_repo(unidade, nome, pasta)?;
-            let _ = info;
+            receber_repo(unidade, nome, pasta)?;
             if cli.json {
                 println!("{}", serde_json::json!({ "nome": nome, "pasta": pasta }));
             } else {
