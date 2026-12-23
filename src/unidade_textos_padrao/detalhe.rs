@@ -5,12 +5,12 @@ const CONSULTAR: AcaoDoSei = AcaoDoSei::TextoPadraoInternoConsultar;
 const CHAVE_ID: &str = "id_texto_padrao_interno";
 
 #[derive(Serialize)]
-struct Detalhe {
-    unidade: String,
-    id: String,
-    nome: String,
-    descricao: String,
-    conteudo_html: String,
+pub(super) struct Detalhe {
+    pub(super) unidade: String,
+    pub(super) id: String,
+    pub(super) nome: String,
+    pub(super) descricao: String,
+    pub(super) conteudo_html: String,
 }
 
 struct CamposDoDetalhe {
@@ -280,7 +280,7 @@ fn obter_via<R: Read>(
     })
 }
 
-fn obter_completo_via<V: crate::visao_do_controle::EnvioDoControle>(
+pub(super) fn obter_completo_via<V: crate::visao_do_controle::EnvioDoControle>(
     url_controle: &str,
     origem: &str,
     cookie: &CookieDaSessao,

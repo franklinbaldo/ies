@@ -24,6 +24,8 @@ pub(crate) enum Domain {
     BaseConhecimento(base_conhecimento_cli::Args),
     /// Consulta um texto padrão cadastrado na unidade ativa
     TextoPadrao(unidade_textos_padrao::TextoPadraoArgs),
+    /// Guarda, clona e sincroniza repositórios Git em Textos Padrão do SEI
+    Repo(crate::repo_git::RepoArgs),
     /// Lista opções de cadastro oferecidas pelo SEI.
     Cadastro(cadastro_cli::Cadastro),
     /// Consulta sugestões de assunto da pesquisa do SEI

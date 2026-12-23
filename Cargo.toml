@@ -60,6 +60,10 @@ path = "src/bin/sei.rs"
 name = "ies-sei"
 path = "src/bin/ies-sei.rs"
 
+[[bin]]
+name = "git-remote-ies"
+path = "src/bin/git-remote-ies.rs"
+
 [workspace]
 members = ["xtask", "crates/iesei", "crates/anti-ies"]
 resolver = "3"

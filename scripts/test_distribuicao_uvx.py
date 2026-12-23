@@ -19,6 +19,7 @@ class DistribuicaoUvxTest(unittest.TestCase):
                 {"name": "ies", "kind": "bin"},
                 {"name": "sei", "kind": "bin"},
                 {"name": "ies-sei", "kind": "bin"},
+                {"name": "git-remote-ies", "kind": "bin"},
             ],
         )
         self.assertNotIn("scripts", projeto["project"])

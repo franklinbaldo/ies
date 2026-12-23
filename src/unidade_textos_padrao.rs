@@ -16,6 +16,10 @@ use std::collections::HashSet;
 use std::io::Read;
 
 mod alteracao;
+mod api_interna;
+pub(crate) use api_interna::{
+    alterar_texto_padrao, criar_texto_padrao, listar_textos_padrao, obter_conteudo_por_nome,
+};
 mod cli;
 mod criacao;
 pub(crate) use cli::{TextoPadraoArgs, executar as executar_texto};
