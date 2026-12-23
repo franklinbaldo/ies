@@ -47,10 +47,10 @@ pub(crate) struct AlterarArgs {
 }
 
 fn imprimir_humano(nup: &str, rotulo: &str, campo: Campo<'_>, previa: &Previa) {
-    let necessaria = previa.necessaria;
+    let necessaria = previa.desfecho.necessaria();
     let pedida = &previa.pedida;
     if matches!(campo, Campo::RetirarInteressado) {
-        if previa.alterado {
+        if previa.desfecho.alterado() {
             println!("Processo {nup}: interessado retirado e relido.");
         } else if necessaria {
             println!("Prévia: retirar interessado {pedida:?}. Nenhuma escrita.");
@@ -58,13 +58,13 @@ fn imprimir_humano(nup: &str, rotulo: &str, campo: Campo<'_>, previa: &Previa) {
             println!("Interessado {pedida:?} ausente. Nenhuma escrita.");
         }
     } else if matches!(campo, Campo::RetirarAssunto) {
-        if previa.alterado {
+        if previa.desfecho.alterado() {
             println!("Processo {nup}: assunto retirado e relido.");
         } else {
             println!("Prévia: retirar assunto {pedida:?}. Nenhuma escrita.");
         }
     } else if matches!(campo, Campo::IncluirInteressado(_)) {
-        if previa.alterado {
+        if previa.desfecho.alterado() {
             println!("Processo {nup}: interessado incluído e relido.");
         } else if necessaria {
             println!("Prévia: incluir interessado {pedida:?}. Nenhuma escrita.");
@@ -72,7 +72,7 @@ fn imprimir_humano(nup: &str, rotulo: &str, campo: Campo<'_>, previa: &Previa) {
             println!("Interessado {pedida:?} já presente. Nenhuma escrita.");
         }
     } else if matches!(campo, Campo::Tipo) {
-        if previa.alterado {
+        if previa.desfecho.alterado() {
             println!(
                 "Processo {nup}: tipo alterado de {:?} para {pedida:?} e relido.",
                 previa.anterior
@@ -82,14 +82,14 @@ fn imprimir_humano(nup: &str, rotulo: &str, campo: Campo<'_>, previa: &Previa) {
                 "Prévia de alteração do tipo no processo {nup}: {:?} → {pedida:?}. Nenhuma escrita.",
                 previa.anterior
             );
-        } else if previa.confirmado {
+        } else if previa.desfecho.confirmado() {
             println!("Processo {nup}: tipo {pedida:?} já igual, confirmado sem escrita.");
         } else {
             println!("Processo {nup}: tipo {pedida:?} já igual. Nenhuma escrita.");
         }
-    } else if previa.alterado {
+    } else if previa.desfecho.alterado() {
         println!("Processo {nup}: {rotulo} alterada e relida.");
-    } else if previa.confirmado {
+    } else if previa.desfecho.confirmado() {
         println!("Processo {nup}: {rotulo} já igual, confirmada sem escrita.");
     } else if necessaria {
         println!(
@@ -156,20 +156,20 @@ fn executar_composto(
                 "id_procedimento": resultado.id,
                 "anterior": resultado.anterior,
                 "pedido": resultado.pedido,
-                "alteracao_necessaria": resultado.necessaria,
-                "alterado": resultado.alterado,
-                "confirmado": resultado.confirmado,
-                "reconciliado_por_leitura": resultado.reconciliado_por_leitura,
+                "alteracao_necessaria": resultado.desfecho.necessaria(),
+                "alterado": resultado.desfecho.alterado(),
+                "confirmado": resultado.desfecho.confirmado(),
+                "reconciliado_por_leitura": resultado.desfecho.reconciliado_por_leitura(),
                 "origem": "web",
                 "requisicoes": resultado.requisicoes,
             });
             crate::indice_local::anexar_avisos(&mut valor, indice);
             println!("{valor}");
-        } else if resultado.alterado {
+        } else if resultado.desfecho.alterado() {
             println!("Processo {nup}: alteração cadastral composta confirmada por releitura.");
-        } else if resultado.confirmado {
+        } else if resultado.desfecho.confirmado() {
             println!("Processo {nup}: cadastro já igual ao pedido, confirmado sem escrita.");
-        } else if resultado.necessaria {
+        } else if resultado.desfecho.necessaria() {
             println!(
                 "Prévia de alteração composta do processo {nup}: tipo {:?} → {:?}; especificação {:?} → {:?}. Nenhuma escrita.",
                 resultado.anterior.tipo,
@@ -303,7 +303,7 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 indice,
                 &mut EnvioHttps,
             )?;
-            let necessaria = previa.necessaria;
+            let necessaria = previa.desfecho.necessaria();
             let pedida = &previa.pedida;
             if cli.json {
                 let mut valor = json!({
@@ -312,9 +312,9 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                     (chave_anterior): previa.anterior,
                     (chave_pedida): pedida,
                     "alteracao_necessaria": necessaria,
-                    "alterado": previa.alterado,
-                    "confirmado": previa.confirmado,
-                    "reconciliado_por_leitura": previa.reconciliado_por_leitura,
+                    "alterado": previa.desfecho.alterado(),
+                    "confirmado": previa.desfecho.confirmado(),
+                    "reconciliado_por_leitura": previa.desfecho.reconciliado_por_leitura(),
                     "origem": "web",
                     "requisicoes": previa.requisicoes,
                 });
@@ -329,7 +329,7 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                 crate::indice_local::anexar_avisos(&mut valor, indice);
                 println!("{valor}");
             } else if let Campo::Textos(observacao) = campo {
-                if previa.alterado {
+                if previa.desfecho.alterado() {
                     println!(
                         "Processo {nup}: alteração conjunta dos textos confirmada por releitura."
                     );
@@ -344,7 +344,7 @@ pub(crate) fn tentar_alterar(cli: &Cli) -> Option<anyhow::Result<()>> {
                     println!("Processo {nup}: ambos os textos já iguais. Nenhuma escrita.");
                 }
             } else if let Campo::TipoComEspecificacao(texto) = campo {
-                if previa.alterado {
+                if previa.desfecho.alterado() {
                     println!("Processo {nup}: tipo e especificação confirmados por releitura.");
                 } else if necessaria {
                     println!(

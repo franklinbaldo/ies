@@ -144,8 +144,7 @@ fn confirmacao_recusa_perfil_fora_da_bancada_antes_do_post() {
                 assert!(matches!(r, Err(ErroAlterar::CadastroForaDoPerfilSintetico)));
             } else {
                 let previa = r.unwrap();
-                assert!(previa.confirmado);
-                assert!(!previa.alterado);
+                assert_eq!(previa.desfecho, DesfechoAlteracao::SemMudanca);
             }
             assert!(pedidos.iter().all(|p| p.metodo == "GET"));
             assert!(

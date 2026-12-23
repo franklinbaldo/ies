@@ -16,14 +16,44 @@ use crate::transporte::validacao_da_infra::mensagem_de_validacao_da_infra;
 use crate::transporte::{FalhaTransporte, decodificar_resposta};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum EstadoDaCiencia {
+    Previa,
+    Verificada {
+        id_atividade: Option<String>,
+        usuario: Option<String>,
+    },
+}
+
+impl EstadoDaCiencia {
+    pub(crate) fn confirmado(&self) -> bool {
+        matches!(self, Self::Verificada { .. })
+    }
+
+    pub(crate) fn verificado(&self) -> bool {
+        matches!(self, Self::Verificada { .. })
+    }
+
+    pub(crate) fn id_atividade(&self) -> Option<&str> {
+        match self {
+            Self::Previa => None,
+            Self::Verificada { id_atividade, .. } => id_atividade.as_deref(),
+        }
+    }
+
+    pub(crate) fn usuario(&self) -> Option<&str> {
+        match self {
+            Self::Previa => None,
+            Self::Verificada { usuario, .. } => usuario.as_deref(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct CienciaDoProcesso {
     pub(crate) nup: String,
     pub(crate) id_procedimento: String,
     pub(crate) unidade: String,
-    pub(crate) confirmado: bool,
-    pub(crate) verificado: bool,
-    pub(crate) id_atividade: Option<String>,
-    pub(crate) usuario: Option<String>,
+    pub(crate) estado: EstadoDaCiencia,
     pub(crate) requisicoes: u8,
 }
 
@@ -104,10 +134,7 @@ pub(crate) fn ciencia_no_processo<V: EnvioDoProcesso>(
         nup: pedido.nup.as_str().to_owned(),
         id_procedimento: aberto.arvore.processo.id,
         unidade,
-        confirmado: pedido.confirmar,
-        verificado: false,
-        id_atividade: None,
-        usuario: None,
+        estado: EstadoDaCiencia::Previa,
         requisicoes: rede.feitas(),
     };
     if !pedido.confirmar {
@@ -148,9 +175,10 @@ pub(crate) fn ciencia_no_processo<V: EnvioDoProcesso>(
     };
     match prova {
         Ok((true, usuario)) => {
-            resultado.verificado = true;
-            resultado.id_atividade = atividade;
-            resultado.usuario = usuario;
+            resultado.estado = EstadoDaCiencia::Verificada {
+                id_atividade: atividade,
+                usuario,
+            };
             Ok(resultado)
         }
         Ok((false, _)) => Err(ErroCienciaProcesso::NaoConfirmado {

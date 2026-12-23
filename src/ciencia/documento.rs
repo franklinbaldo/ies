@@ -27,10 +27,7 @@ pub(crate) struct CienciaDoDocumento {
     pub(crate) processo_nup: String,
     pub(crate) id_procedimento: String,
     pub(crate) unidade: Option<String>,
-    pub(crate) confirmado: bool,
-    pub(crate) verificado: bool,
-    pub(crate) id_atividade: Option<String>,
-    pub(crate) usuario: Option<String>,
+    pub(crate) estado: super::fluxo::EstadoDaCiencia,
     pub(crate) requisicoes: u8,
 }
 
@@ -112,10 +109,7 @@ pub(crate) fn ciencia_no_documento<V: EnvioDoProcesso>(
         processo_nup: aberto.processo.nup.clone(),
         id_procedimento: aberto.processo.id.clone(),
         unidade: aberto.unidade.clone(),
-        confirmado: pedido.confirmar,
-        verificado: false,
-        id_atividade: None,
-        usuario: None,
+        estado: super::fluxo::EstadoDaCiencia::Previa,
         requisicoes: rede.feitas(),
     };
     if !pedido.confirmar {
@@ -168,9 +162,10 @@ pub(crate) fn ciencia_no_documento<V: EnvioDoProcesso>(
     feito.requisicoes = rede.feitas();
     match prova {
         Ok((true, usuario)) => {
-            feito.verificado = true;
-            feito.id_atividade = atividade;
-            feito.usuario = usuario;
+            feito.estado = super::fluxo::EstadoDaCiencia::Verificada {
+                id_atividade: atividade,
+                usuario,
+            };
             Ok(feito)
         }
         Ok((false, _)) => Err(ErroCienciaDocumento::NaoConfirmado {

@@ -63,6 +63,43 @@ pub(crate) struct Pedido<'a> {
     pub(crate) confirmar: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum EstadoDaMovimentacao {
+    Previa,
+    Enviada { resposta_post_reconhecida: bool },
+    Confirmada { resposta_post_reconhecida: bool },
+}
+
+impl EstadoDaMovimentacao {
+    pub(crate) fn confirmado(self) -> bool {
+        matches!(self, Self::Confirmada { .. })
+    }
+
+    pub(crate) fn resposta_post_reconhecida(self) -> Option<bool> {
+        match self {
+            Self::Previa => None,
+            Self::Enviada {
+                resposta_post_reconhecida,
+            }
+            | Self::Confirmada {
+                resposta_post_reconhecida,
+            } => Some(resposta_post_reconhecida),
+        }
+    }
+}
+
+impl serde::Serialize for EstadoDaMovimentacao {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap as _;
+        let mut map = serializer.serialize_map(Some(3))?;
+        let confirmado = self.confirmado();
+        map.serialize_entry("confirmado", &confirmado)?;
+        map.serialize_entry("alterado", &confirmado)?;
+        map.serialize_entry("resposta_post_reconhecida", &self.resposta_post_reconhecida())?;
+        map.end()
+    }
+}
+
 #[derive(serde::Serialize)]
 pub(crate) struct Movimentacao {
     pub(crate) numero: String,
@@ -72,10 +109,9 @@ pub(crate) struct Movimentacao {
     pub(crate) processo_destino: String,
     pub(crate) id_destino: String,
     pub(crate) motivo: String,
-    pub(crate) confirmado: bool,
-    pub(crate) alterado: bool,
+    #[serde(flatten)]
+    pub(crate) estado: EstadoDaMovimentacao,
     pub(crate) requisicoes: u8,
-    pub(crate) resposta_post_reconhecida: Option<bool>,
 }
 
 fn conferir_url(instalacao: &Instalacao, url: &str, processo: &str, doc: &str) -> Result<String> {
@@ -321,10 +357,8 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
         processo_destino: destino.nup,
         id_destino: destino.id,
         motivo: motivo.to_owned(),
-        confirmado: false,
-        alterado: false,
+        estado: EstadoDaMovimentacao::Previa,
         requisicoes: rede.feitas(),
-        resposta_post_reconhecida: None,
     };
     if !pedido.confirmar {
         return Ok(feito);
@@ -348,7 +382,10 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
         Err(FalhaNaTentativa::AposChamarTransporte(erro)) => Some(erro.into()),
         Err(FalhaNaTentativa::AntesDoTransporte(erro)) => return Err(erro.into()),
     };
-    feito.resposta_post_reconhecida = Some(falha.is_none());
+    let resposta_post_reconhecida = falha.is_none();
+    feito.estado = EstadoDaMovimentacao::Enviada {
+        resposta_post_reconhecida,
+    };
     // As duas árvores são novas observações, inclusive após erro do POST.
     let origem = (|| {
         let reler = if pedido.unidade.is_some() {
@@ -470,8 +507,9 @@ pub(crate) fn mover<V: EnvioDoProcesso>(
             &[(feito.numero.as_str(), feito.id_documento.as_str())],
         );
     }
-    feito.confirmado = true;
-    feito.alterado = true;
+    feito.estado = EstadoDaMovimentacao::Confirmada {
+        resposta_post_reconhecida,
+    };
     feito.requisicoes = rede.feitas();
     Ok(feito)
 }

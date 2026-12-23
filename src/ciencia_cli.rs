@@ -34,10 +34,10 @@ fn json_de_sucesso(feito: &CienciaDoProcesso) -> Value {
         "id_procedimento": feito.id_procedimento,
         "unidade": feito.unidade,
         "origem": "web",
-        "confirmado": feito.confirmado,
-        "verificado": feito.verificado,
-        "id_atividade": feito.id_atividade,
-        "usuario": feito.usuario,
+        "confirmado": feito.estado.confirmado(),
+        "verificado": feito.estado.verificado(),
+        "id_atividade": feito.estado.id_atividade(),
+        "usuario": feito.estado.usuario(),
         "requisicoes": feito.requisicoes,
     })
 }
@@ -47,11 +47,11 @@ fn publicar_sucesso(json_mode: bool, feito: &CienciaDoProcesso, indice: &IndiceL
         let mut valor = json_de_sucesso(feito);
         indice_local::anexar_avisos(&mut valor, indice);
         println!("{valor}");
-    } else if feito.verificado {
+    } else if feito.estado.verificado() {
         println!(
             "Ciência no processo {} verificada na lista (atividade {}). Requisições: {}.",
             feito.nup,
-            feito.id_atividade.as_deref().unwrap_or("não observada"),
+            feito.estado.id_atividade().unwrap_or("não observada"),
             feito.requisicoes
         );
     } else {

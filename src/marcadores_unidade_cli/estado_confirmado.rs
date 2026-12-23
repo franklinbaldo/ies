@@ -49,14 +49,46 @@ fn unidade_exata(html: &HtmlServido, unidade: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DesfechoEstado {
+    Previa,
+    SemAlteracao,
+    Alterado,
+}
+
+impl DesfechoEstado {
+    fn de(confirmar: bool, mudou: bool) -> Self {
+        match (confirmar, mudou) {
+            (false, _) => Self::Previa,
+            (true, false) => Self::SemAlteracao,
+            (true, true) => Self::Alterado,
+        }
+    }
+}
+
+impl serde::Serialize for DesfechoEstado {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap as _;
+        let (previa, alterado) = match self {
+            Self::Previa => (true, false),
+            Self::SemAlteracao => (false, false),
+            Self::Alterado => (false, true),
+        };
+        let mut map = serializer.serialize_map(Some(2))?;
+        map.serialize_entry("previa", &previa)?;
+        map.serialize_entry("alterado", &alterado)?;
+        map.end()
+    }
+}
+
 #[derive(serde::Serialize)]
 struct Resultado {
     unidade: String,
     id: String,
     estado_anterior: Estado,
     estado_pedido: Estado,
-    previa: bool,
-    alterado: bool,
+    #[serde(flatten)]
+    desfecho: DesfechoEstado,
     requisicoes: u8,
 }
 
@@ -186,8 +218,7 @@ fn operar(
             id: id.to_owned(),
             estado_anterior: anterior.estado,
             estado_pedido: pedido,
-            previa: !confirmar,
-            alterado: mudou && confirmar,
+            desfecho: DesfechoEstado::de(confirmar, mudou),
             requisicoes,
         });
     }
@@ -408,8 +439,7 @@ fn operar(
         id: id.to_owned(),
         estado_anterior: anterior_estado,
         estado_pedido: pedido,
-        previa: !confirmar,
-        alterado: mudou && confirmar,
+        desfecho: DesfechoEstado::de(confirmar, mudou),
         requisicoes,
     })
 }
@@ -428,7 +458,7 @@ pub(crate) fn executar(
     let r = operar(&sessao, &indice, unidade, id, ativo, confirmar)?;
     if json {
         println!("{}", serde_json::to_string(&r)?);
-    } else if r.alterado {
+    } else if r.desfecho == DesfechoEstado::Alterado {
         println!(
             "Marcador {}: estado {:?} confirmado.",
             r.id, r.estado_pedido

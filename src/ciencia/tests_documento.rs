@@ -92,7 +92,7 @@ fn rodar(
 fn previa_tres_get_sem_escrita() {
     let (resultado, pedidos) = rodar(false, abertura(arvore_com_botao()));
     let feito = resultado.unwrap();
-    assert!(!feito.confirmado && !feito.verificado);
+    assert!(!feito.estado.confirmado() && !feito.estado.verificado());
     assert_eq!(feito.requisicoes, 3);
     assert_eq!(pedidos, pedidos_da_abertura());
 }
@@ -125,8 +125,8 @@ fn confirmar_sete_gets_exatos_com_um_mutador_e_lista_do_documento() {
     ]);
     let (resultado, pedidos) = rodar(true, respostas);
     let feito = resultado.unwrap();
-    assert!(feito.confirmado && feito.verificado);
-    assert_eq!(feito.id_atividade.as_deref(), Some(ATIVIDADE));
+    assert!(feito.estado.confirmado() && feito.estado.verificado());
+    assert_eq!(feito.estado.id_atividade(), Some(ATIVIDADE));
     assert_eq!(feito.requisicoes, 7);
     let mut esperado = pedidos_da_abertura();
     esperado.extend([

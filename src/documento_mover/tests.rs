@@ -70,10 +70,10 @@ fn falha_de_uma_releitura_preserva_o_resumo_da_outra() {
         processo_destino: "00001.000002/2026-01".into(),
         id_destino: "20".into(),
         motivo: "sintético".into(),
-        confirmado: false,
-        alterado: false,
+        estado: EstadoDaMovimentacao::Enviada {
+            resposta_post_reconhecida: true,
+        },
         requisicoes: 0,
-        resposta_post_reconhecida: Some(true),
     };
 
     let erro = releituras::comprovar(
@@ -134,10 +134,10 @@ fn recusa_explicita_prevalece_com_as_duas_observacoes_preservadas() {
         processo_destino: nup_destino.into(),
         id_destino: "20".into(),
         motivo: "sintético".into(),
-        confirmado: false,
-        alterado: false,
+        estado: EstadoDaMovimentacao::Enviada {
+            resposta_post_reconhecida: false,
+        },
         requisicoes: 0,
-        resposta_post_reconhecida: Some(false),
     };
     let rejeicao = anyhow::Error::new(
         crate::formulario_web::ErroSubmissaoFormulario::ValidacaoRecusadaPeloSei(
@@ -176,10 +176,10 @@ fn recusa_explicita_nao_recebe_embrulho_movimentacao_incerta() {
         processo_destino: "00001.000002/2026-01".into(),
         id_destino: "20".into(),
         motivo: "sintético".into(),
-        confirmado: false,
-        alterado: false,
+        estado: EstadoDaMovimentacao::Enviada {
+            resposta_post_reconhecida: false,
+        },
         requisicoes: 0,
-        resposta_post_reconhecida: Some(false),
     };
     let erro_rede = || {
         Err(crate::processo_obter::ErroProcessoObter::Transporte(

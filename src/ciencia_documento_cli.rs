@@ -37,19 +37,19 @@ fn sucesso(json_mode: bool, feito: &CienciaDoDocumento, indice: &crate::indice_l
             "processo": {"nup": feito.processo_nup, "id": feito.id_procedimento},
             "unidade": feito.unidade,
             "origem": "web",
-            "confirmado": feito.confirmado,
-            "verificado": feito.verificado,
-            "id_atividade": feito.id_atividade,
-            "usuario": feito.usuario,
+            "confirmado": feito.estado.confirmado(),
+            "verificado": feito.estado.verificado(),
+            "id_atividade": feito.estado.id_atividade(),
+            "usuario": feito.estado.usuario(),
             "requisicoes": feito.requisicoes,
         });
         crate::indice_local::anexar_avisos(&mut valor, indice);
         println!("{valor}");
-    } else if feito.verificado {
+    } else if feito.estado.verificado() {
         println!(
             "Ciência no documento {} verificada na Lista de Ciências (atividade {}). Requisições: {}.",
             feito.numero,
-            feito.id_atividade.as_deref().unwrap_or("não observada"),
+            feito.estado.id_atividade().unwrap_or("não observada"),
             feito.requisicoes
         );
     } else {
@@ -84,10 +84,7 @@ mod testes_previa {
             processo_nup: "0000001-22.2026.4.00.0000".into(),
             id_procedimento: "10".into(),
             unidade: unidade.map(str::to_owned),
-            confirmado: false,
-            verificado: false,
-            id_atividade: None,
-            usuario: None,
+            estado: crate::ciencia::EstadoDaCiencia::Previa,
             requisicoes: 3,
         }
     }

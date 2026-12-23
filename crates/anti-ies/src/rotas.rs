@@ -31,7 +31,7 @@ pub(crate) fn responder(
     cenario: &str,
 ) -> Resposta {
     let ajax = RotaAjax::identificar(alvo);
-    if let Some(recusa) = ajax.recusa_sessao(alvo, banco, instalacao, cenario) {
+    if let Some(recusa) = RotaAjax::recusa_sessao(ajax, alvo, banco, instalacao, cenario) {
         return recusa;
     }
     if eh_controlador_sei(alvo)
@@ -59,12 +59,12 @@ pub(crate) fn responder(
     {
         return resposta;
     }
-    if ajax.pesquisa {
+    if ajax == Some(RotaAjax::Pesquisa) {
         return pesquisa_documento::avancada::autocompletar(
             metodo, alvo, corpo, banco, instalacao, cenario,
         );
     }
-    if ajax.contato {
+    if ajax == Some(RotaAjax::Contato) {
         return pesquisa_documento::contato::autocompletar(
             metodo, alvo, corpo, banco, instalacao, cenario,
         );
@@ -72,7 +72,7 @@ pub(crate) fn responder(
     if let Some(resposta) = catalogos::rotear(metodo, alvo, corpo, banco, instalacao, cenario) {
         return resposta;
     }
-    if let Some(acao) = ajax.acesso_externo {
+    if let Some(RotaAjax::AcessoExterno(acao)) = ajax {
         return crate::processo_acessos_externos::liberacao::consultar(
             metodo, alvo, corpo, banco, instalacao, cenario, acao,
         );
@@ -87,19 +87,19 @@ pub(crate) fn responder(
         Some("procedimento_enviar" | "anotacao_registrar") if eh_controlador_sei(alvo) => {
             processo_envio::responder(metodo, alvo, corpo, banco, instalacao, cenario)
         }
-        None if ajax.hipotese => {
+        None if ajax == Some(RotaAjax::Hipotese) => {
             processo_criacao::consultar_hipotese(metodo, alvo, corpo, instalacao)
         }
-        None if ajax.assunto => {
+        None if ajax == Some(RotaAjax::Assunto) => {
             processo_criacao::autocompletar_assunto(metodo, alvo, corpo, instalacao)
         }
-        None if ajax.interessado => {
+        None if ajax == Some(RotaAjax::Interessado) => {
             processo_criacao::autocompletar_interessado(metodo, alvo, corpo, instalacao)
         }
-        None if ajax.bloco => crate::bloco_destino_sintetico::autocompletar(
+        None if ajax == Some(RotaAjax::Bloco) => crate::bloco_destino_sintetico::autocompletar(
             metodo, alvo, corpo, banco, instalacao, cenario,
         ),
-        None if ajax.grupo => {
+        None if ajax == Some(RotaAjax::Grupo) => {
             crate::grupo_envio::autocompletar(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         None if parametro_unico(alvo, "acao_ajax")
@@ -107,7 +107,7 @@ pub(crate) fn responder(
         {
             processo_envio::autocompletar(metodo, alvo, corpo, banco, instalacao, cenario)
         }
-        None if ajax.texto_padrao => {
+        None if ajax == Some(RotaAjax::TextoPadrao) => {
             documentos::autocompletar(metodo, alvo, corpo, banco, instalacao, cenario)
         }
         Some("procedimento_configurar_detalhe") if eh_controlador_sei(alvo) => {

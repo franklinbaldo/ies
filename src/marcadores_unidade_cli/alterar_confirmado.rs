@@ -76,14 +76,46 @@ impl Detalhe {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DesfechoAlteracao {
+    Previa,
+    SemAlteracao,
+    Alterado,
+}
+
+impl DesfechoAlteracao {
+    fn de(confirmar: bool, alterado: bool) -> Self {
+        match (confirmar, alterado) {
+            (false, _) => Self::Previa,
+            (true, false) => Self::SemAlteracao,
+            (true, true) => Self::Alterado,
+        }
+    }
+}
+
+impl serde::Serialize for DesfechoAlteracao {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap as _;
+        let (previa, alterado) = match self {
+            Self::Previa => (true, false),
+            Self::SemAlteracao => (false, false),
+            Self::Alterado => (false, true),
+        };
+        let mut map = serializer.serialize_map(Some(2))?;
+        map.serialize_entry("previa", &previa)?;
+        map.serialize_entry("alterado", &alterado)?;
+        map.end()
+    }
+}
+
 #[derive(serde::Serialize)]
 struct Resultado {
     unidade: String,
     id: String,
     #[serde(flatten)]
     valores: Valores,
-    previa: bool,
-    alterado: bool,
+    #[serde(flatten)]
+    desfecho: DesfechoAlteracao,
     requisicoes: u8,
 }
 
@@ -423,8 +455,7 @@ fn operar(
         unidade,
         id: p.id.to_owned(),
         valores: v,
-        previa: !p.confirmar,
-        alterado,
+        desfecho: DesfechoAlteracao::de(p.confirmar, alterado),
         requisicoes,
     })
 }
@@ -437,7 +468,7 @@ pub(crate) fn executar(p: &Pedido<'_>, json: bool) -> anyhow::Result<()> {
     let r = operar(&sessao, &indice, p)?;
     if json {
         println!("{}", serde_json::to_string(&r)?);
-    } else if r.alterado {
+    } else if r.desfecho == DesfechoAlteracao::Alterado {
         println!(
             "Marcador {}#{} alterado e confirmado.",
             r.id, r.valores.nome

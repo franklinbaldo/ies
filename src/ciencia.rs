@@ -16,6 +16,8 @@ mod lista_autoria;
 pub(crate) use documento::{CienciaDoDocumento, PedidoDaCienciaDocumento, ciencia_no_documento};
 #[cfg(test)]
 pub(crate) use fluxo::ErroCienciaProcesso;
+#[cfg(test)]
+pub(crate) use fluxo::EstadoDaCiencia;
 pub(crate) use fluxo::{CienciaDoProcesso, PedidoDaCiencia, ciencia_no_processo};
 pub(crate) use lista::atividade_na_lista;
 

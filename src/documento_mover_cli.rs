@@ -40,7 +40,7 @@ pub(crate) fn tentar_mover(cli: &Cli) -> Option<anyhow::Result<()>> {
         } else {
             println!(
                 "{}: documento {} de {} para {}. Motivo: {}. Requisições: {}.",
-                if feito.confirmado {
+                if feito.estado.confirmado() {
                     "Confirmado pelas duas árvores"
                 } else {
                     "Prévia (sem POST de movimentação)"
@@ -51,7 +51,7 @@ pub(crate) fn tentar_mover(cli: &Cli) -> Option<anyhow::Result<()>> {
                 feito.motivo,
                 feito.requisicoes
             );
-            if feito.resposta_post_reconhecida == Some(false) {
+            if feito.estado.resposta_post_reconhecida() == Some(false) {
                 println!("Resposta do POST não reconhecida; efeito confirmado pela releitura.");
             }
         }
