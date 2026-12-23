@@ -258,6 +258,37 @@ impl<'d> Elemento<'d> {
             })
             .collect()
     }
+
+    /// O texto dos descendentes preservando `<br>` e normalizando `\r\n`/`\r`
+    /// para `\n`. Consome apenas o primeiro `\n` imediato após `<br>` para
+    /// tratar o padrão `<br />\n` (`nl2br`) como uma única quebra de linha.
+    pub(crate) fn texto_preservando_br(&self) -> String {
+        let mut saida = String::new();
+        let mut apos_br = false;
+        for indice in self.documento.abaixo(self.indice) {
+            let Some(no) = self.documento.nos.get(indice) else {
+                continue;
+            };
+            match &no.conteudo {
+                Conteudo::Elemento(tag) if tag.nome == "br" => {
+                    saida.push('\n');
+                    apos_br = true;
+                }
+                Conteudo::Texto(texto) => {
+                    let normalizado = texto.replace("\r\n", "\n").replace('\r', "\n");
+                    let trecho = if apos_br {
+                        normalizado.strip_prefix('\n').unwrap_or(&normalizado)
+                    } else {
+                        &normalizado
+                    };
+                    saida.push_str(trecho);
+                    apos_br = false;
+                }
+                Conteudo::Raiz | Conteudo::Elemento(_) | Conteudo::Comentario => {}
+            }
+        }
+        saida
+    }
 }
 
 #[cfg(test)]
@@ -394,5 +425,25 @@ mod tests {
         assert_eq!(d.elementos("b").count(), 2);
         assert_eq!(d.elementos("p").next().unwrap().texto(), "23");
         assert_eq!(d.elementos("p").next().unwrap().nome(), "p");
+    }
+
+    #[test]
+    fn texto_preservando_br_normaliza_crlf_e_nl2br() {
+        let casos = [
+            ("<div>a\nb</div>", "a\nb"),
+            ("<div>a\r\nb</div>", "a\nb"),
+            ("<div>a<br/>b</div>", "a\nb"),
+            ("<div>a<br />\nb</div>", "a\nb"),
+            ("<div>a<br /><br />b</div>", "a\n\nb"),
+            ("<div>a<br />\n<br />\nb</div>", "a\n\nb"),
+        ];
+        for (html, esperado) in casos {
+            let d = documento(html);
+            assert_eq!(
+                d.elementos("div").next().unwrap().texto_preservando_br(),
+                esperado,
+                "{html}"
+            );
+        }
     }
 }
